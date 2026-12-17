@@ -5,6 +5,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>multiball</AssemblyName>
     <RootNamespace>Multiball.App</RootNamespace>
+    <!-- The companion's icon (src\Multiball.Web\wwwroot\icon-512.png), all Windows sizes. -->
+    <ApplicationIcon>..\multiball.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />

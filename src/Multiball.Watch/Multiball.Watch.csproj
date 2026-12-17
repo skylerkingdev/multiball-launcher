@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>multiball-watch</AssemblyName>
     <RootNamespace>Multiball.Watch</RootNamespace>
+    <ApplicationIcon>..\multiball.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
