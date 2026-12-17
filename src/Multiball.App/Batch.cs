@@ -176,7 +176,7 @@ static partial class Program
         if (_batch is not { } b) return;
         _batch = null;
         var m = new Menu(b.Stop ? "Picture run stopped" : "Picture run done", new[] { new MenuItem("Done", null) });
-        m.Lines.Add($"{b.Scope}: new pictures for {b.WithPictures} of {b.Started} tables started.");
+        m.Lines.Add($"{b.Scope}: {b.WithPictures} of {b.Started} {(b.Started == 1 ? "table" : "tables")} got new pictures.");
         if (b.Stop && b.Index < b.Ids.Count - 1) m.Lines.Add($"{b.Ids.Count - b.Index - 1} tables were not reached.");
         foreach (var f in b.Failed.Take(6)) m.Lines.Add(f);
         if (b.Failed.Count > 6) m.Lines.Add($"…and {b.Failed.Count - 6} more (see the log).");
