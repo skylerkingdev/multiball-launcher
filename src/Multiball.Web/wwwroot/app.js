@@ -55,6 +55,7 @@ const loaders = {
   archive: async () => (S.archive = await api('GET', '/api/archive')),
   update: async () => (S.update = await api('GET', '/api/update')),
   pictures: async () => (S.pictures = await api('GET', '/api/pictures')),
+  controls: async () => (S.controls = await api('GET', '/api/controls')),
 };
 
 async function load(...what) {
@@ -64,16 +65,22 @@ async function load(...what) {
 
 // ---------------------------------------------------------------- live updates
 
-let socket, retry = 1000;
+let socket, retry = 1000, offlineTimer;
+/** The banner shows after a few seconds without the cabinet (a quick Multiball restart or update does not flash it). */
+function setOnline(on) {
+  const show = v => { $('#offline').hidden = !v; document.body.classList.toggle('offline', v); };
+  if (on) { clearTimeout(offlineTimer); offlineTimer = null; show(false); }
+  else if (!offlineTimer) offlineTimer = setTimeout(() => show(true), 4000); // started once per outage, not per retry
+}
 function connect() {
   const conn = $('#conn');
   socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`);
-  socket.onopen = () => { conn.className = 'conn on'; conn.title = 'Live'; retry = 1000; refreshAll(); };
+  socket.onopen = () => { conn.className = 'conn on'; conn.title = 'Live'; retry = 1000; setOnline(true); refreshAll(); };
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
     if (msg.changed.includes('library')) S.pictures = null; // its counts are worked out again when shown
-    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update));
+    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update) && (k !== 'controls' || S.controls));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
       // These views hold typed values and uploads in progress: update their live parts only.
@@ -85,11 +92,12 @@ function connect() {
   };
   socket.onclose = () => {
     conn.className = 'conn off'; conn.title = 'Not connected: retrying';
+    setOnline(false);
     if (S.me?.paired) setTimeout(connect, retry);
     retry = Math.min(retry * 2, 5000);
   };
 }
-const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update'] };
+const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update', 'controls'] };
 async function refreshAll() { await attempt(() => load('status', 'library', 'problems')); render(); }
 const dialogOpen = () => $('#dialog').open;
 
@@ -209,6 +217,58 @@ main.addEventListener('click', async e => {
 });
 
 const game = id => S.library.games.find(g => g.id === id);
+
+/** A game's launch setup: a new game set up by hand (list null), or an existing game's (s from /api/lists/{id}/setup). */
+function setupDialog(list, s) {
+  const kind = s.folder ? 'folder' : list && s.entries && s.entries.includes('\n') ? 'list' : list && s.entries && s.entries.trim() !== list.name ? 'list' : 'one';
+  openDialog(`<h2>${list ? `${esc(list.name)}: setup` : 'Set up a game'}</h2>
+    <p class="muted small">${list
+      ? (list.profile ? 'It follows a profile: after a change here it keeps your setup, and offers the profile\u2019s again on its card.' : 'How it starts, and where its entries come from.')
+      : 'For anything Multiball Launcher has no profile for.'} Tip: in File Explorer, Shift + right-click a program and choose Copy as path.</p>
+    ${list ? '' : `<label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(s.name)}" maxlength="60" required></label>`}
+    <label class="field"><span>Program to start</span><input type="text" name="target" value="${esc(s.target ?? '')}" placeholder="D:\\Arcade\\Frontend.exe" required></label>
+    <label class="field"><span>Its entries</span><select name="kind">
+      <option value="one" ${kind === 'one' ? 'selected' : ''}>Just the program (one entry on the wheel)</option>
+      <option value="folder" ${kind === 'folder' ? 'selected' : ''}>Every file in a folder (ROMs, tables)</option>
+      <option value="list" ${kind === 'list' ? 'selected' : ''}>A list I type in</option></select></label>
+    <div id="custom-folder" hidden>
+      <label class="field"><span>Folder</span><input type="text" name="folder" value="${esc(s.folder ?? '')}" placeholder="D:\\Roms"></label>
+      <label class="field"><span>Files</span><input type="text" name="pattern" value="${esc(s.pattern ?? '*.*')}" placeholder="*.zip"></label>
+    </div>
+    <div id="custom-list" hidden>
+      <label class="field"><span>Entries, one a line: Name, or Name = value</span><textarea name="entries" rows="6" placeholder="Galaga = galaga&#10;Pac-Man = pacman">${esc(s.entries ?? '')}</textarea></label>
+      ${list ? '<p class="muted small">New lines are added; a changed value is saved. To remove an entry, use Remove on its page.</p>' : ''}
+    </div>
+    <label class="field"><span>Arguments</span><input type="text" name="arguments" value="${esc(s.arguments ?? '')}" placeholder="leave empty if it needs none"></label>
+    <p class="muted small" id="custom-args"></p>
+    <details ${list && (s.workingDirectory || s.watchProcess || s.startTimeout !== 60) ? 'open' : ''}><summary class="small">More</summary>
+      <label class="field"><span>Start in folder</span><input type="text" name="workdir" value="${esc(s.workingDirectory ?? '')}" placeholder="the program's folder"></label>
+      <label class="field"><span>Process to watch (when the program hands off to another, as a launcher does)</span><input type="text" name="watch" value="${esc(s.watchProcess ?? '')}" placeholder="game.exe"></label>
+      <label class="field"><span>Seconds to wait for it to start</span><input type="number" name="timeout" value="${s.startTimeout ?? 60}" min="5" max="600"></label>
+      ${list ? '' : '<label class="switch"><span>Take pictures of its screens the first time each entry is played</span><input type="checkbox" name="capture"></label>'}
+    </details>
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">${list ? 'Save' : 'Add'}</button></div>`,
+    () => {
+      const f = $('#dialog-body'), k = f.kind.value;
+      const body = {
+        target: f.target.value, arguments: f.arguments.value, workingDirectory: f.workdir.value,
+        watchProcess: f.watch.value, startTimeout: Number(f.timeout.value) || 60,
+        folder: k === 'folder' ? f.folder.value : null, pattern: k === 'folder' ? f.pattern.value : null,
+        entries: k === 'list' ? f.entries.value : null,
+      };
+      if (list) return attempt(() => api('PUT', `/api/lists/${encodeURIComponent(list.id)}/setup`, body), 'Saved');
+      return attempt(() => api('POST', '/api/games/custom', { ...body, name: f.name.value, capture: f.capture.checked }), 'Added: it is on the cabinet now');
+    });
+  const f = $('#dialog-body');
+  const hint = { one: 'The arguments start it as it is.', folder: 'Use {File} for the file\u2019s full path, {FileName} for its name without the extension. Example: "{File}"', list: 'Use {Value} for the entry\u2019s value, {Name} for its name. Example: --game {Value}' };
+  const show = () => {
+    $('#custom-folder').hidden = f.kind.value !== 'folder';
+    $('#custom-list').hidden = f.kind.value !== 'list';
+    $('#custom-args').textContent = hint[f.kind.value];
+  };
+  f.kind.onchange = show;
+  show();
+}
 
 function openDialog(html, onSubmit) {
   const d = $('#dialog'), body = $('#dialog-body');
@@ -368,6 +428,8 @@ function renderLists() {
         <label class="switch"><span>In attract mode</span><input type="checkbox" data-listattract="${esc(l.id)}" ${l.inAttract ? 'checked' : ''}></label>
         <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
           <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
+        <div class="row"><div class="grow muted small">How it starts, and where its tables come from</div>
+          <button class="btn small" data-action="editSetup" data-id="${esc(l.id)}">Setup</button></div>
         <div class="row"><div class="grow muted small">${l.profile
             ? `Follows the ${esc(l.profileName ?? l.profile)} profile${l.profileName ? '' : ' (not on this cabinet)'}: new tables arrive by themselves`
             : 'Follows no profile'}</div>
@@ -537,49 +599,12 @@ const actions = {
       f.name.value = p?.name ?? '';
     };
   },
-  addCustom: name => {
-    openDialog(`<h2>Set up a game</h2>
-      <p class="muted small">For anything Multiball Launcher has no profile for. Tip: in File Explorer, Shift + right-click a program and choose Copy as path.</p>
-      <label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(name ?? '')}" maxlength="60" required></label>
-      <label class="field"><span>Program to start</span><input type="text" name="target" placeholder="D:\\Arcade\\Frontend.exe" required></label>
-      <label class="field"><span>Its entries</span><select name="kind">
-        <option value="one">Just the program (one entry on the wheel)</option>
-        <option value="folder">Every file in a folder (ROMs, tables)</option>
-        <option value="list">A list I type in</option></select></label>
-      <div id="custom-folder" hidden>
-        <label class="field"><span>Folder</span><input type="text" name="folder" placeholder="D:\\Roms"></label>
-        <label class="field"><span>Files</span><input type="text" name="pattern" value="*.*" placeholder="*.zip"></label>
-      </div>
-      <div id="custom-list" hidden>
-        <label class="field"><span>Entries, one a line: Name, or Name = value</span><textarea name="entries" rows="5" placeholder="Galaga = galaga&#10;Pac-Man = pacman"></textarea></label>
-      </div>
-      <label class="field"><span>Arguments</span><input type="text" name="arguments" placeholder="leave empty if it needs none"></label>
-      <p class="muted small" id="custom-args"></p>
-      <details><summary class="small">More</summary>
-        <label class="field"><span>Start in folder</span><input type="text" name="workdir" placeholder="the program's folder"></label>
-        <label class="field"><span>Process to watch (when the program hands off to another, as a launcher does)</span><input type="text" name="watch" placeholder="game.exe"></label>
-        <label class="field"><span>Seconds to wait for it to start</span><input type="number" name="timeout" value="60" min="5" max="600"></label>
-        <label class="switch"><span>Take pictures of its screens the first time each entry is played</span><input type="checkbox" name="capture"></label>
-      </details>
-      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="add">Add</button></div>`,
-      () => {
-        const f = $('#dialog-body'), kind = f.kind.value;
-        return attempt(() => api('POST', '/api/games/custom', {
-          name: f.name.value, target: f.target.value, arguments: f.arguments.value, workingDirectory: f.workdir.value,
-          watchProcess: f.watch.value, startTimeout: Number(f.timeout.value) || 60, capture: f.capture.checked,
-          folder: kind === 'folder' ? f.folder.value : null, pattern: kind === 'folder' ? f.pattern.value : null,
-          entries: kind === 'list' ? f.entries.value : null,
-        }), 'Added: it is on the cabinet now');
-      });
-    const f = $('#dialog-body');
-    const hint = { one: 'The arguments start it as it is.', folder: 'Use {File} for the file\u2019s full path, {FileName} for its name without the extension. Example: "{File}"', list: 'Use {Value} for the entry\u2019s value, {Name} for its name. Example: --game {Value}' };
-    const show = () => {
-      $('#custom-folder').hidden = f.kind.value !== 'folder';
-      $('#custom-list').hidden = f.kind.value !== 'list';
-      $('#custom-args').textContent = hint[f.kind.value];
-    };
-    f.kind.onchange = show;
-    show();
+  addCustom: name => setupDialog(null, { name: name ?? '', startTimeout: 60, pattern: '*.*' }),
+  editSetup: async t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    let s;
+    try { s = await api('GET', `/api/lists/${encodeURIComponent(l.id)}/setup`); } catch (e) { toast(e.message, true); return; }
+    setupDialog(l, s);
   },
   linkProfile: async t => {
     const l = S.library.lists.find(x => x.id === t.dataset.id);
@@ -608,6 +633,10 @@ const actions = {
     confirmDialog(`Use the ${l.profileName}'s launch setup?`, `${l.name} starts its tables the way the profile says from now on, and follows the profile's later changes. Any change you made to how it starts is replaced.`,
       'Use it', () => attempt(() => api('POST', `/api/lists/${encodeURIComponent(l.id)}/profile/setup`), 'Saved'));
   },
+  learnControl: t => attempt(() => api('POST', `/api/controls/${encodeURIComponent(t.dataset.button)}/learn`), 'Press the key or button on the cabinet now'),
+  removeControl: t => attempt(() => api('DELETE', `/api/controls/${encodeURIComponent(t.dataset.button)}?input=${encodeURIComponent(t.dataset.input)}`), 'Removed'),
+  resetControls: () => confirmDialog('Back to the original controls?', 'The original keys and gamepad buttons come back; keys and buttons you added are forgotten.', 'Go back',
+    () => attempt(() => api('POST', '/api/controls/reset'), 'Controls are back to the original ones')),
   pictureStop: () => attempt(() => api('POST', '/api/pictures/stop'), 'Stopping after this table'),
   restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',
     () => attempt(() => api('POST', '/api/actions/restart-multiball'), 'Multiball Launcher is restarting')),
@@ -953,6 +982,21 @@ function picturesHtml() {
     </div>`;
 }
 
+// Which keys and controller buttons make each cabinet button. Adding one is done on the cabinet: it waits for the press.
+function controlsHtml() {
+  const c = S.controls;
+  if (!c) { load('controls').then(render).catch(() => {}); return '<p class="muted">Loading…</p>'; }
+  const idle = S.status.state === 'wheel';
+  return `<p class="muted small">Keys and controller buttons for each cabinet button. <b>Add</b> makes the cabinet wait 10 seconds for the key or button you press there.
+      ${c.connected.length ? `Connected: ${c.connected.map(esc).join(', ')}.` : 'No game controller connected.'}</p>
+    ${c.buttons.map(b => `<div class="control-row">
+      <div class="title small">${esc(b.name)}</div>
+      <div class="chips">${b.inputs.map(i => `<span class="chip">${esc(i.label)}<button class="chip-x" data-action="removeControl" data-button="${esc(b.id)}" data-input="${esc(i.name)}" ${b.inputs.length < 2 ? 'disabled title="Each button needs one"' : ''} aria-label="Remove ${esc(i.label)}">×</button></span>`).join('')}
+        <button class="btn small" data-action="learnControl" data-button="${esc(b.id)}" ${idle ? '' : 'disabled'}>${c.learning === b.id ? 'Press it on the cabinet…' : 'Add'}</button></div>
+    </div>`).join('')}
+    <p style="margin-bottom:0"><button class="btn small" data-action="resetControls">Back to the original controls</button></p>`;
+}
+
 document.addEventListener('change', e => {
   if (e.target.id === 'picture-scope') { S.pictureScope = e.target.value; render(); }
 });
@@ -1020,6 +1064,8 @@ function renderCabinet() {
     ${jobsHtml()}
     <h3>Pictures</h3>
     <div class="card">${picturesHtml()}</div>
+    <h3>Controls</h3>
+    <div class="card">${controlsHtml()}</div>
     <h3>Updates</h3>
     <div class="card">${updateHtml()}</div>
     <h3>About</h3>

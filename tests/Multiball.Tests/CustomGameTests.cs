@@ -43,6 +43,35 @@ public class CustomGameTests
         Assert.Empty(lib.Games); // the scan finds them
     }
 
+    [Fact]
+    public void A_game_can_be_edited_after_setup()
+    {
+        var lib = new LibraryData();
+        var list = CustomGames.Create(lib, new CustomGameSpec("My arcade", "C:\\arcade.exe", "--game {Value}", Entries: "Galaga = galaga"));
+        var read = CustomGames.Read(lib, list);
+        Assert.Equal("Galaga = galaga", read.Entries);
+        Assert.Null(CustomGames.Apply(lib, list, read with { Target = "\"D:\\new.exe\"", Entries = "galaga = gal2\nDig Dug = digdug" }, out var added));
+        Assert.Equal(1, added);
+        Assert.Equal("D:\\new.exe", lib.Recipes[list.Recipe].Target);
+        Assert.Equal("gal2", lib.Games[0].Values["Value"]); // matched by name, any case
+        Assert.Equal("Dig Dug", lib.Games[1].Name);
+        Assert.NotNull(CustomGames.Apply(lib, list, read with { Target = "" }, out _));
+    }
+
+    [Fact]
+    public void Editing_a_shared_recipe_gives_the_game_its_own()
+    {
+        var lib = new LibraryData();
+        lib.Recipes["shared"] = new Recipe { Target = "a.exe" };
+        var one = new GameList { Id = "one", Recipe = "shared" };
+        var two = new GameList { Id = "two", Recipe = "shared" };
+        lib.Lists.AddRange(new[] { one, two });
+        Assert.Null(CustomGames.Apply(lib, one, new ListSetup("b.exe", Folder: "D:\\x"), out _));
+        Assert.Equal("one", one.Recipe);
+        Assert.Equal(("a.exe", "b.exe"), (lib.Recipes["shared"].Target, lib.Recipes["one"].Target));
+        Assert.Equal("D:\\x", Assert.Single(one.Sources).Folder);
+    }
+
     [Theory]
     [InlineData("", "x.exe", null, null)]
     [InlineData("A", " ", null, null)]

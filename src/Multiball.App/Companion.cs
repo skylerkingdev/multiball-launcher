@@ -467,6 +467,26 @@ unsafe static partial class Program
             return null;
         });
 
+        public Task<ControlsDto> Controls() => _main.Run(Program.ControlsDto);
+        public Task<string?> LearnControl(string button) => _main.Run(() => Program.LearnFromCompanion(button));
+        public Task<string?> RemoveControl(string button, string input) => _main.Run(() =>
+            Enum.TryParse<Act>(button, true, out var a) ? Program.RemoveBinding(a, input) : "No such button.");
+        public Task<string?> ResetControls() => _main.Run<string?>(() => { Program.ResetControls(); return null; });
+
+        public Task<ListSetup?> ListSetup(string listId) => _main.Run(() =>
+            _lib.GetList(listId) is { } l ? CustomGames.Read(_lib.Data, l) : null);
+
+        public Task<string?> SaveListSetup(string listId, ListSetup s) => _main.Run<string?>(() =>
+        {
+            if (_lib.GetList(listId) is not { } list) return "No such game.";
+            if (CustomGames.Apply(_lib.Data, list, s, out var added) is { } problem) return problem;
+            var (found, _) = _lib.Scan();
+            _folder.Save(_lib);
+            Log.Info($"companion: {list.Name} setup changed ({added} entries added, {found} found in folders)");
+            Refresh();
+            return null;
+        });
+
         public Task<string?> LinkProfile(string listId, ProfileUse u) => _main.Run<string?>(() =>
         {
             if (_lib.GetList(listId) is not { } list) return "No such game.";

@@ -304,6 +304,12 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapGet("/api/profiles", async () => Results.Json(await _backend.Profiles()));
         app.MapPost("/api/profiles/add", async (ProfileUse u) => Done(await _backend.AddFromProfile(u), "library"));
         app.MapPost("/api/games/custom", async (CustomGameSpec s) => Done(await _backend.AddCustom(s), "library"));
+        app.MapGet("/api/controls", async () => Results.Json(await _backend.Controls()));
+        app.MapPost("/api/controls/{button}/learn", async (string button) => Done(await _backend.LearnControl(button), "controls"));
+        app.MapDelete("/api/controls/{button}", async (string button, string input) => Done(await _backend.RemoveControl(button, input), "controls"));
+        app.MapPost("/api/controls/reset", async () => Done(await _backend.ResetControls(), "controls"));
+        app.MapGet("/api/lists/{id}/setup", async (string id) => await _backend.ListSetup(id) is { } s ? Results.Json(s) : Results.NotFound());
+        app.MapPut("/api/lists/{id}/setup", async (string id, ListSetup s) => Done(await _backend.SaveListSetup(id, s), "library"));
         app.MapPost("/api/lists/{id}/profile", async (string id, ProfileUse u) => Done(await _backend.LinkProfile(id, u), "library"));
         app.MapPost("/api/lists/{id}/profile/setup", async (string id) => Done(await _backend.UseProfileSetup(id), "library"));
 

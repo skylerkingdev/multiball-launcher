@@ -59,6 +59,16 @@ public interface ICompanionBackend
     Task<string?> AddFromProfile(ProfileUse use);
     /// <summary>A game set up by hand (no profile): see CustomGames.</summary>
     Task<string?> AddCustom(CustomGameSpec spec);
+    /// <summary>A game's launch setup and entry source, to edit (null: no such game).</summary>
+    Task<ListSetup?> ListSetup(string listId);
+
+    // Controls: which keys and controller buttons make each cabinet button.
+    Task<ControlsDto> Controls();
+    /// <summary>The cabinet waits for the next key or button pressed and adds it to this button.</summary>
+    Task<string?> LearnControl(string button);
+    Task<string?> RemoveControl(string button, string input);
+    Task<string?> ResetControls();
+    Task<string?> SaveListSetup(string listId, ListSetup setup);
     /// <summary>An existing game follows a profile (Profile null: stops following).</summary>
     Task<string?> LinkProfile(string listId, ProfileUse use);
     /// <summary>The game takes its profile's current launch setup.</summary>
@@ -145,6 +155,11 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 /// <param name="Found">the game looks installed here</param>
 /// <param name="UsedBy">names of the games (lists) that follow it</param>
 public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<ProfileField> Fields, List<string> UsedBy);
+
+/// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
+public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning);
+public sealed record ControlDto(string Id, string Name, List<InputDto> Inputs);
+public sealed record InputDto(string Name, string Label);
 
 public sealed record ProfileUse(string? Profile, string? Name, Dictionary<string, string>? Fields);
 

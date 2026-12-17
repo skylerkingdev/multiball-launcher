@@ -14,8 +14,86 @@ public sealed record CustomGameSpec(
     string Name, string Target, string? Arguments = null, string? WorkingDirectory = null, string? WatchProcess = null,
     int? StartTimeout = null, string? Folder = null, string? Pattern = null, string? Entries = null, bool Capture = false);
 
+/// <summary>
+/// A game's launch setup and entry source as the companion edits it after setup. Entries: the entries typed in
+/// ("Name = value" lines) for a game whose entries do not come from a folder; null leaves them as they are.
+/// </summary>
+public sealed record ListSetup(
+    string Target, string? Arguments = null, string? WorkingDirectory = null, string? WatchProcess = null,
+    int StartTimeout = 60, string? Folder = null, string? Pattern = null, string? Entries = null);
+
 public static class CustomGames
 {
+    /// <summary>The list's current setup (its first folder source, and its typed entries when it has no folder).</summary>
+    public static ListSetup Read(LibraryData lib, GameList list)
+    {
+        lib.Recipes.TryGetValue(list.Recipe, out var r);
+        r ??= new Recipe();
+        var src = list.Sources.FirstOrDefault();
+        string? entries = null;
+        if (src == null)
+            entries = string.Join("\n", lib.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase) && g.File == null)
+                .Select(g => g.Values.TryGetValue("Value", out var v) ? $"{g.Name} = {v}" : g.Name));
+        return new ListSetup(r.Target, r.Arguments, r.WorkingDirectory, r.WatchProcess, r.StartTimeout, src?.Folder, src?.Pattern, entries);
+    }
+
+    /// <summary>
+    /// Saves an edited setup. The recipe gets its own copy first if other lists share it. Typed entries are added or
+    /// get their new value (matched by name); entries left out of the text stay (they are removed on their own page).
+    /// Returns what to fix, or null; added: the number of entries added.
+    /// </summary>
+    public static string? Apply(LibraryData lib, GameList list, ListSetup s, out int added)
+    {
+        added = 0;
+        if (string.IsNullOrWhiteSpace(s.Target)) return "Say which program starts it.";
+        if (s.StartTimeout is < 5 or > 600) return "The start wait is 5 to 600 seconds.";
+        if (!Blank(s.Folder) && !Blank(s.Entries)) return "Use a folder or a list of entries, not both.";
+
+        if (lib.Lists.Any(l => l != list && l.Recipe.Equals(list.Recipe, StringComparison.OrdinalIgnoreCase)) || !lib.Recipes.ContainsKey(list.Recipe))
+        {
+            var copy = lib.Recipes.TryGetValue(list.Recipe, out var shared) ? Clone(shared) : new Recipe();
+            list.Recipe = Unique(list.Id, id => lib.Recipes.ContainsKey(id));
+            lib.Recipes[list.Recipe] = copy;
+        }
+        var r = lib.Recipes[list.Recipe];
+        r.Target = Unquote(s.Target);
+        r.Arguments = s.Arguments?.Trim() ?? "";
+        r.WorkingDirectory = Blank(s.WorkingDirectory) ? null : Unquote(s.WorkingDirectory!);
+        r.WatchProcess = Blank(s.WatchProcess) ? null : Path.GetFileName(Unquote(s.WatchProcess!));
+        r.StartTimeout = s.StartTimeout;
+
+        if (Blank(s.Folder)) { if (list.Sources.Count > 0) list.Sources.RemoveAt(0); }
+        else
+        {
+            if (list.Sources.Count == 0) list.Sources.Add(new FolderSource());
+            list.Sources[0].Folder = Unquote(s.Folder!);
+            list.Sources[0].Pattern = Blank(s.Pattern) ? "*.*" : s.Pattern!.Trim();
+        }
+
+        if (s.Entries != null && list.Sources.Count == 0)
+        {
+            var mine = lib.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase) && g.File == null).ToList();
+            var ids = new HashSet<string>(lib.Games.Select(g => g.Id), StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, value) in ParseEntries(s.Entries))
+            {
+                var g = mine.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (g == null)
+                {
+                    var id = Unique($"{list.Id}:{Slug(name)}", ids.Contains);
+                    ids.Add(id);
+                    g = new Game { Id = id, List = list.Id, Name = name };
+                    lib.Games.Add(g);
+                    added++;
+                }
+                if (value != null) g.Values["Value"] = value; else g.Values.Remove("Value");
+            }
+        }
+        return null;
+    }
+
+    static Recipe Clone(Recipe r) =>
+        System.Text.Json.JsonSerializer.Deserialize<Recipe>(System.Text.Json.JsonSerializer.Serialize(r))!;
+
     /// <summary>Checks the spec; null if it can be added, else what to fix (in words for the user).</summary>
     public static string? Problem(CustomGameSpec s)
     {

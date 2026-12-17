@@ -23,6 +23,14 @@ header#top { position: sticky; top: 0; z-index: 5; display: flex; align-items: c
 .conn { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .conn.on { background: var(--ok); }
 .conn.off { background: var(--bad); }
+.control-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.control-row:first-of-type { border-top: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 3px 4px 3px 10px; font-size: 13px; }
+.chip-x { background: none; border: 0; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 6px; cursor: pointer; }
+.chip-x:disabled { opacity: 0.3; cursor: default; }
+#offline { position: sticky; top: 0; z-index: 5; margin: 0 0 8px; padding: 10px 14px; background: var(--bad); color: #fff; font-size: 14px; }
+body.offline main button, body.offline main input, body.offline main select { pointer-events: none; opacity: 0.5; }
 
 main { max-width: 900px; margin: 0 auto; padding: 14px 14px 24px; }
 h2 { font-size: 20px; margin: 8px 0 12px; }

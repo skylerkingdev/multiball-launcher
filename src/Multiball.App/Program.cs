@@ -17,6 +17,8 @@ sealed class AppSettings
     public bool Desktop { get; set; }
     /// <summary>Key names (SDL names, e.g. "Left Shift") per button: Left, Right, PrevPage, NextPage, Start, Exit.</summary>
     public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
+    /// <summary>Controller inputs per button ("Pad a", "Joy button 3"...): see Input.</summary>
+    public Dictionary<string, List<string>> Pad { get; set; } = Input.DefaultPadBindings();
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
     /// <summary>
@@ -199,13 +201,14 @@ unsafe static partial class Program
         _helpers = new HelperRunner(_platform);
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
-        _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
+        _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = _settings.HoldSeconds };
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
         _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
         StartCompanion();
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
+        Controllers.Start(); // stopped while games run
         CreateScreens();
         _images = new ImageLoader();
         // Open on the first list (not a built-in collection), as the wheel did before.
@@ -253,6 +256,7 @@ unsafe static partial class Program
             }
             HandleInput();
             UpdateAttract();
+            TickLearning();
             if (_test == null && Updater.Tick(Now, IdleFor))
             {
                 _exitCode = ExitCodes.Restart; // the supervisor starts app\current again: the new version
@@ -293,6 +297,8 @@ unsafe static partial class Program
                 case SDL_EventType.SDL_EVENT_KEY_DOWN:
                 case SDL_EventType.SDL_EVENT_KEY_UP:
                     if (_launcher.State == LaunchState.Idle && !_hidden) _input.Key(e.key.scancode, e.Type == SDL_EventType.SDL_EVENT_KEY_DOWN, Now);
+                    break;
+                case var _ when Controllers.Handle(e, _input, Now, _launcher.State == LaunchState.Idle && !_hidden):
                     break;
                 case SDL_EventType.SDL_EVENT_RENDER_DEVICE_RESET:
                 case SDL_EventType.SDL_EVENT_RENDER_DEVICE_LOST:
@@ -567,6 +573,7 @@ unsafe static partial class Program
         items.Add(new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }));
         items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
         items.Add(new("Utilities", () => _menus.Add(UtilitiesMenu())));
+        items.Add(new("Controls", () => _menus.Add(ControlsMenu())));
         items.Add(new("Power", () => _menus.Add(PowerMenu())));
         _menus.Add(new Menu("System", items));
     }
@@ -798,6 +805,8 @@ unsafe static partial class Program
             if (_capture.Done) _capture = null;
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
+        _input.Learner = null;
+        Controllers.Stop(); // the game has the controllers to itself (and nothing of ours polls them)
         ParkCursor();
         _gameSince = DateTime.Now;
         _launchClock = Now;
@@ -845,6 +854,7 @@ unsafe static partial class Program
         _hidden = false;
         _gameExitHeld.Reset();
         _input.Reset(Now);
+        Controllers.Start();
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
         EndTest(r);
         if (_batch != null) { BatchTableEnded(id, r, took); Refresh(); return; }
