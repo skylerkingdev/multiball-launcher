@@ -635,17 +635,16 @@ unsafe static partial class Program
     }
 
     /// <summary>
-    /// The games attract mode cycles through: those of the lists on the wheel that have "In attract mode" on, and of
-    /// the playlists that have it on. With none, the games of the wheel being shown.
+    /// The games attract mode cycles through: those of the lists with "In attract mode" on, plus those of playlists set to
+    /// always, minus those of playlists set to never. With none, the games of the wheel being shown.
     /// </summary>
     static List<Game> AttractGames()
     {
         var games = _lib.Data.Lists.Where(l => !l.Hidden && l.InAttract).SelectMany(l => _lib.Visible(l.Id).Where(g => !g.PlaylistsOnly))
-            .Concat(_lib.Data.Playlists.Where(p => p.InAttract && (p.List == null || _lib.GetList(p.List) is { Hidden: false }))
-                .SelectMany(p => _lib.Visible(p.List, p)))
-            .Where(g => g.InAttract != false)
-            .Concat(_lib.Visible().Where(g => g.InAttract == true))
+            .Concat(_lib.Data.Playlists.Where(p => p.InAttract == true).SelectMany(p => _lib.Visible(p.List, p)))
             .Distinct().ToList();
+        var never = _lib.Data.Playlists.Where(p => p.InAttract == false).SelectMany(p => p.Games).ToHashSet();
+        games.RemoveAll(g => never.Contains(g.Id));
         return games.Count > 0 ? games : _games;
     }
 

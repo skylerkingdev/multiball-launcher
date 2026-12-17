@@ -94,7 +94,7 @@ public sealed class GameList
     public bool Hidden { get; set; }
     /// <summary>Where uploaded files go, by name pattern (R-REM-8); first match wins. Unmatched files are asked about once.</summary>
     public List<PlacementRule> Placement { get; set; } = new();
-    /// <summary>Its games cycle in attract mode (with those of playlists that have it on).</summary>
+    /// <summary>Its games cycle in attract mode, unless a playlist they are in says otherwise.</summary>
     public bool InAttract { get; set; } = true;
 }
 
@@ -137,8 +137,6 @@ public sealed class Game
     public bool NoCapture { get; set; }
     /// <summary>Seconds after the table has loaded before its pictures are taken; null: the list's CaptureDelay.</summary>
     public int? CaptureDelay { get; set; }
-    /// <summary>In attract mode: null follows its list and playlists, true always, false never.</summary>
-    public bool? InAttract { get; set; }
     /// <summary>Left out of its list's All games but shown in the playlists it is in (e.g. FX tables also played in VPX).</summary>
     public bool PlaylistsOnly { get; set; }
     /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>
@@ -153,8 +151,8 @@ public sealed class Playlist
     public string? List { get; set; }
     /// <summary>Badge color while this playlist is shown ("#rrggbb"); null: the near-black default.</summary>
     public string? Color { get; set; }
-    /// <summary>Its games also cycle in attract mode (on top of the lists that have it on).</summary>
-    public bool InAttract { get; set; }
+    /// <summary>Its games in attract mode: null follows their list, true always, false never (never wins).</summary>
+    public bool? InAttract { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
 }

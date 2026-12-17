@@ -267,10 +267,6 @@ function openGame(g) {
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
       <label class="switch"><span>Pictures from the game (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
-      <label class="field"><span>Attract mode</span><select name="attract">
-        <option value="list" ${g.inAttract == null ? 'selected' : ''}>As its list and playlists say</option>
-        <option value="always" ${g.inAttract === true ? 'selected' : ''}>Always show it</option>
-        <option value="never" ${g.inAttract === false ? 'selected' : ''}>Never show it</option></select></label>
       <label class="field"><span>Take them this many seconds after the game has loaded (empty: ${g.listCaptureDelay}, the list's)</span><input type="number" name="captureDelay" min="1" max="120" step="1" value="${g.captureDelay ?? ''}" placeholder="${g.listCaptureDelay}"></label>
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
@@ -308,7 +304,7 @@ function openGame(g) {
       const year = f.year.value ? parseInt(f.year.value, 10) : null;
       const ok = await attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, {
         name: f.name.value, manufacturer: f.manufacturer.value, year, clearEmpty: true,
-        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked, captureDelay: f.captureDelay.value ? +f.captureDelay.value : 0, attract: f.attract.value, playlistsOnly: !f.inAll.checked,
+        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked, captureDelay: f.captureDelay.value ? +f.captureDelay.value : 0, playlistsOnly: !f.inAll.checked,
       }));
       if (!ok) return false;
       for (const box of f.querySelectorAll('input[name=pl]')) {
@@ -416,7 +412,10 @@ function playlistForm(p) {
     <label class="field"><span>Shown</span><select name="list">
       <option value="">With all lists</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
     <label class="switch"><span>Own color on the cabinet (off: near black, like All games)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
-    <label class="switch"><span>Its games also show in attract mode</span><input type="checkbox" name="inAttract" ${p?.inAttract ? 'checked' : ''}></label>
+    <label class="field"><span>Attract mode</span><select name="attract">
+      <option value="" ${p?.inAttract == null ? 'selected' : ''}>As its list says</option>
+      <option value="always" ${p?.inAttract === true ? 'selected' : ''}>Always show its games</option>
+      <option value="never" ${p?.inAttract === false ? 'selected' : ''}>Never show its games</option></select></label>
     <label class="field"><span>Color</span><input type="color" name="color" value="${esc(p?.color || '#d06090')}"></label>
    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
@@ -455,7 +454,7 @@ const actions = {
   newPlaylist: () => openDialog(playlistForm(null), async () => {
     const f = $('#dialog-body');
     let id;
-    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.inAttract.checked, games: [] })).id; }, 'Playlist made');
+    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.value ? f.attract.value === 'always' : null, games: [] })).id; }, 'Playlist made');
     if (ok) { S.openPlaylist = id; await load('library'); renderLists(); }
     return ok;
   }),
@@ -463,7 +462,7 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     openDialog(playlistForm(p), () => {
       const f = $('#dialog-body');
-      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.inAttract.checked }), 'Saved');
+      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.value ? f.attract.value === 'always' : null }), 'Saved');
     });
   },
   deletePlaylist: () => {

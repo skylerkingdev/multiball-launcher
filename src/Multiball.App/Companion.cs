@@ -195,7 +195,7 @@ unsafe static partial class Program
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.InAttract, g.Override?.Helpers);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -242,7 +242,6 @@ unsafe static partial class Program
             else if (p.ClearEmpty) g.Year = null;
             if (p.Hidden != null) g.Hidden = p.Hidden.Value;
             if (p.Favorite != null) g.Favorite = p.Favorite.Value;
-            if (p.Attract != null) g.InAttract = p.Attract switch { "always" => true, "never" => false, _ => null };
             if (p.CaptureDelay != null)
             {
                 if (p.CaptureDelay < 0 || p.CaptureDelay > 120) return "The capture delay is 1 to 120 seconds.";
