@@ -12,11 +12,41 @@ public sealed record UsbDevice(string InstanceId, string Name, string Status);
 [SupportedOSPlatform("windows")]
 public static class SystemInfo
 {
+    /// <summary>
+    /// Whether Windows signs in by itself after a restart: the auto-logon switch (Autologon, netplwiz), or a cabinet
+    /// whose only enabled local account is this one and has no password (Windows then signs it in on its own).
+    /// </summary>
     public static bool AutoLogonEnabled()
     {
         using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon");
-        return (k?.GetValue("AutoAdminLogon") as string) == "1";
+        if ((k?.GetValue("AutoAdminLogon") as string) == "1") return true;
+        try { return OnlyEnabledLocalAccount(Environment.UserName) && HasBlankPassword(Environment.UserName); }
+        catch (Exception) { return false; }
     }
+
+    static bool OnlyEnabledLocalAccount(string user)
+    {
+        using var q = new ManagementObjectSearcher("SELECT Name FROM Win32_UserAccount WHERE LocalAccount = TRUE AND Disabled = FALSE");
+        var names = q.Get().Cast<ManagementObject>().Select(o => o["Name"] as string).ToList();
+        return names.Count == 1 && string.Equals(names[0], user, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Tries an interactive logon with an empty password. Success, or "account restriction" (blank passwords are only
+    /// allowed at the console), means the password is blank; a wrong password fails with "logon failure".
+    /// </summary>
+    static bool HasBlankPassword(string user)
+    {
+        const int Interactive = 2, Default = 0, AccountRestriction = 1327;
+        if (LogonUser(user, ".", "", Interactive, Default, out var token)) { CloseHandle(token); return true; }
+        return System.Runtime.InteropServices.Marshal.GetLastWin32Error() == AccountRestriction;
+    }
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool LogonUser(string user, string domain, string password, int type, int provider, out IntPtr token);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
 
     public static string WindowsVersion()
     {
