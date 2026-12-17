@@ -265,9 +265,22 @@ unsafe static partial class Program
                 case SDL_EventType.SDL_EVENT_RENDER_TARGETS_RESET:
                     foreach (var s in _screens) s.UpdateSize();
                     break;
+                case SDL_EventType.SDL_EVENT_MOUSE_MOTION when (e.motion.xrel != 0 || e.motion.yrel != 0) && Now >= _ignoreMouseUntil:
+                case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
+                case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
+                    if (_hidden) break; // a game is running: the pointer is the game's business
+                    _mouseAt = Now;
+                    if (!_cursorShown) { SDL_ShowCursor(); _cursorShown = true; }
+                    break;
             }
         }
+        // The mouse pointer stays hidden on the cabinet; moving the mouse shows it until it is left alone.
+        if (_cursorShown && Now - _mouseAt > CursorIdleSeconds) { SDL_HideCursor(); _cursorShown = false; }
     }
+
+    const double CursorIdleSeconds = 3;
+    static double _mouseAt = double.NegativeInfinity;
+    static bool _cursorShown = true;
 
     // ---------------------------------------------------------------- screens
 
@@ -308,8 +321,27 @@ unsafe static partial class Program
         TakeFocus("start");
     }
 
+    /// <summary>
+    /// Hides the pointer and moves it to the bottom-right corner of the playfield screen, so it neither shows on the
+    /// wheel nor flashes over a game while windows change hands. Done at start, at each launch and after each game.
+    /// </summary>
+    static void ParkCursor()
+    {
+        SDL_HideCursor();
+        _cursorShown = false;
+        if (_screens.Count > 0)
+        {
+            var b = _screens[0].Bounds;
+            SDL_WarpMouseGlobal(b.x + b.w - 1, b.y + b.h - 1);
+        }
+        _ignoreMouseUntil = Now + 0.5; // the move above is not the player touching the mouse
+    }
+
+    static double _ignoreMouseUntil;
+
     static void TakeFocus(string why)
     {
+        ParkCursor();
         var pf = _screens[0];
         var clock = Stopwatch.StartNew();
         for (int attempt = 1; attempt <= 40; attempt++)
@@ -628,6 +660,7 @@ unsafe static partial class Program
             if (_capture.Done) _capture = null;
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
+        ParkCursor();
         _gameSince = DateTime.Now;
         _launchClock = Now;
         SaveWheelState();
