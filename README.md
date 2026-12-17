@@ -49,12 +49,34 @@ Test launch and Remove game.
 ```powershell
 tools\Publish.ps1
 publish\multiball\multiball.exe install            # copies itself, Start menu + Startup shortcuts, starts the supervisor
-```n
+```
+
 `--no-autostart` skips the Startup shortcut, `--no-start` does not start it. `multiball status`, `health`,
 `report` and `uninstall` (keeps the data) are the other commands. Run them from a normal shell or Explorer, not
 from a packaged app's shell (its AppData is private). Auto-logon is set by the owner (Sysinternals Autologon or
 `netplwiz`); the health check reports it when it is off.
 
+## Updates and releases
+
+An installed Multiball Launcher updates itself from this repository's GitHub Releases. It checks every 6 hours (or
+Cabinet → Updates → Check now), takes a release once it has been out for 2 days ("stable", the default; "early" takes
+it at once, "off" never), checks the release key's signature and the download's SHA-256, unpacks it next to the
+running version and switches over only when the wheel has been idle for 2 minutes. The new version must show its
+wheel within a minute; if it crashes, freezes or draws nothing, the supervisor switches back, never installs that
+version again, and says so on the Problems page. Old versions are removed once a new one works (the previous one is
+kept).
+
+To release: bump `<Version>` in `Directory.Build.props`, commit and push, then
+
+```powershell
+tools\Release.ps1 -Notes "What changed", "Another change" -GitHub
+```
+
+It builds, zips and signs `dist\v<version>\` and publishes the release (tag `v<version>`). Signing needs the
+release key `keys\update-signing.pem`, which is not in the repository: **keep a backup of it**. Without it no
+cabinet accepts another update until each gets one manual install of a build with a new key. Delete a bad release on
+GitHub within 2 days and stable cabinets never see it. `-Feed <folder>` writes a test feed instead (`updateFeed`
+in `settings.json`).
 | Button (default keys) | Wheel | Lists and playlists | Menus |
 | --- | --- | --- | --- |
 | Flippers (Shift) | previous / next game, held repeats | move | move |

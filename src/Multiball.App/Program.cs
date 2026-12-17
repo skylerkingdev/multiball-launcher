@@ -38,6 +38,10 @@ sealed class AppSettings
     public bool PowerActions { get; set; } = true;
     /// <summary>Port of the companion web page on the home network; 0 turns the companion off.</summary>
     public int CompanionPort { get; set; } = 8642;
+    /// <summary>"stable" (a release installs once it has been out 48 hours), "early" (at once) or "off".</summary>
+    public string UpdateRing { get; set; } = "stable";
+    /// <summary>Where releases are listed: the project's GitHub Releases, or a folder (tests).</summary>
+    public string UpdateFeed { get; set; } = Updater.GitHubFeed;
     /// <summary>The monitors of each screen role, recorded at the first start (R-SCR-1). Empty: record now.</summary>
     public List<ScreenRecord> Screens { get; set; } = new();
     /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
@@ -160,6 +164,7 @@ unsafe static partial class Program
         AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
         if (args.Contains("--desktop")) _settings.Desktop = true;
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
+        Updater.Init(_folder, _settings);
         int ti = Array.IndexOf(args, "--test");
         if (ti >= 0 && ti + 1 < args.Length)
         {
@@ -235,6 +240,12 @@ unsafe static partial class Program
             }
             HandleInput();
             UpdateAttract();
+            if (_test == null && Updater.Tick(Now, IdleFor))
+            {
+                _exitCode = ExitCodes.Restart; // the supervisor starts app\current again: the new version
+                break;
+            }
+            if (Updater.Unhealthy) { _exitCode = ExitCodes.UpdateFailed; break; } // the supervisor rolls the update back
             _images.Pump(_screens);
             _pos += (_sel - _pos) * Math.Min(1f, dt * 14f);
             if (Math.Abs(_sel - _pos) < 0.001f) _pos = _sel;
@@ -811,6 +822,15 @@ unsafe static partial class Program
     static readonly double? _testCrash = EnvSeconds("MULTIBALL_TEST_CRASH"), _testHang = EnvSeconds("MULTIBALL_TEST_HANG");
     static double? EnvSeconds(string name) =>
         double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    /// <summary>
+    /// Nobody has used the cabinet for this long and nothing is going on (no game, menu, test launch, capture or file
+    /// work waiting): a good moment for an update's restart.
+    /// </summary>
+    static bool IdleFor(double seconds) =>
+        _launcher.State == LaunchState.Idle && !_hidden && _menus.Count == 0 && _pendingAction == null
+        && Now - _input.LastInput >= seconds && _waiting.Count == 0 && _capture is null or { Done: true }
+        && _trial is null or { Phase: "done" };
+
     static void TestFaults()
     {
         if (_testCrash is { } c && Now > c) throw new InvalidOperationException("MULTIBALL_TEST_CRASH: test crash");

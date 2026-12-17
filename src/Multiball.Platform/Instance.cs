@@ -20,6 +20,8 @@ public static class ExitCodes
     public const int Stopped = 11;
     /// <summary>Restart Multiball now (asked from the companion); the supervisor starts it again at once.</summary>
     public const int Restart = 12;
+    /// <summary>A version just installed by an update does not work here (its wheel drew nothing): roll it back.</summary>
+    public const int UpdateFailed = 13;
 }
 
 /// <summary>

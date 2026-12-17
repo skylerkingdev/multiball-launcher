@@ -79,6 +79,11 @@ unsafe static partial class Program
             var key = "game:" + g.Id;
             list.Add(new(key, "game", $"{g.Name} is hidden after failing {_lib.AutoHideAfter} times", s.LastFailure ?? "", s.LastFailureAt, _seenProblems.Contains(key), g.Id));
         }
+        if (Updater.LastProblem() is { } u)
+        {
+            var key = "update:" + u.Text;
+            list.Add(new(key, "health", "Update", u.Text, u.At, _seenProblems.Contains(key), null));
+        }
         foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok))
         {
             var key = $"health:{i.Area}:{i.Message}";
@@ -405,6 +410,32 @@ unsafe static partial class Program
         public Task<string?> RemoveGameFile(string gameId, string path) => _main.Run(() => Program.RemoveGameFile(gameId, path));
         public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
+        public Task<UpdateDto> Update() => _main.Run(UpdateInfo);
+
+        public Task<string?> SetUpdateRing(string ring) => _main.Run<string?>(() =>
+        {
+            ring = ring.Trim().ToLowerInvariant();
+            if (ring is not ("stable" or "early" or "off")) return "The update ring is stable, early or off.";
+            _settings.UpdateRing = ring;
+            AppSettingsStore.Save(_folder, _settings);
+            Log.Info($"companion: updates {ring}");
+            if (ring != "off") Updater.CheckSoon(Now);
+            return null;
+        });
+
+        public Task<UpdateDto> CheckUpdates() => _main.Run(() =>
+        {
+            Updater.CheckSoon(Now);
+            return UpdateInfo() with { Checking = Updater.Installed && Updater.Ring() != "off" };
+        });
+
+        static UpdateDto UpdateInfo()
+        {
+            var state = UpdateState.Load(_folder);
+            return new UpdateDto(Updater.Current.ToString(3), Updater.Ring(), Updater.Installed, Updater.Checking, Updater.Ready,
+                Updater.Available, state.LastCheckUtc, Updater.Message, state.LastProblem);
+        }
+
         public Task<List<ArchiveEntryDto>> Archive() => Task.Run(() => _archive.Entries()
             .Select(e => new ArchiveEntryDto(e.Id, e.At, e.Reason, e.Size, e.Files.Select(f => f.Original).ToList())).ToList());
         public Task<string?> RestoreArchive(string id) => _main.Run(() => Program.RestoreArchive(id));

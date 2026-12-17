@@ -45,7 +45,7 @@ busy UI never blocks the companion and vice versa.
 | `Multiball.Ui` | Wheel, menus, attract mode, cabinet screens and desktop window, media cache (pre-scaled stills, generated cards), capture | Core, Platform |
 | `Multiball.Web` | Companion API (REST + WebSocket live updates), pairing, uploads (resumable, hashed), static PWA files | Core, Launch |
 | `Multiball.Companion` | The PWA itself (static files built into the exe as resources) | — |
-| `Multiball.Update` | Signed release check, ring (stable/early), download, idle install, rollback record | Core |
+| `Multiball.Update` | (built as `Core\Updates.cs` + `App\Updater.cs`) signed release check, ring (stable/early/off), download, idle install, rollback record | Core |
 | `Multiball.Watch` | Supervisor exe | Update, Platform |
 | `Multiball.Tests` | Unit tests; recipe runner tests against fake games (a test exe that hangs, crashes, ignores Esc…) | all |
 
@@ -295,6 +295,30 @@ to choose between goes straight to the kinds, and the magna saves skip such kind
 - Not done: dropping whole folders (files and zips only), upload progress on other open pages (only the uploading
   page shows it), a real phone, an upload over Wi-Fi.
 
+**Milestone 6 results (2026-12-17, on the cabinet):**
+
+- **Release key** (PinBot model, no paid certificate): ECDSA P-256; the public half is built into `UpdateSigning.PublicKey`
+  (also `keys\update-signing.pub`), the private half `keys\update-signing.pem` is git-ignored and lives with the
+  maintainer. `tools\Multiball.Sign` signs `multiball-release.json` (version, zip name, size, SHA-256; notes unsigned);
+  `tools\Release.ps1` builds, zips, signs and publishes a GitHub Release `v<version>` (or a test folder feed).
+- **Updater** (app): checks 2 minutes after start and every 6 hours, never while a game runs; `UpdateRing.Choose`
+  picks the newest release newer than the running one and not refused ("stable" only once 48 hours old). The manifest
+  must verify, the zip must match it; it is unpacked to `app\<version>` (via `.installing`). Install waits for an
+  idle wheel (2 minutes without input, no game, menu, test launch, capture or waiting file work), records
+  `updates\state.json` `pending` (version and previous), points `app\current` at the new folder and exits with
+  `Restart`; the supervisor starts `app\current\multiball.exe` again.
+- **Health and rollback**: after 60 s on the wheel the new version confirms itself only if it drew at least one picture
+  (a crash-free build that draws nothing is not healthy: it exits with `UpdateFailed`); then older version folders go
+  (the previous is kept). The supervisor, on a crash, freeze or `UpdateFailed` while an update is pending, points
+  `app\current` back at the previous version, adds the version to `refused` and writes `lastProblem`, which the
+  companion shows on Problems and Cabinet → Updates (ring buttons, Check now, state).
+- Tested on the cabinet with a folder feed: 0.9.0 → 0.9.90 installed after 2 idle minutes, confirmed, removed 30 old
+  version folders; a signed 0.9.93 without its graphics library installed, drew nothing, ended after 60 s and was
+  rolled back to the previous version and refused. Unit tests: signatures (tampered version/size/hash/key), zip
+  match, ring choice, tags, state.
+- Not done yet: the first real GitHub release (publishing is the user's call); the supervisor itself only changes at
+  the next sign-in (it keeps running from the folder it started in); data schema migrations beyond the existing
+  schema versions.
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 
 ## 6. Decisions (user, 2026-12-16)

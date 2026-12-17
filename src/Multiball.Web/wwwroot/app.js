@@ -50,6 +50,7 @@ const loaders = {
   problems: async () => (S.problems = await api('GET', '/api/problems')),
   devices: async () => (S.devices = await api('GET', '/api/devices')),
   archive: async () => (S.archive = await api('GET', '/api/archive')),
+  update: async () => (S.update = await api('GET', '/api/update')),
 };
 
 async function load(...what) {
@@ -67,7 +68,7 @@ function connect() {
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
-    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive));
+    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
       // These views hold typed values and uploads in progress: update their live parts only.
@@ -83,7 +84,7 @@ function connect() {
     retry = Math.min(retry * 2, 5000);
   };
 }
-const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive'] };
+const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update'] };
 async function refreshAll() { await attempt(() => load('status', 'library', 'problems')); render(); }
 const dialogOpen = () => $('#dialog').open;
 
@@ -503,6 +504,8 @@ const actions = {
       return ok;
     }, true);
   },
+  setRing: t => attempt(async () => { await api('PUT', '/api/update', { ring: t.dataset.ring }); await load('update'); render(); }),
+  checkUpdates: () => attempt(async () => { S.update = await api('POST', '/api/update/check'); render(); setTimeout(() => load('update').then(render).catch(() => {}), 4000); }),
   renameDevice: t => {
     const d = S.devices.find(x => x.id === t.dataset.id);
     openDialog(`<h2>Rename device</h2><label class="field"><span>Name</span><input type="text" name="name" value="${esc(d.name)}" maxlength="60" required></label>
@@ -769,6 +772,21 @@ async function renderFiles() {
 }
 setupActions.filesAdd = () => { const g = game(S.files.id); S.files = null; S.add = newAdd(g.list, g.id); renderAdd(); };
 
+function updateHtml() {
+  const u = S.update;
+  if (!u) { load('update').then(() => S.tab === 'cabinet' && render()).catch(() => {}); return '<p class="muted small">Loading…</p>'; }
+  if (!u.installed) return '<p class="muted small">This copy runs from a build folder, so it does not update itself.</p>';
+  const rings = [['stable', 'Stable', 'A new version installs once it has been out for 2 days'], ['early', 'Early', 'Installs new versions as soon as they are out'], ['off', 'Off', 'Never updates by itself']];
+  const state = u.checking ? 'Checking…' : u.ready ? `Version ${esc(u.ready)} is downloaded; it installs the next time the wheel sits idle for 2 minutes.` : esc(u.message || '');
+  return `
+    <div class="actions" style="margin-top:0">${rings.map(([r, label, tip]) => `<button class="btn small${u.ring === r ? ' primary' : ''}" data-action="setRing" data-ring="${r}" title="${tip}">${label}</button>`).join('')}</div>
+    <p class="muted small">${esc(rings.find(r => r[0] === u.ring)?.[2] ?? '')}. Updates are signed by the project, checked before they install, and never interrupt a game. If a new version does not start properly, the one before it comes back by itself.</p>
+    ${state ? `<p class="small">${state}</p>` : ''}
+    ${u.problem ? `<p class="small warn">${esc(u.problem)}</p>` : ''}
+    <p class="muted small" style="margin-bottom:0">Version ${esc(u.version)}${u.lastCheck ? `, last checked ${new Date(u.lastCheck).toLocaleString()}` : ''}
+      <button class="btn small" data-action="checkUpdates" ${u.ring === 'off' ? 'disabled' : ''} style="margin-left:8px">Check now</button></p>`;
+}
+
 function archiveHtml() {
   const a = S.archive;
   if (!a) { load('archive').then(() => S.tab === 'cabinet' && render()).catch(() => {}); return '<p class="muted small">Loading…</p>'; }
@@ -844,6 +862,8 @@ function renderCabinet() {
       <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Shut down</button>
     </div>
     ${jobsHtml()}
+    <h3>Updates</h3>
+    <div class="card">${updateHtml()}</div>
     <h3>About</h3>
     <div class="card"><dl class="kv">
       <dt>Cabinet</dt><dd>${esc(s.cabinet)}</dd>

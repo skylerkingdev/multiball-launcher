@@ -1,0 +1,288 @@
+using System.IO.Compression;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Multiball.Core;
+using Multiball.Platform;
+
+namespace Multiball.App;
+
+/// <summary>
+/// Self-updates (R-UPD-1..3), the PinBot way. In the background: list the releases of the feed (GitHub Releases of the
+/// project, or a folder for tests), pick one by ring, check its release-key signature, download and check the zip,
+/// unpack it to app\&lt;version&gt;. Then, once the wheel has been idle for a while (never during a game, a menu, a
+/// test launch or waiting file work): record the update as pending, point app\current at it and restart. The new
+/// version confirms itself after a minute on the wheel; a crash or freeze before that and the supervisor switches back
+/// and refuses that version (see Multiball.Watch). Only an installed copy (running from app\) updates itself.
+/// </summary>
+static class Updater
+{
+    public const string GitHubFeed = "https://api.github.com/repos/skylerkingdev/multiball-launcher/releases";
+    const double FirstCheckSeconds = 120, CheckEverySeconds = 6 * 3600, IdleSeconds = 120, ConfirmAfterSeconds = 60;
+    const string ManifestName = "multiball-release.json";
+
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static DataFolder _folder = null!;
+    static AppSettings _settings = null!;
+    static string? _appDir;
+    static Task? _work;
+    static double _nextCheck = FirstCheckSeconds;
+    static bool _confirmed;
+
+    public static Version Current { get; } = Norm(typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0));
+    /// <summary>A version unpacked in app\ and checked, waiting for an idle wheel.</summary>
+    public static volatile string? Ready;
+    public static string? Available { get; private set; }
+    public static string? Message { get; private set; }
+    public static bool Checking => _work is { IsCompleted: false };
+    public static bool Installed => _appDir != null;
+    /// <summary>This version came with an update and does not work here: the app ends with ExitCodes.Setup.</summary>
+    public static bool Unhealthy { get; private set; }
+
+    static Version Norm(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
+
+    public static void Init(DataFolder folder, AppSettings settings)
+    {
+        _folder = folder;
+        _settings = settings;
+        var appDir = Path.GetFullPath(Commands.AppDir(folder)).TrimEnd('\\') + "\\";
+        var here = Path.GetFullPath(AppContext.BaseDirectory);
+        _appDir = here.StartsWith(appDir, StringComparison.OrdinalIgnoreCase) ? appDir.TrimEnd('\\') : null;
+        var ring = Ring();
+        if (_appDir == null) { Message = "Not installed (running from a build folder): no updates"; Log.Info("updates: off, this copy is not installed"); }
+        else Log.Info($"updates: ring {ring}{(settings.UpdateFeed != GitHubFeed ? $", feed {settings.UpdateFeed}" : "")}");
+    }
+
+    public static string Ring() => _settings.UpdateRing?.ToLowerInvariant() is "early" or "off" ? _settings.UpdateRing.ToLowerInvariant() : "stable";
+
+    /// <summary>Asks for a check now (from the companion).</summary>
+    public static void CheckSoon(double now) => _nextCheck = now;
+
+    /// <summary>Every frame on the wheel. True: an update was switched in and the app must restart now.</summary>
+    public static bool Tick(double now, Func<double, bool> idleFor)
+    {
+        if (!_confirmed && now > ConfirmAfterSeconds) { _confirmed = true; Confirm(); }
+        if (Unhealthy) return false;
+        if (_appDir == null || Ring() == "off") return false;
+        if (Ready == null && !Checking && now >= _nextCheck)
+        {
+            _nextCheck = now + CheckEverySeconds;
+            bool early = Ring() == "early";
+            _work = Task.Run(() => CheckAsync(early));
+        }
+        return Ready != null && _confirmed && idleFor(IdleSeconds) && Install();
+    }
+
+    // ------------------------------------------------------------------ after a start
+
+    /// <summary>This version is up and fine: an update that installed it is done, and old versions can go.</summary>
+    static void Confirm()
+    {
+        if (_appDir == null) return;
+        var state = UpdateState.Load(_folder);
+        if (state.Pending is not { } p || p.Version != Current.ToString(3)) return;
+        // Not crashing is not enough: the wheel must have drawn. A build that cannot draw (a missing graphics library,
+        // say) ends itself, and the supervisor goes back to the version before.
+        if (ImageLoader.Made == 0)
+        {
+            Log.Error($"update to {p.Version}: the wheel drew nothing in {ConfirmAfterSeconds:0} s ({ImageLoader.NotMade} pictures failed): ending, so the supervisor goes back to {p.Previous}");
+            Unhealthy = true;
+            return;
+        }
+        state.Pending = null;
+        state.LastProblem = null;
+        try { state.Save(_folder); } catch (IOException e) { Log.Warn($"update state not saved: {e.Message}"); }
+        Log.Info($"update to {p.Version} is working (was {p.Previous})");
+        Message = $"Updated to {p.Version} on {p.AtUtc.ToLocalTime():g}";
+        // Keep this version and the one before it (for a rollback); older ones go.
+        foreach (var dir in Directory.GetDirectories(_appDir))
+        {
+            var name = Path.GetFileName(dir);
+            if (name.Equals("current", StringComparison.OrdinalIgnoreCase) || name == p.Version || name == p.Previous) continue;
+            if (!Version.TryParse(name.Replace(".installing", ""), out _)) continue;
+            try { Directory.Delete(dir, recursive: true); Log.Info($"removed the old version {name}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info($"old version {name} kept for now ({e.Message})"); }
+        }
+    }
+
+    // ------------------------------------------------------------------ check and download (background)
+
+    sealed record Asset(string Name, [property: JsonPropertyName("browser_download_url")] string Url);
+    sealed record Rel([property: JsonPropertyName("tag_name")] string? TagName, bool Draft, bool Prerelease,
+        [property: JsonPropertyName("published_at")] DateTime? PublishedAt, List<Asset>? Assets);
+
+    static async Task CheckAsync(bool early)
+    {
+        try
+        {
+            var feed = _settings.UpdateFeed;
+            var releases = Directory.Exists(feed) ? FolderReleases(feed) : await GitHubReleases(feed);
+            var state = UpdateState.Load(_folder);
+            state.LastCheckUtc = DateTime.UtcNow;
+            state.Save(_folder);
+            var newest = releases.Where(r => r.Version > Current).MaxBy(r => r.Version);
+            Available = newest?.Version.ToString(3);
+            var pick = UpdateRing.Choose(releases, early, DateTime.UtcNow, Current, state.Refused);
+            if (pick == null)
+            {
+                Message = newest == null ? $"Up to date (checked {DateTime.Now:g})"
+                    : state.Refused.Contains(newest.Version.ToString(3)) ? $"{newest.Version.ToString(3)} failed here before and is skipped"
+                    : $"{newest.Version.ToString(3)} installs after {(newest.PublishedUtc + UpdateRing.StableDelay).ToLocalTime():g} (stable)";
+                Log.Info($"updates: {Message}");
+                return;
+            }
+            var version = pick.Version.ToString(3);
+            var target = Path.Combine(_appDir!, version);
+            if (File.Exists(Path.Combine(target, "multiball.exe")) && File.Exists(Path.Combine(target, "multiball-watch.exe")) && File.Exists(Path.Combine(target, ManifestName)))
+            {
+                Ready = version; // unpacked and checked before
+                Message = $"{version} is ready; it installs when the wheel is idle";
+                return;
+            }
+            Message = $"Downloading {version}…";
+            Log.Info($"updates: downloading {version}");
+            var manifest = JsonSerializer.Deserialize<ReleaseManifest>(await ReadText(pick.ManifestUrl), Json);
+            if (manifest == null || !UpdateSigning.Verify(manifest) || manifest.Version != version)
+            {
+                Refuse(version, $"{version} is not signed with the release key: not installed");
+                return;
+            }
+            Directory.CreateDirectory(UpdateState.Folder(_folder));
+            var zip = Path.Combine(UpdateState.Folder(_folder), $"multiball-{version}.zip");
+            await Download(pick.ZipUrl, zip);
+            if (!UpdateSigning.Matches(manifest, zip))
+            {
+                File.Delete(zip);
+                Message = $"The download of {version} was damaged; it is tried again later";
+                Log.Warn($"updates: {Message}");
+                return;
+            }
+            var temp = target + ".installing";
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            ZipFile.ExtractToDirectory(zip, temp);
+            if (!File.Exists(Path.Combine(temp, "multiball.exe")) || !File.Exists(Path.Combine(temp, "multiball-watch.exe")))
+            {
+                Directory.Delete(temp, recursive: true);
+                Refuse(version, $"{version} has no multiball.exe: not installed");
+                return;
+            }
+            File.WriteAllText(Path.Combine(temp, ManifestName), JsonSerializer.Serialize(manifest, Json));
+            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            Directory.Move(temp, target);
+            File.Delete(zip);
+            Ready = version;
+            Message = $"{version} is ready; it installs when the wheel is idle";
+            Log.Info($"updates: {version} downloaded and checked; installs when the wheel is idle");
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or TaskCanceledException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Message = $"Could not check for updates: {e.Message}";
+            Log.Warn($"updates: {Message}");
+        }
+    }
+
+    static void Refuse(string version, string why)
+    {
+        var state = UpdateState.Load(_folder);
+        if (!state.Refused.Contains(version)) state.Refused.Add(version);
+        state.LastProblem = why;
+        state.Save(_folder);
+        Message = why;
+        Log.Error($"updates: {why}");
+    }
+
+    static async Task<List<PublishedRelease>> GitHubReleases(string url)
+    {
+        using var req = Request(url, "application/vnd.github+json");
+        using var resp = await Http.SendAsync(req);
+        resp.EnsureSuccessStatusCode();
+        var list = await JsonSerializer.DeserializeAsync<List<Rel>>(await resp.Content.ReadAsStreamAsync(), Json) ?? new();
+        var result = new List<PublishedRelease>();
+        foreach (var r in list)
+        {
+            if (r.Draft || r.Prerelease || r.PublishedAt is not { } at || UpdateRing.VersionOfTag(r.TagName) is not { } v) continue;
+            var manifest = r.Assets?.FirstOrDefault(a => a.Name == ManifestName);
+            var zip = r.Assets?.FirstOrDefault(a => a.Name.Equals($"multiball-{v.ToString(3)}.zip", StringComparison.OrdinalIgnoreCase));
+            if (manifest != null && zip != null) result.Add(new(v, DateTime.SpecifyKind(at, DateTimeKind.Utc), manifest.Url, zip.Url));
+        }
+        return result;
+    }
+
+    /// <summary>A folder feed (for tests): one subfolder per release with the manifest and the zip; published = manifest time.</summary>
+    static List<PublishedRelease> FolderReleases(string folder)
+    {
+        var result = new List<PublishedRelease>();
+        foreach (var dir in Directory.GetDirectories(folder))
+        {
+            var m = Path.Combine(dir, ManifestName);
+            if (!File.Exists(m) || UpdateRing.VersionOfTag(Path.GetFileName(dir)) is not { } v) continue;
+            result.Add(new(v, File.GetLastWriteTimeUtc(m), m, Path.Combine(dir, $"multiball-{v.ToString(3)}.zip")));
+        }
+        return result;
+    }
+
+    static HttpRequestMessage Request(string url, string accept)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("multiball-launcher", Current.ToString(3)));
+        return req;
+    }
+
+    static async Task<string> ReadText(string url)
+    {
+        if (File.Exists(url)) return await File.ReadAllTextAsync(url);
+        using var req = Request(url, "application/octet-stream");
+        using var resp = await Http.SendAsync(req);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadAsStringAsync();
+    }
+
+    static async Task Download(string url, string path)
+    {
+        if (File.Exists(url)) { File.Copy(url, path, overwrite: true); return; }
+        using var req = Request(url, "application/octet-stream");
+        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+        resp.EnsureSuccessStatusCode();
+        await using var file = File.Create(path + ".part");
+        await resp.Content.CopyToAsync(file);
+        file.Close();
+        File.Move(path + ".part", path, overwrite: true);
+    }
+
+    // ------------------------------------------------------------------ install (main thread, idle wheel)
+
+    static bool Install()
+    {
+        var version = Ready!;
+        Ready = null;
+        var target = Path.Combine(_appDir!, version);
+        var previous = Junction.Resolve(Commands.CurrentDir(_folder));
+        if (!Directory.Exists(target) || previous == null) { Message = $"{version} is gone from {_appDir}"; return false; }
+        var state = UpdateState.Load(_folder);
+        state.Pending = new PendingUpdate(version, Path.GetFileName(previous), DateTime.UtcNow);
+        try
+        {
+            state.Save(_folder);
+            Junction.Set(Commands.CurrentDir(_folder), target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"updates: could not switch to {version}: {e.Message}");
+            state.Pending = null;
+            try { state.Save(_folder); if (Junction.Resolve(Commands.CurrentDir(_folder)) == null) Junction.Set(Commands.CurrentDir(_folder), previous); } catch { }
+            Message = $"Could not install {version}: {e.Message}";
+            return false;
+        }
+        Log.Info($"updates: installing {version} (from {Path.GetFileName(previous)}): restarting");
+        return true;
+    }
+
+    /// <summary>For the Problems page: the last update that failed here and was rolled back or refused.</summary>
+    public static (string Text, DateTime? At)? LastProblem()
+    {
+        var s = UpdateState.Load(_folder);
+        return s.LastProblem is { } p ? (p, s.LastCheckUtc) : null;
+    }
+}

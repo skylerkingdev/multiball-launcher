@@ -65,7 +65,7 @@ static class Commands
             throw new InvalidOperationException($"{source} has no multiball-watch.exe: install from a published build (tools\\Publish.ps1)");
         var target = Path.Combine(AppDir(f), Version);
         bool fromInstalled = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
-                             || string.Equals(ResolveJunction(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
+                             || string.Equals(Junction.Resolve(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
 
         if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
         if (!fromInstalled)
@@ -78,7 +78,7 @@ static class Commands
             Directory.Move(temp, target);
             Log.Info($"copied version {Version} to {target}");
         }
-        SetJunction(CurrentDir(f), target);
+        Junction.Set(CurrentDir(f), target);
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
         RemoveOldShortcuts();
         CreateShortcut(MenuShortcut, watch, "Multiball Launcher: pinball cabinet frontend");
@@ -118,7 +118,7 @@ static class Commands
 
     static int Status(DataFolder f)
     {
-        var current = ResolveJunction(CurrentDir(f));
+        var current = Junction.Resolve(CurrentDir(f));
         Console.WriteLine($"installed:      {(current != null ? Path.GetFileName(current) + "  (" + current + ")" : "no")}");
         Console.WriteLine($"this copy:      {Version}  ({AppContext.BaseDirectory.TrimEnd('\\')})");
         Console.WriteLine($"running:        app {(Instance.IsRunning(Instance.AppMutex) ? "yes" : "no")}, supervisor {(Instance.IsRunning(Instance.WatchMutex) ? "yes" : "no")}");
@@ -170,23 +170,6 @@ static class Commands
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(file, dest, overwrite: true);
         }
-    }
-
-    /// <summary>The folder a junction points to (null if there is none).</summary>
-    public static string? ResolveJunction(string path)
-    {
-        var info = new DirectoryInfo(path);
-        if (!info.Exists) return null;
-        return info.LinkTarget is { } t ? Path.GetFullPath(t) : info.FullName;
-    }
-
-    // A directory junction needs no admin rights (unlike a symbolic link), and replacing it is one quick step.
-    static void SetJunction(string link, string target)
-    {
-        if (Directory.Exists(link)) Directory.Delete(link); // removes the junction, never the target's files
-        var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-        p.WaitForExit();
-        if (p.ExitCode != 0 || !Directory.Exists(link)) throw new IOException($"could not link {link} to {target}");
     }
 
     /// <summary>Shortcuts named "Multiball.lnk" by versions before 0.6.4, now "Multiball Launcher.lnk".</summary>

@@ -169,6 +169,11 @@ public sealed class CompanionServer : IAsyncDisposable
             return Done(error, "library");
         });
         app.MapDelete("/api/playlists/{id}", async (string id) => Done(await _backend.DeletePlaylist(id), "library"));
+        // Updates: state, the ring, and a check now.
+        app.MapGet("/api/update", async () => Results.Json(await _backend.Update()));
+        app.MapPut("/api/update", async (HttpContext ctx) =>
+            Done(await _backend.SetUpdateRing((await Body<UpdateRingDto>(ctx))?.Ring ?? ""), "update"));
+        app.MapPost("/api/update/check", async () => { var r = await _backend.CheckUpdates(); _hub.Changed("update"); return Results.Json(r); });
         app.MapGet("/api/problems", async () => Results.Json(await _backend.Problems()));
         app.MapPost("/api/problems/seen", async () => { await _backend.MarkProblemsSeen(); _hub.Changed("status"); return Results.Json(new { ok = true }); });
         app.MapPost("/api/games/{id}/show-again", async (string id) => Done(await _backend.ShowAgain(id), "library", "problems", "status"));

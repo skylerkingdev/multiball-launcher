@@ -150,6 +150,8 @@ unsafe sealed class ImageLoader : IDisposable
     readonly BlockingCollection<(Screen screen, string key, Func<SKBitmap?> make)> _requests = new();
     readonly ConcurrentQueue<(Screen screen, string key, SKBitmap? bmp)> _done = new();
     readonly Thread _thread;
+    /// <summary>Images drawn and images that failed since the start: a wheel that drew nothing is not a working wheel.</summary>
+    public static int Made, NotMade;
 
     public ImageLoader()
     {
@@ -158,7 +160,8 @@ unsafe sealed class ImageLoader : IDisposable
             foreach (var r in _requests.GetConsumingEnumerable())
             {
                 SKBitmap? bmp = null;
-                try { bmp = r.make(); } catch (Exception e) { Multiball.Core.Log.Warn($"image failed {r.key}: {e.Message}"); }
+                try { bmp = r.make(); if (bmp != null) Interlocked.Increment(ref Made); }
+                catch (Exception e) { Interlocked.Increment(ref NotMade); Multiball.Core.Log.Warn($"image failed {r.key}: {e.Message}"); }
                 _done.Enqueue((r.screen, r.key, bmp));
             }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "images" };

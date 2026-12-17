@@ -47,6 +47,7 @@ static class Program
                     afterCrash = false;
                     continue;
                 case Outcome.Crashed:
+                    if (RollBack(outcome.Text)) { afterCrash = true; continue; }
                     var recent = RecordCrash();
                     Log.Warn($"app {outcome.Text}; {recent} problem(s) in the last {CrashWindow.TotalMinutes:0} minutes");
                     if (recent >= CrashLimit)
@@ -111,13 +112,53 @@ static class Program
             ExitCodes.UserExit => new(Outcome.Done, "exit chosen in the System menu"),
             ExitCodes.Power => new(Outcome.Done, "restart or shut down chosen"),
             ExitCodes.Stopped => new(Outcome.Done, "stopped for an update or the installer"),
-            ExitCodes.Restart => new(Outcome.Restart, "restart asked from the companion"),
+            ExitCodes.Restart => new(Outcome.Restart, "restart asked (from the companion, or for an update)"),
             ExitCodes.AlreadyRunning => new(Outcome.Done, "another Multiball Launcher was already running"),
             ExitCodes.Setup => new(Outcome.Crashed, "could not start (setup problem, see the log)"),
+            ExitCodes.UpdateFailed => new(Outcome.Crashed, "could not show the wheel"),
             unchecked((int)0xE0434352) => new(Outcome.Crashed, "crashed (an error in Multiball Launcher, see the log)"),
             unchecked((int)0xC0000005) => new(Outcome.Crashed, "crashed (access violation, often a graphics driver)"),
             _ => new(Outcome.Crashed, $"ended unexpectedly (exit code 0x{code:X8})"),
         };
+    }
+
+    /// <summary>
+    /// R-UPD-2: the app crashed or froze while an update was still unconfirmed (it confirms after a minute on the
+    /// wheel). Point app\current back at the version that ran before, never install the failed one again, and say so on
+    /// the companion's Problems page. True when it switched back.
+    /// </summary>
+    static bool RollBack(string what)
+    {
+        try
+        {
+            var state = UpdateState.Load(_folder);
+            if (state.Pending is not { } p) return false;
+            var appDir = Path.Combine(_folder.Root, "app");
+            var current = Path.Combine(appDir, "current");
+            var previous = Path.Combine(appDir, p.Previous);
+            var running = Junction.Resolve(current);
+            if (running == null || !Path.GetFileName(running).Equals(p.Version, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(previous))
+            {
+                Log.Warn($"update {p.Version} unconfirmed but no way back to {p.Previous}; ignoring it");
+                state.Pending = null;
+                state.Save(_folder);
+                return false;
+            }
+            Junction.Set(current, previous);
+            if (!state.Refused.Contains(p.Version)) state.Refused.Add(p.Version);
+            state.Pending = null;
+            state.LastProblem = $"The update to {p.Version} {what}; Multiball Launcher went back to {p.Previous} and will not install {p.Version} again.";
+            state.LastCheckUtc = DateTime.UtcNow;
+            state.Save(_folder);
+            ClearCrashes();
+            Log.Error($"update {p.Version} {what}: rolled back to {p.Previous}");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"rollback failed: {e.Message}");
+            return false;
+        }
     }
 
     static int RecordCrash()

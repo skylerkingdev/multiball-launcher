@@ -47,6 +47,13 @@ public interface ICompanionBackend
     Task<string?> RemoveGame(string gameId);
     Task<string?> TestLaunch(string gameId);
     Task<List<ArchiveEntryDto>> Archive();
+
+    // Updates (milestone 6)
+    Task<UpdateDto> Update();
+    /// <summary>"stable", "early" or "off".</summary>
+    Task<string?> SetUpdateRing(string ring);
+    /// <summary>Starts a check now and returns the state.</summary>
+    Task<UpdateDto> CheckUpdates();
     Task<string?> RestoreArchive(string id);
     Task<string?> DeleteArchive(string id);
 }
@@ -93,6 +100,15 @@ public sealed record StatusDto(
     List<JobDto> Jobs, TestDto? Test);
 
 public sealed record GameRef(string Id, string Name);
+
+/// <param name="Installed">false when running from a build folder (no updates)</param>
+/// <param name="Ready">a downloaded version waiting for an idle wheel</param>
+/// <param name="Available">the newest newer version the feed lists</param>
+/// <param name="Message">the last outcome, for people</param>
+/// <param name="Problem">the last update that failed here</param>
+public sealed record UpdateDto(string Version, string Ring, bool Installed, bool Checking, string? Ready, string? Available, DateTime? LastCheck, string? Message, string? Problem);
+
+public sealed class UpdateRingDto { public string? Ring { get; set; } }
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 

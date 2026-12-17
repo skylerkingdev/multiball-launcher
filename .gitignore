@@ -6,3 +6,5 @@ publish/
 logs/
 *.log
 test-home/
+keys/*.pem
+dist/

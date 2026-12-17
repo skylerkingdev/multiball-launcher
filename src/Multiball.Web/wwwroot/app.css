@@ -137,3 +137,4 @@ details summary { cursor: pointer; padding: 6px 0; }
 .pics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .pic { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 0.8rem; color: var(--muted, #999); }
 .pic img { width: 100%; aspect-ratio: 1; object-fit: contain; background: rgba(255,255,255,0.05); border-radius: 8px; }
+.small.warn { color: var(--warn); }

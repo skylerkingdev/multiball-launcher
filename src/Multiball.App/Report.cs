@@ -61,7 +61,7 @@ static class Report
         foreach (var g in SystemInfo.GpuDrivers()) sb.AppendLine($"GPU {g}");
         foreach (var d in Displays.Current()) sb.AppendLine($"Display {d} ({d.GdiName})");
         sb.AppendLine($"Auto-logon {(SystemInfo.AutoLogonEnabled() ? "on" : "off")}, starts at sign-in {(File.Exists(Commands.StartupShortcut) ? "yes" : "no")}");
-        sb.AppendLine($"Installed {Commands.ResolveJunction(Commands.CurrentDir(f)) ?? "no"}");
+        sb.AppendLine($"Installed {Junction.Resolve(Commands.CurrentDir(f)) ?? "no"}");
         return sb.ToString();
     }
 }
