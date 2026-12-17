@@ -149,8 +149,9 @@ key down in Windows; the app now ignores a key already down at start.
   check, the games hidden after failures and Make a report, and "Power" with Restart, Shut down and Exit Multiball;
   each power action asks first; the upkeep item shows what needs a look). `--no-power` and the
   `PowerActions` setting turn the power actions into a message, for testing.
-- Attract mode after 180 s idle (setting): a slow fade through the current collection's games, dimmed; any button
-  returns to the wheel on the game that was showing, and that press does nothing else.
+- Attract mode after 180 s idle (setting): a slow fade through the tables of the games (lists) with "In attract mode"
+  on, plus playlists that opted in (0.9.5: a playlist only adds, never takes away; with nothing set, the wheel stays),
+  dimmed; any button returns to the wheel on the game that was showing, and that press does nothing else.
 - Generated cards for every screen and the wheel when a game has no media (colors from the title, a dot-matrix
   style on the DMD); collection cards on the backglass and DMD in the collection menu. Cached images have a GPU
   memory budget per screen (least recently drawn go first).

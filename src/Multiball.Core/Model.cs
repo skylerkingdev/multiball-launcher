@@ -151,7 +151,8 @@ public sealed class Playlist
     public string? List { get; set; }
     /// <summary>Badge color while this playlist is shown ("#rrggbb"); null: the near-black default.</summary>
     public string? Color { get; set; }
-    /// <summary>Its games in attract mode: null follows their list, true always, false never (never wins).</summary>
+    /// <summary>True: its games join attract mode (on top of the lists with attract on). Null or false: it adds nothing
+    /// (false was "never" before 0.9.5; a playlist no longer takes tables away).</summary>
     public bool? InAttract { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();

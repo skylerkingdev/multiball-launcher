@@ -416,10 +416,7 @@ function playlistForm(p) {
     <label class="field"><span>Shown</span><select name="list">
       <option value="">With all games</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
     <label class="switch"><span>Own color on the cabinet (off: near black, like the rest)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
-    <label class="field"><span>Attract mode</span><select name="attract">
-      <option value="" ${p?.inAttract == null ? 'selected' : ''}>As its game says</option>
-      <option value="always" ${p?.inAttract === true ? 'selected' : ''}>Always show its tables</option>
-      <option value="never" ${p?.inAttract === false ? 'selected' : ''}>Never show its tables</option></select></label>
+    <label class="switch"><span>In attract mode (adds its tables to those of the games with attract mode on)</span><input type="checkbox" name="attract" ${p?.inAttract === true ? 'checked' : ''}></label>
     <label class="field"><span>Color</span><input type="color" name="color" value="${esc(p?.color || '#d06090')}"></label>
    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
@@ -458,7 +455,7 @@ const actions = {
   newPlaylist: () => openDialog(playlistForm(null), async () => {
     const f = $('#dialog-body');
     let id;
-    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.value ? f.attract.value === 'always' : null, games: [] })).id; }, 'Playlist made');
+    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.checked ? true : null, games: [] })).id; }, 'Playlist made');
     if (ok) { S.openPlaylist = id; await load('library'); renderLists(); }
     return ok;
   }),
@@ -466,7 +463,7 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     openDialog(playlistForm(p), () => {
       const f = $('#dialog-body');
-      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.value ? f.attract.value === 'always' : null }), 'Saved');
+      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null }), 'Saved');
     });
   },
   deletePlaylist: () => {

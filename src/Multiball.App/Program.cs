@@ -701,31 +701,29 @@ unsafe static partial class Program
         }
         if (_settings.AttractAfterSeconds <= 0 || _menus.Count > 0 || _games.Count == 0) return;
         if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
-        Log.Info("attract mode");
+        var games = AttractGames();
+        if (games.Count == 0) return; // nothing is set to show: stay on the wheel
+        Log.Info($"attract mode ({games.Count} tables)");
         _view = View.Attract;
-        _attractGame = Current;
+        _attractGame = games.Contains(Current!) ? Current : null; // fade from the wheel's table only if it belongs
         NextAttractGame();
     }
 
     /// <summary>
-    /// The games attract mode cycles through: those of the lists with "In attract mode" on, plus those of playlists set to
-    /// always, minus those of playlists set to never. With none, the games of the wheel being shown.
+    /// The games attract mode cycles through: those of the lists with "In attract mode" on, plus those of playlists that
+    /// opted in. Nothing else: a playlist never takes tables away (decided 2026-12-17).
     /// </summary>
-    static List<Game> AttractGames()
-    {
-        var games = _lib.Data.Lists.Where(l => !l.Hidden && l.InAttract).SelectMany(l => _lib.Visible(l.Id).Where(g => !g.PlaylistsOnly))
+    static List<Game> AttractGames() =>
+        _lib.Data.Lists.Where(l => !l.Hidden && l.InAttract).SelectMany(l => _lib.Visible(l.Id).Where(g => !g.PlaylistsOnly))
             .Concat(_lib.Data.Playlists.Where(p => p.InAttract == true).SelectMany(p => _lib.Visible(p.List, p)))
             .Distinct().ToList();
-        var never = _lib.Data.Playlists.Where(p => p.InAttract == false).SelectMany(p => p.Games).ToHashSet();
-        games.RemoveAll(g => never.Contains(g.Id));
-        return games.Count > 0 ? games : _games;
-    }
 
     static void NextAttractGame()
     {
         _attractPrev = _attractGame;
         // Attract mode shows only playfields: prefer games with a captured one (else every game's plain backdrop looks alike).
         var all = AttractGames();
+        if (all.Count == 0) { LeaveAttract(); return; } // turned off from the companion while showing
         var shown = all.Where(g => _lib.FindCapture(g, MediaTypes.Playfield) != null).ToList();
         if (shown.Count == 0) shown = all;
         var pool = shown.Count > 1 ? shown.Where(g => g != _attractGame).ToList() : shown;
