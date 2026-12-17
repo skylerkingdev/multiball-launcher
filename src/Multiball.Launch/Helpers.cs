@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Multiball.Core;
 using Multiball.Platform;
 
@@ -7,7 +8,8 @@ namespace Multiball.Launch;
 /// <summary>
 /// Runs a game's helper programs (feedback, lighting or other tools set on its list or on the game): starts them before
 /// the game and closes the ones it started once the game ends. A helper that was already running is left alone, both
-/// ways. Closing runs on a worker thread so the wheel comes back at once.
+/// ways. Programs a helper started itself (a backglass, say) are ended with it if they outlive it. Closing runs on a
+/// worker thread so the wheel comes back at once.
 /// </summary>
 public sealed class HelperRunner
 {
@@ -55,6 +57,7 @@ public sealed class HelperRunner
                 try
                 {
                     if (p.HasExited) { Log.Info($"helper {h.Name}: had already ended"); continue; }
+                    var children = Descendants(p.Id, p.StartTime);
                     if (h.CloseTarget != null)
                     {
                         using var c = Process.Start(new ProcessStartInfo(h.CloseTarget, h.CloseArguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
@@ -67,12 +70,87 @@ public sealed class HelperRunner
                         Log.Warn($"helper {h.Name}: did not close within {h.CloseTimeout} s, ended");
                     }
                     else Log.Info($"helper {h.Name}: closed");
+                    EndLeftovers(h, children);
                 }
                 catch (Exception e) { Log.Warn($"helper {h.Name}: closing failed: {e.Message}"); }
                 finally { p.Dispose(); }
             }
         });
     }
+
+    /// <summary>Ends what the helper started that is still running a moment after it closed.</summary>
+    static void EndLeftovers(HelperSpec h, List<Process> children)
+    {
+        if (children.Count == 0) return;
+        var deadline = DateTime.Now.AddSeconds(2);
+        foreach (var c in children)
+        {
+            try
+            {
+                int wait = Math.Max(0, (int)(deadline - DateTime.Now).TotalMilliseconds);
+                if (!c.WaitForExit(wait))
+                {
+                    var name = c.ProcessName;
+                    c.Kill(entireProcessTree: true);
+                    Log.Info($"helper {h.Name}: ended {name}, which it had started");
+                }
+            }
+            catch (Exception e) { Log.Warn($"helper {h.Name}: could not end a program it started: {e.Message}"); }
+            finally { c.Dispose(); }
+        }
+    }
+
+    /// <summary>All running processes below pid, started after the parent (a reused pid is not a child).</summary>
+    static List<Process> Descendants(int pid, DateTime parentStart)
+    {
+        var parents = new Dictionary<int, List<int>>();
+        var snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return new();
+        try
+        {
+            var e = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32>() };
+            for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
+            {
+                if (!parents.TryGetValue((int)e.th32ParentProcessID, out var kids)) parents[(int)e.th32ParentProcessID] = kids = new();
+                kids.Add((int)e.th32ProcessID);
+            }
+        }
+        finally { CloseHandle(snap); }
+        var found = new List<Process>();
+        var queue = new Queue<(int Pid, DateTime Start)>([(pid, parentStart)]);
+        while (queue.Count > 0)
+        {
+            var (parent, start) = queue.Dequeue();
+            foreach (var child in parents.GetValueOrDefault(parent) ?? new())
+            {
+                try
+                {
+                    var c = Process.GetProcessById(child);
+                    if (c.StartTime < start) { c.Dispose(); continue; }
+                    found.Add(c);
+                    queue.Enqueue((child, c.StartTime));
+                }
+                catch { /* gone, or not ours to see */ }
+            }
+        }
+        return found;
+    }
+
+    const uint TH32CS_SNAPPROCESS = 2;
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct PROCESSENTRY32
+    {
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
     static bool IsExecutable(string target) =>
         Path.GetExtension(target).Equals(".exe", StringComparison.OrdinalIgnoreCase) && !target.Contains("://");

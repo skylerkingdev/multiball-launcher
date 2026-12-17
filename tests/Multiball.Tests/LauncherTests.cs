@@ -133,4 +133,32 @@ public class LauncherTests
         r.L.ForceClose();
         Assert.Equal(LaunchOutcome.ForceClosed, r.Finish(5).Outcome);
     }
-}
+
+    [Fact]
+    public void Closing_a_helper_ends_what_it_started()
+    {
+        // Like DOFLinx: the helper starts another program (a backglass) and quits on its close command without it.
+        var before = Process.GetProcessesByName("fakegame").Select(p => p.Id).ToHashSet();
+        // A copy of cmd under its own name: a helper whose program is already running is left alone.
+        var cmd = Path.Combine(Path.GetTempPath(), "mb-helper-test.exe");
+        File.Copy(Environment.GetEnvironmentVariable("ComSpec")!, cmd, overwrite: true);
+        var helpers = new HelperRunner(PlatformFactory.Create());
+        helpers.StartAll([new HelperSpec("tool", cmd, $"/c start \"\" \"{FakeGame}\" play 30 & ping -n 3 127.0.0.1 >nul", "", false, cmd, "/c exit", 5)]);
+        int child = 0;
+        var sw = Stopwatch.StartNew();
+        while (child == 0 && sw.Elapsed.TotalSeconds < 10)
+        {
+            child = Process.GetProcessesByName("fakegame").Select(p => p.Id).FirstOrDefault(id => !before.Contains(id));
+            Thread.Sleep(50);
+        }
+        Assert.NotEqual(0, child);
+        helpers.CloseAll();
+        sw.Restart();
+        bool gone = false;
+        while (!gone && sw.Elapsed.TotalSeconds < 15)
+        {
+            try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; }
+            Thread.Sleep(100);
+        }
+        Assert.True(gone, "the program the helper started was left running");
+    }}
