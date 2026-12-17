@@ -8,7 +8,7 @@ namespace Multiball.App;
 /// <summary>
 /// Command-line verbs (multiball.exe &lt;verb&gt;), the PinBot way: per-user install with no admin and no installer.
 ///   install [--no-autostart] [--no-start]   copy this build to app\&lt;version&gt;, point app\current at it,
-///                                           Start menu entry, start with Windows (Startup folder), start it
+///                                           Start menu and desktop shortcuts, start with Windows (Startup folder), start it
 ///   uninstall                               stop, remove shortcuts and app\ (library, media and logs stay)
 ///   status                                  installed version, running, autostart, auto-logon
 ///   health                                  run the health check and print it
@@ -54,6 +54,8 @@ static class Commands
     public static string CurrentDir(DataFolder f) => Path.Combine(AppDir(f), "current");
     public static string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Multiball.lnk");
     public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball.lnk");
+    /// <summary>On the desktop, to start Multiball again after closing it (Exit Multiball in the System menu).</summary>
+    public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Multiball.lnk");
     static string Version => typeof(Commands).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     static int Install(DataFolder f, bool autostart, bool start)
@@ -79,6 +81,7 @@ static class Commands
         SetJunction(CurrentDir(f), target);
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
         CreateShortcut(MenuShortcut, watch, "Multiball: pinball cabinet frontend");
+        CreateShortcut(DesktopShortcut, watch, "Start Multiball (the pinball cabinet frontend)");
         if (autostart) { CreateShortcut(StartupShortcut, watch, "Multiball: starts the cabinet frontend at sign-in"); Log.Info("Multiball starts when Windows signs in (Startup folder)"); }
         else if (File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
         Log.Info($"installed Multiball {Version}");
@@ -93,7 +96,7 @@ static class Commands
     static int Uninstall(DataFolder f)
     {
         if (!StopAll()) { Log.Error("Multiball is busy (a game is running): try again when it is back on the wheel"); return 1; }
-        foreach (var s in new[] { StartupShortcut, MenuShortcut })
+        foreach (var s in new[] { StartupShortcut, MenuShortcut, DesktopShortcut })
             if (File.Exists(s)) { File.Delete(s); Log.Info($"removed {s}"); }
         var running = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (Directory.Exists(AppDir(f)))
@@ -194,6 +197,8 @@ static class Commands
             link.TargetPath = target;
             link.WorkingDirectory = Path.GetDirectoryName(target);
             link.Description = description;
+            var exe = Path.Combine(Path.GetDirectoryName(target)!, "multiball.exe");
+            if (File.Exists(exe)) link.IconLocation = exe + ",0";
             link.Save();
         }
         finally { Marshal.FinalReleaseComObject(shell); }
