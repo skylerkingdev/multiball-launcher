@@ -83,6 +83,9 @@
                                ]
              },
     "detect":  [
-                   "%Program%"
+                   "%Program%",
+                   "C:\\vPinball\\VisualPinball\\VPinballX_BGFX64.exe",
+                   "C:\\vPinball\\VisualPinball\\VPinballX_GL64.exe",
+                   "C:\\vPinball\\VisualPinball\\VPinballX.exe"
                ]
 }
