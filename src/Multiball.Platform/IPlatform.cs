@@ -21,6 +21,13 @@ public interface IPlatform
     /// <summary>"0x1234 (name pid)" for logs.</summary>
     string Describe(IntPtr window);
     Process? FindProcess(string exeName);
+    /// <summary>Restarts or shuts down the machine now.</summary>
+    void Power(bool restart);
+    /// <summary>Master volume 0..1, or null if there is no audio device.</summary>
+    float? GetVolume();
+    void SetVolume(float level);
+    /// <summary>Pixels of a screen area (desktop coordinates) as BGRA rows, top-down; null on failure.</summary>
+    byte[]? CaptureScreen(int x, int y, int w, int h);
 }
 
 public static class PlatformFactory

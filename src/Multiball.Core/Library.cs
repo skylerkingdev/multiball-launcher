@@ -6,7 +6,7 @@ public sealed record LaunchSpec(
     string? WatchProcess, int StartTimeout, int CloseTimeout, int HangTimeout, int MinRunTime,
     IReadOnlyList<string> ProtectedFiles);
 
-public sealed class Library
+public sealed partial class Library
 {
     public LibraryData Data { get; }
     public StatsData Stats { get; }
@@ -39,7 +39,12 @@ public sealed class Library
         return games.OrderBy(g => SortKey(g.Name), StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    static string SortKey(string name) => name;
+    // "The Addams Family" files under A, as on most pinball lists; letter jumps use the same rule (LetterOf).
+    static string SortKey(string name)
+    {
+        name = name.TrimStart();
+        return name.StartsWith("The ", StringComparison.OrdinalIgnoreCase) ? name[4..] : name;
+    }
 
     /// <summary>
     /// Scans every list's folder sources: new files become games (named after the file), games whose file is gone are
@@ -157,27 +162,57 @@ public sealed class Library
 
     readonly Dictionary<(string, string), string?> _mediaCache = new();
 
+    /// <summary>Folder for captured stills (one subfolder per game). Null: capture is off.</summary>
+    public string? CaptureFolder { get; set; }
+
     /// <summary>Forget cached media lookups (after a scan, an upload or a capture).</summary>
     public void ClearMediaCache() => _mediaCache.Clear();
 
-    /// <summary>First existing media file for a game and type (e.g. "Wheel"), from the list's patterns. Cached.</summary>
+    /// <summary>
+    /// Media for a game and type (see MediaTypes): the user's media from the list's rules first, then a captured
+    /// still. Null: draw a generated card. Cached.
+    /// </summary>
     public string? FindMedia(Game game, string type)
     {
         if (_mediaCache.TryGetValue((game.Id, type), out var cached)) return cached;
-        return _mediaCache[(game.Id, type)] = FindMediaUncached(game, type);
+        var found = FindUserMedia(game, type);
+        if (found == null && CapturePath(game, type) is { } cap && File.Exists(cap)) found = cap;
+        return _mediaCache[(game.Id, type)] = found;
     }
 
-    string? FindMediaUncached(Game game, string type)
+    /// <summary>Where a captured still for this game and type is kept.</summary>
+    public string? CapturePath(Game game, string type) =>
+        CaptureFolder == null ? null : Path.Combine(CaptureFolder, SafeName(game.Id), type + ".png");
+
+    static string SafeName(string id)
+    {
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id.ToLowerInvariant())))[..10];
+        var tail = new string(id.Split(':', '\\', '/').Last().Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_').ToArray()).Trim();
+        if (tail.Length > 40) tail = tail[..40];
+        return $"{tail}-{hash}";
+    }
+
+    /// <summary>Screens that should get a captured still the next time this game runs.</summary>
+    public List<string> CaptureNeeded(Game game)
+    {
+        var list = GetList(game.List);
+        if (CaptureFolder == null || list == null || !list.Capture || game.NoCapture) return new();
+        return MediaTypes.Screens.Where(t => FindMedia(game, t) == null).ToList();
+    }
+
+    /// <summary>The user's media (from the list's rules), never a capture.</summary>
+    public string? FindUserMedia(Game game, string type)
     {
         var list = GetList(game.List);
         if (list == null) return null;
         Recipe? recipe = Data.Recipes.GetValueOrDefault(list.Recipe);
         var v = recipe != null ? ValuesFor(game, recipe) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Name"] = game.Name };
-        v["Type"] = type;
-        foreach (var pattern in list.Media)
+        var rules = list.Media.Select(p => new MediaRule { Pattern = p }).Concat(list.MediaRules);
+        foreach (var rule in rules)
         {
+            v["Type"] = rule.Types.TryGetValue(type, out var alias) ? alias : type;
             string resolved;
-            try { resolved = Placeholders.Apply(pattern, v); } catch (PlaceholderException) { continue; }
+            try { resolved = Placeholders.Apply(rule.Pattern, v); } catch (PlaceholderException) { continue; }
             var dir = Path.GetDirectoryName(resolved);
             var name = Path.GetFileName(resolved);
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;

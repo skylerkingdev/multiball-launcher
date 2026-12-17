@@ -1,0 +1,198 @@
+using Multiball.Core;
+using SkiaSharp;
+
+namespace Multiball.App;
+
+// The built-in look (R-UI-9). Everything is drawn on each screen's upright canvas; sizes are fractions of it.
+static partial class Program
+{
+    static readonly SKColor Accent = new(235, 110, 40);
+    static readonly SKColor Dim = new(160, 160, 170);
+    static int _problemCount;
+
+    static void Draw()
+    {
+        foreach (var s in _screens)
+        {
+            s.Begin();
+            if (s.Role == Role.Playfield) DrawPlayfield(s); else DrawSide(s);
+            s.End();
+        }
+    }
+
+    static string? Details(Game g) =>
+        string.Join("  ·  ", new[] { g.Manufacturer, g.Year?.ToString() }.Where(x => !string.IsNullOrEmpty(x))) is { Length: > 0 } d ? d : null;
+
+    /// <summary>The game's media for a type, or its generated card (also when the file can't be read).</summary>
+    static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
+    {
+        var path = _lib.FindMedia(g, type);
+        if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h);
+        return _images.Make(s, $"card|{type}|{g.Id}|{w}x{h}", () => type == MediaTypes.Wheel
+            ? Cards.WheelTitle(w, g.Name)
+            : Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.Dmd));
+    }
+
+    /// <summary>One line of text in a box: native size, shrunk to fit; align 0 = left, 0.5 = center, 1 = right.</summary>
+    static void Text(Screen s, string text, float size, SKColor color, float x, float y, float w, float h, float align = 0.5f, byte alpha = 255)
+    {
+        if (string.IsNullOrEmpty(text) || _images.Text(s, text, MathF.Round(size), color) is not { } t) return;
+        float scale = Math.Min(1f, Math.Min(w / t.W, h / t.H));
+        float dw = t.W * scale, dh = t.H * scale;
+        s.Draw(t, x + (w - dw) * align, y + (h - dh) / 2, dw, dh, alpha: alpha);
+    }
+
+    static void DrawPlayfield(Screen s)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        switch (_view)
+        {
+            case View.Attract: DrawAttract(s); return;
+            case View.Collections: DrawCollections(s); break;
+            default: DrawWheel(s); break;
+        }
+        if (_menus.Count > 0) DrawMenu(s, _menus[^1]);
+        if (_toast != null && Now - _toastAt < 6)
+        {
+            bool error = _toast.StartsWith('!');
+            s.Fill(0, h * 0.905f, w, h * 0.045f, 0, 0, 0, 215);
+            Text(s, error ? _toast[1..] : _toast, h * 0.016f, error ? Accent : SKColors.White, w * 0.03f, h * 0.91f, w * 0.94f, h * 0.035f);
+        }
+        if (_problemCount > 0)
+        {
+            float r = h * 0.03f;
+            s.Fill(w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f, Accent.Red, Accent.Green, Accent.Blue, 230);
+            Text(s, $"! {_problemCount}", h * 0.02f, SKColors.White, w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f);
+        }
+        Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
+    }
+
+    static void DrawWheel(Screen s)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        var game = Current;
+        if (game == null) return;
+        if (MediaOrCard(s, game, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } bg)
+        {
+            s.Draw(bg, 0, 0, w, h, cover: true);
+            s.Fill(0, 0, w, h, 0, 0, 0, 175);
+        }
+        var c = _collections[_col];
+        var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
+        Text(s, header, h * 0.02f, Dim, 0, h * 0.045f, w, h * 0.035f);
+
+        float baseSize = w * 0.30f, cy = h * 0.70f;
+        const int span = 5;
+        for (int k = -span; k <= span; k++)
+        {
+            int idx = (int)Math.Round(_pos) + k;
+            float off = idx - _pos;
+            if (Math.Abs(off) > span) continue;
+            var g = _games[((idx % _games.Count) + _games.Count) % _games.Count];
+            float size = baseSize * Math.Max(0.35f, 1f - 0.22f * Math.Abs(off));
+            float x = w / 2 + off * baseSize * 0.78f - size / 2;
+            byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
+            if (MediaOrCard(s, g, MediaTypes.Wheel, 512, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
+        }
+        Text(s, game.Name, h * 0.024f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.045f);
+        var sub = string.Join("  ·  ", new[] { Details(game), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
+        Text(s, sub, h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
+        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, Accent, 0, h * 0.89f, w, h * 0.022f);
+        Text(s, "Start: play   ·   hold Start: options   ·   Exit: lists   ·   hold Exit: system", h * 0.0105f,
+            new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
+
+        double since = Now - _letterAt;
+        if (since < 0.9)
+        {
+            byte a = (byte)(255 * Math.Clamp((0.9 - since) / 0.3, 0, 1));
+            float box = w * 0.28f;
+            s.Fill((w - box) / 2, h * 0.42f - box / 2, box, box, 0, 0, 0, (byte)(a * 0.8));
+            Text(s, _letter.ToString(), box * 0.7f, SKColors.White, (w - box) / 2, h * 0.42f - box / 2, box, box, alpha: a);
+        }
+    }
+
+    static void DrawCollections(Screen s)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        s.Fill(0, 0, w, h, 8, 8, 12, 255);
+        Text(s, "Lists and playlists", h * 0.026f, SKColors.White, 0, h * 0.05f, w, h * 0.045f);
+        float rowH = h * 0.052f, cy = h * 0.5f;
+        s.Fill(w * 0.05f, cy - rowH / 2, w * 0.9f, rowH, Accent.Red, Accent.Green, Accent.Blue, 200);
+        for (int i = 0; i < _collections.Count; i++)
+        {
+            float y = cy + (i - _colPos) * rowH - rowH / 2;
+            if (y < h * 0.12f || y > h * 0.9f) continue;
+            var c = _collections[i];
+            bool sel = i == _colSel;
+            var color = sel ? SKColors.White : c.Depth == 0 ? new SKColor(225, 225, 230) : Dim;
+            float indent = w * (0.09f + 0.07f * c.Depth);
+            Text(s, (c.Depth > 0 ? "›  " : "") + c.Name, h * (c.Depth == 0 ? 0.021f : 0.018f), color, indent, y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
+            Text(s, _lib.GamesIn(c).Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
+        }
+        Text(s, "Flippers: move   ·   magna saves: next list   ·   Start: open   ·   Exit: back", h * 0.0105f,
+            new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
+    }
+
+    static void DrawMenu(Screen s, Menu m)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        float pad = w * 0.05f, rowH = h * 0.045f, lineH = h * 0.026f, titleH = h * 0.06f;
+        float pw = w * 0.84f, ph = titleH + m.Lines.Count * lineH + m.Items.Count * rowH + pad * 1.6f;
+        float px = (w - pw) / 2, py = (h - ph) / 2;
+        s.Fill(0, 0, w, h, 0, 0, 0, 150);
+        s.Fill(px, py, pw, ph, 20, 20, 28, 245);
+        s.Fill(px, py, pw, h * 0.004f, Accent.Red, Accent.Green, Accent.Blue, 255);
+        Text(s, m.Title, h * 0.024f, SKColors.White, px + pad, py + pad * 0.5f, pw - 2 * pad, titleH * 0.8f);
+        float y = py + pad * 0.5f + titleH;
+        foreach (var line in m.Lines)
+        {
+            Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
+            y += lineH;
+        }
+        if (m.Lines.Count > 0) y += pad * 0.3f;
+        for (int i = 0; i < m.Items.Count; i++)
+        {
+            var item = m.Items[i];
+            bool sel = i == m.Selected;
+            if (sel) s.Fill(px + pad * 0.5f, y, pw - pad, rowH * 0.92f, Accent.Red, Accent.Green, Accent.Blue, 220);
+            var color = !item.Enabled ? new SKColor(90, 90, 95) : sel ? SKColors.White : new SKColor(220, 220, 225);
+            Text(s, item.Label(), h * 0.019f, color, px + pad, y + rowH * 0.1f, pw - 2 * pad, rowH * 0.72f, align: 0);
+            y += rowH;
+        }
+    }
+
+    static void DrawAttract(Screen s)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        float fade = (float)Math.Clamp((Now - _attractAt) / 1.5, 0, 1);
+        if (_attractPrev != null && fade < 1 && MediaOrCard(s, _attractPrev, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } prev)
+            s.Draw(prev, 0, 0, w, h, cover: true);
+        if (_attractGame != null && MediaOrCard(s, _attractGame, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } cur)
+            s.Draw(cur, 0, 0, w, h, cover: true, alpha: (byte)(255 * fade));
+        s.Fill(0, 0, w, h, 0, 0, 0, (byte)Math.Clamp(_settings.AttractDim, 0, 230));
+        if (_attractGame != null)
+        {
+            if (MediaOrCard(s, _attractGame, MediaTypes.Wheel, 512, 512) is { } wheel)
+                s.Draw(wheel, w * 0.3f, h * 0.86f - w * 0.42f, w * 0.4f, w * 0.4f, alpha: (byte)(230 * fade));
+            Text(s, _attractGame.Name, h * 0.02f, SKColors.White, w * 0.05f, h * 0.87f, w * 0.9f, h * 0.035f, alpha: (byte)(255 * fade));
+        }
+        byte pulse = (byte)(140 + 100 * Math.Sin(Now * 2.2));
+        Text(s, "Press any button", h * 0.016f, SKColors.White, 0, h * 0.94f, w, h * 0.03f, alpha: pulse);
+    }
+
+    static void DrawSide(Screen s)
+    {
+        string type = s.Role == Role.Backglass ? MediaTypes.Backglass : MediaTypes.Dmd;
+        Game? game = _view switch { View.Attract => _attractGame, View.Collections => null, _ => Current };
+        Tex? t;
+        if (game != null) t = MediaOrCard(s, game, type, s.CanvasW, s.CanvasH);
+        else
+        {
+            var c = _collections[Math.Clamp(_colSel, 0, _collections.Count - 1)];
+            int count = _lib.GamesIn(c).Count;
+            int cw = s.CanvasW, ch = s.CanvasH;
+            t = _images.Make(s, $"colcard|{type}|{c.Id}|{count}", () => Cards.Screen(cw, ch, c.Name, $"{count} games", null, type == MediaTypes.Dmd));
+        }
+        if (t != null) s.Draw(t, 0, 0, s.CanvasW, s.CanvasH);
+    }
+}

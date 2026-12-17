@@ -66,7 +66,28 @@ public sealed class GameList
     public List<FolderSource> Sources { get; set; } = new();
     /// <summary>Media file patterns, first match wins. Placeholders: {Type}, {Name}, {FileName}, {Folder}, plus game values.</summary>
     public List<string> Media { get; set; } = new();
+    /// <summary>Media rules with per-type folder or prefix names, tried after Media (e.g. Popper's "PlayField", "Menu").</summary>
+    public List<MediaRule> MediaRules { get; set; } = new();
+    /// <summary>Capture a still for each screen the first time a game without media for it is played.</summary>
+    public bool Capture { get; set; } = true;
+    /// <summary>Seconds after the game window appears before the first capture frame.</summary>
+    public int CaptureDelay { get; set; } = 12;
     public bool Hidden { get; set; }
+}
+
+public sealed class MediaRule
+{
+    /// <summary>File pattern with {Type} and game placeholders; "*" in the file name matches any extension or text.</summary>
+    public string Pattern { get; set; } = "";
+    /// <summary>What {Type} becomes for each media type, e.g. Dmd = "Menu". Types not listed use their own name.</summary>
+    public Dictionary<string, string> Types { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Media types the wheel uses. One per screen role, plus the wheel image.</summary>
+public static class MediaTypes
+{
+    public const string Wheel = "Wheel", Playfield = "Playfield", Backglass = "Backglass", Dmd = "Dmd";
+    public static readonly string[] Screens = { Playfield, Backglass, Dmd };
 }
 
 public sealed class Game
@@ -88,6 +109,8 @@ public sealed class Game
     public RecipeOverride? Override { get; set; }
     /// <summary>Set when a folder source no longer finds the file; kept so stats and edits survive a moved file.</summary>
     public bool Missing { get; set; }
+    /// <summary>Never capture stills for this game.</summary>
+    public bool NoCapture { get; set; }
 }
 
 public sealed class Playlist

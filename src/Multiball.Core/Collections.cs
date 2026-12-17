@@ -1,0 +1,91 @@
+namespace Multiball.Core;
+
+public enum CollectionKind { Favorites, Recent, MostPlayed, List, Playlist }
+
+/// <summary>Something the wheel can show: a list, a playlist, or a built-in collection.</summary>
+public sealed record Collection(string Id, string Name, CollectionKind Kind, string? ListId, Playlist? Playlist, int Depth);
+
+public sealed partial class Library
+{
+    /// <summary>How many games the Recently played and Most played collections hold.</summary>
+    public int TopCount { get; set; } = 25;
+
+    /// <summary>
+    /// What the collection menu shows, in order: the built-in collections (only when they have games), then each list
+    /// followed by its own playlists, then playlists across lists. Empty collections are left out.
+    /// </summary>
+    public List<Collection> Collections()
+    {
+        var all = new List<Collection>
+        {
+            new("builtin:favorites", "Favorites", CollectionKind.Favorites, null, null, 0),
+            new("builtin:recent", "Recently played", CollectionKind.Recent, null, null, 0),
+            new("builtin:most", "Most played", CollectionKind.MostPlayed, null, null, 0),
+        };
+        foreach (var list in Data.Lists.Where(l => !l.Hidden))
+        {
+            all.Add(new($"list:{list.Id}", list.Name, CollectionKind.List, list.Id, null, 0));
+            foreach (var p in Data.Playlists.Where(p => p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)))
+                all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, list.Id, p, 1));
+        }
+        foreach (var p in Data.Playlists.Where(p => p.List == null))
+            all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, null, p, 0));
+        return all.Where(c => GamesIn(c).Count > 0).ToList();
+    }
+
+    /// <summary>The games of a collection in wheel order (by name; by recency or plays for those built-ins).</summary>
+    public List<Game> GamesIn(Collection c)
+    {
+        switch (c.Kind)
+        {
+            case CollectionKind.Favorites:
+                return Visible().Where(g => g.Favorite).ToList();
+            case CollectionKind.Recent:
+                return Visible().Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
+                    .Where(x => x.s?.LastPlayed != null).OrderByDescending(x => x.s!.LastPlayed).Take(TopCount).Select(x => x.g).ToList();
+            case CollectionKind.MostPlayed:
+                return Visible().Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
+                    .Where(x => x.s is { Plays: > 0 }).OrderByDescending(x => x.s!.Plays).ThenByDescending(x => x.s!.PlaySeconds)
+                    .Take(TopCount).Select(x => x.g).ToList();
+            case CollectionKind.List:
+                return Visible(c.ListId);
+            default:
+                return Visible(playlist: c.Playlist);
+        }
+    }
+
+    /// <summary>The letter a game is filed under for letter jumps: A–Z, or '#' for anything else.</summary>
+    public static char LetterOf(Game g)
+    {
+        var name = g.Name.TrimStart();
+        if (name.StartsWith("The ", StringComparison.OrdinalIgnoreCase)) name = name[4..];
+        var c = name.FirstOrDefault(char.IsLetterOrDigit);
+        c = char.ToUpperInvariant(c);
+        return c is >= 'A' and <= 'Z' ? c : '#';
+    }
+
+    /// <summary>Index of the first game of the next (dir 1) or previous (dir -1) letter group, wrapping around.</summary>
+    public static int JumpLetter(IReadOnlyList<Game> games, int index, int dir)
+    {
+        int n = games.Count;
+        if (n == 0) return 0;
+        char current = LetterOf(games[index]);
+        if (dir > 0)
+        {
+            for (int k = 1; k < n; k++)
+            {
+                int i = (index + k) % n;
+                if (LetterOf(games[i]) != current) return i;
+            }
+            return index;
+        }
+        // Back: first the start of the current group if not on it, else the start of the previous group.
+        int start = index;
+        while (LetterOf(games[(start - 1 + n) % n]) == current && (start - 1 + n) % n != index) start = (start - 1 + n) % n;
+        if (start != index) return start;
+        int prev = (index - 1 + n) % n;
+        char pl = LetterOf(games[prev]);
+        while (LetterOf(games[(prev - 1 + n) % n]) == pl && (prev - 1 + n) % n != index) prev = (prev - 1 + n) % n;
+        return prev;
+    }
+}

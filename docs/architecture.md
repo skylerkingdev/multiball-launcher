@@ -1,7 +1,7 @@
-﻿# Multiball Launcher: architecture and version 1 plan (draft 1)
+# Multiball Launcher: architecture and version 1 plan (draft 1)
 
 Status: **draft for review**, 2026-12-16. Follows [requirements.md](requirements.md) (draft 3);
-requirement IDs (R-â€¦) refer to it. Choices marked **(proposed)** need the user's OK; the UI toolkit is to be
+requirement IDs (R-…) refer to it. Choices marked **(proposed)** need the user's OK; the UI toolkit is to be
 proven with a prototype before committing to it.
 
 ## 1. Shape
@@ -9,21 +9,21 @@ proven with a prototype before committing to it.
 Three processes, one install, one .NET solution:
 
 ```
- â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Multiball (one install, %LOCALAPPDATA%\Multiball) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
- â”‚                                                                                   â”‚
- â”‚  multiball-watch   tiny supervisor: starts the app, heartbeat watchdog, crash     â”‚
- â”‚  (R-REC-2)         limit, rollback after a bad update, safe screen if all fails   â”‚
- â”‚        â”‚ starts / restarts                                                        â”‚
- â”‚        â–¼                                                                          â”‚
- â”‚  multiball         the app: wheel UI (cabinet or desktop), launcher, library,     â”‚
- â”‚                    health checks, updater, companion web server (same process)    â”‚
- â”‚        â”‚ starts and watches                                                       â”‚
- â”‚        â–¼                                                                          â”‚
- â”‚  games             VPX, Steam (FXâ€¦), any exe: separate processes, never in ours   â”‚
- â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-        â–² HTTPS + WebSocket on the home network          â”‚ outbound only (pairing, news, alerts,
- companion (PWA in any browser: desktop, phone)          â–¼ update notices, reports)
- â€” served by multiball, no install                 Multiball server + Discord bot (Docker on the NAS,
+ ┌──────────────── Multiball (one install, %LOCALAPPDATA%\Multiball) ───────────────┐
+ │                                                                                   │
+ │  multiball-watch   tiny supervisor: starts the app, heartbeat watchdog, crash     │
+ │  (R-REC-2)         limit, rollback after a bad update, safe screen if all fails   │
+ │        │ starts / restarts                                                        │
+ │        ▼                                                                          │
+ │  multiball         the app: wheel UI (cabinet or desktop), launcher, library,     │
+ │                    health checks, updater, companion web server (same process)    │
+ │        │ starts and watches                                                       │
+ │        ▼                                                                          │
+ │  games             VPX, Steam (FX…), any exe: separate processes, never in ours   │
+ └───────────────────────────────────────────────────────────────────────────────────┘
+        ▲ HTTPS + WebSocket on the home network          │ outbound only (pairing, news, alerts,
+ companion (PWA in any browser: desktop, phone)          ▼ update notices, reports)
+ — served by multiball, no install                 Multiball server + Discord bot (Docker on the NAS,
                                                    like PinBot's; optional for play)
 ```
 
@@ -44,10 +44,10 @@ busy UI never blocks the companion and vice versa.
 | `Multiball.Platform` | Interfaces + Windows implementation: monitors by EDID, restore positions/refresh rates, focus, curtain windows, USB device reset, power, autostart and auto-logon, Steam library paths | Core |
 | `Multiball.Ui` | Wheel, menus, attract mode, cabinet screens and desktop window, media cache (pre-scaled stills, generated cards), capture | Core, Platform |
 | `Multiball.Web` | Companion API (REST + WebSocket live updates), pairing, uploads (resumable, hashed), static PWA files | Core, Launch |
-| `Multiball.Companion` | The PWA itself (static files built into the exe as resources) | â€” |
+| `Multiball.Companion` | The PWA itself (static files built into the exe as resources) | — |
 | `Multiball.Update` | Signed release check, ring (stable/early), download, idle install, rollback record | Core |
 | `Multiball.Watch` | Supervisor exe | Update, Platform |
-| `Multiball.Tests` | Unit tests; recipe runner tests against fake games (a test exe that hangs, crashes, ignores Escâ€¦) | all |
+| `Multiball.Tests` | Unit tests; recipe runner tests against fake games (a test exe that hangs, crashes, ignores Esc…) | all |
 
 Code reused from PinBot (copied, not shared as a package, at least at first): self-install, single-instance mutex
 and stop event, crash restart with circuit breaker, atomic file writes, rotating logs, report zip, update signing
@@ -69,11 +69,13 @@ and verification, below-normal background priority.
 
 ## 4. How the hard parts work
 
-**Launch (R-RUN-*):** select game â†’ curtain on all screens (topmost black windows, created while we still own the
-foreground) â†’ protected files checked and restored â†’ start command â†’ wait for the watched process, then its main
-window â†’ hide wheel windows â†’ lower curtain once the game window is visible â†’ sleep on the process handle and
-poll the Exit button state â†’ on exit: curtain up, show wheel windows, take the foreground (verified, retried),
-curtain down. Each step has a timeout and a recovery path that ends on the wheel.
+**Launch (R-RUN-*):** select game → curtain on all screens (topmost black windows, created while we still own the
+foreground) → protected files checked and restored → start command → wait for the watched process, then its main
+window → hide wheel windows → lower curtain once the game window is visible → sleep on the process handle and
+poll the Exit button state → on exit: curtain up, show wheel windows, take the foreground (verified, retried),
+curtain down. Each step has a timeout and a recovery path that ends on the wheel. Games may run in exclusive full
+screen: on return the wheel windows are put back on their screens and the renderers rebuilt if the GPU device was
+reset by the mode change, before focus is taken and verified.
 
 **Exit button while a game runs:** a low-level keyboard hook (Windows) sees the Exit key without stealing it;
 short press does nothing extra (the game handles it), holding for N seconds runs the recipe's close sequence,
@@ -85,11 +87,11 @@ the display configuration API when they drifted; report missing monitors.
 
 **Updates (R-UPD-*):** the app downloads and verifies; when idle it writes "install version X" and exits; the
 supervisor swaps the exe (keeping the previous one), starts it, and waits for a "healthy" signal (wheel drawn,
-companion listening). No signal in 2 minutes, or 2 crashes â†’ swap back, mark X refused, report on the Problems
+companion listening). No signal in 2 minutes, or 2 crashes → swap back, mark X refused, report on the Problems
 page. The supervisor itself is updated by the app (it rarely changes).
 
-**Recovery after boot (R-REC-*):** Windows auto-logon â†’ autostart runs the supervisor â†’ app shows a "starting"
-screen while it checks screens, devices and the library â†’ wheel. Any check that fails becomes a Problems entry;
+**Recovery after boot (R-REC-*):** Windows auto-logon → autostart runs the supervisor → app shows a "starting"
+screen while it checks screens, devices and the library → wheel. Any check that fails becomes a Problems entry;
 only "no screen at all" stops the wheel.
 
 ## 5. Version 1 milestones
@@ -100,7 +102,7 @@ Each milestone ends with something usable on the cabinet.
 | --- | --- | --- |
 | 0 | **Prototype** (throwaway): SDL3 windows on all three screens, rotated wheel of 200 still images at 120 Hz, launch FX and VPX and come back with focus | Proves the UI toolkit and the focus/curtain approach on this cabinet |
 | 1 | **Core + launcher**: library model, recipes, folder rules, launch/watch/close/return, curtain, failure hiding, logs | The cabinet can replace the VPX wheel for VPX and FX games, configured by a JSON file |
-| 2 | **Cabinet UI**: lists â†’ playlists â†’ games, held-button menus (System, launch options), attract mode, generated cards, auto capture on first play | Looks finished with no media; Popper's media folders used through media rules |
+| 2 | **Cabinet UI**: lists → playlists → games, held-button menus (System, launch options), attract mode, generated cards, auto capture on first play | Looks finished with no media; Popper's media folders used through media rules |
 | 3 | **Reliability**: supervisor, self-install, autostart + auto-logon, screen restore, protected files, USB device check, health check, report | Survives reboots, crashes and the known breakages without anyone touching it |
 | 4 | **Companion**: pairing, library and playlists, hide/unhide, status, Problems page, actions (restart, shut down), live updates across devices | Managed from desktop and phone |
 | 5 | **Game setup and file transfer**: new game from files, placement rules, browse/replace/archive, resumable uploads, test launch | A new VPX table goes from the desktop to the wheel without touching the cabinet |
@@ -121,6 +123,42 @@ Lessons: a synthetic Esc alone does not close Pinball FX (it ignored it for 15 s
 press into WM_CLOSE to the game's windows (as the old ExternalApps plugin did), then force after a timeout. FX keeps
 the foreground for ~0.5 s after exiting, so the focus retry loop is needed. FX cabinet mode stayed on.
 Not yet tested: physical buttons, several rounds in a row, Steam cold start, a game that hangs.
+
+**Milestone 1 results (2026-12-16):** Core (library, recipes, folder scan, stats, stores, protected files),
+Platform (Windows), Launch (state machine) and the app on top; 23 tests including the launcher against a fake game
+(close, ignored close then force, hang, crash, start timeout, a launcher process that starts the real one). On the
+cabinet: VPX 4 Queens and FX A Charlie Brown Christmas launch, close on Exit and return with focus on the first
+attempt (the prototype needed 6 after FX). Lesson: a test killed between a synthetic key-down and key-up leaves the
+key down in Windows; the app now ignores a key already down at start.
+
+**Milestone 2 results (2026-12-16):**
+
+- Navigation: Exit opens "Lists and playlists" (built-ins Favorites, Recently played and Most played when not
+  empty, then each list followed by its playlists, then cross-list playlists); the magna saves jump by letter on
+  the wheel ("The" is ignored for sorting and letters) and between lists in the collection menu. Flippers repeat
+  when held (faster after 1 and 2 s). Each collection remembers its game; returning from a game shows it again.
+- Held buttons (0.8 s): Start opens the game menu (Play, the recipe's launch options, Favorites); Exit opens the
+  System menu (volume, Problems with the games hidden after failures and a way to show them again, Status with
+  addresses and counts, Exit Multiball, Restart, Shut down; each power action asks first). `--no-power` and the
+  `PowerActions` setting turn the power actions into a message, for testing.
+- Attract mode after 180 s idle (setting): a slow fade through the current collection's games, dimmed; any button
+  returns to the wheel on the game that was showing, and that press does nothing else.
+- Generated cards for every screen and the wheel when a game has no media (colors from the title, a dot-matrix
+  style on the DMD); collection cards on the backglass and DMD in the collection menu. Cached images have a GPU
+  memory budget per screen (least recently drawn go first).
+- Media rules per list with per-type names, e.g. the tables' `medias` folders (DMD = `FullDMD`) and Popper's
+  POPMedia folders (`PlayField`, `BackGlass`, DMD = `Menu`) as a fallback.
+- Auto capture: when a game lacks a still for a screen (and its list allows capture), three frames are taken
+  12, 15 and 18 s after the game window appears; the most detailed one that is not black or flat is turned
+  upright and kept in `captures\`. User media always wins over captures. On this cabinet only the VPX list
+  captures (the user's choice). Tested with 4 Queens: playfield 2160x3840, backglass and DMD, all upright.
+- **Exclusive full screen (user requirement):** games may use exclusive full screen. Multiball hides its windows
+  when the game window appears (while the game is taking the foreground), so it never competes for the screen.
+  On return it puts each window back at its screen's position and size, rebuilds its renderers and images if the
+  GPU device was reset or lost (SDL render events), logs the display modes, and verifies focus as before.
+  Tested with VPX `PlayfieldFullScreen = 2` (3840x2160 @ 120 Hz exclusive, in the `vpx-test` copy): wheel back in
+  0.1 s, focus on the first attempt, input passed. Captures of a game in exclusive full screen are usually black
+  and are then not kept.
 
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 

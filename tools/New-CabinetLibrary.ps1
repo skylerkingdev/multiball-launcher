@@ -57,14 +57,18 @@ $recipes = [ordered]@{
     }
 }
 
-$placeholderMedia = '{Folder}\medias\({Type}) *'
+# Table folders name the DMD still "(FullDMD)"; Popper's media folders use PlayField, BackGlass and Menu (full DMD).
+$tableMedia = [ordered]@{ pattern = '{Folder}\medias\({Type}) *'; types = [ordered]@{ Dmd = 'FullDMD' } }
+$popper = 'C:\vPinball\PinUPSystem\POPMedia'
+$popperVpx = [ordered]@{ pattern = "$popper\Visual Pinball X\{Type}\{FileName}.*"; types = [ordered]@{ Playfield = 'PlayField'; Backglass = 'BackGlass'; Dmd = 'Menu' } }
+# Stills are captured for VPX only (the user's choice for this cabinet); FX tables keep their own media.
 $lists = @(
-    [ordered]@{ id = 'vpx'; name = 'Visual Pinball'; recipe = 'vpx'
+    [ordered]@{ id = 'vpx'; name = 'Visual Pinball'; recipe = 'vpx'; capture = $true; captureDelay = 12
         sources = @([ordered]@{ folder = (Join-Path $TablesRoot 'VPX'); pattern = '*.vpx'; exclude = @('medias', 'medias-off') })
-        media = @('{Folder}\medias\({Type}) {FileName}.*', $placeholderMedia) }
-    [ordered]@{ id = 'pinball-fx'; name = 'Pinball FX'; recipe = 'pinball-fx'; media = @($placeholderMedia) }
-    [ordered]@{ id = 'pinball-fx-classic'; name = 'Pinball FX Classic'; recipe = 'pinball-fx-classic'; media = @($placeholderMedia) }
-    [ordered]@{ id = 'pinball-fx-midnight'; name = 'Pinball FX Midnight'; recipe = 'pinball-fx-midnight'; media = @($placeholderMedia) }
+        mediaRules = @($tableMedia, $popperVpx) }
+    [ordered]@{ id = 'pinball-fx'; name = 'Pinball FX'; recipe = 'pinball-fx'; capture = $false; mediaRules = @($tableMedia) }
+    [ordered]@{ id = 'pinball-fx-classic'; name = 'Pinball FX Classic'; recipe = 'pinball-fx-classic'; capture = $false; mediaRules = @($tableMedia) }
+    [ordered]@{ id = 'pinball-fx-midnight'; name = 'Pinball FX Midnight'; recipe = 'pinball-fx-midnight'; capture = $false; mediaRules = @($tableMedia) }
 )
 
 $games = New-Object System.Collections.ArrayList
@@ -98,7 +102,6 @@ foreach ($folder in $fxFolders.Keys) {
 }
 
 $playlists = @(
-    [ordered]@{ id = 'favorites'; name = 'Favorites'; games = @() }
     [ordered]@{ id = 'vpx-dmd'; name = 'DMD era'; list = 'vpx'; tag = 'DMD' }
     [ordered]@{ id = 'vpx-ss'; name = 'Solid state'; list = 'vpx'; tag = 'SS' }
     [ordered]@{ id = 'vpx-em'; name = 'Electro-mechanical'; list = 'vpx'; tag = 'EM' }

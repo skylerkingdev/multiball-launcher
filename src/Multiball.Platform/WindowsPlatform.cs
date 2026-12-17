@@ -90,6 +90,100 @@ public sealed class WindowsPlatform : IPlatform
         return $"0x{window:X} ({name} {pid})";
     }
 
+    public void Power(bool restart)
+    {
+        // shutdown.exe enables the shutdown privilege itself; /f is not used so apps get to save.
+        Process.Start(new ProcessStartInfo("shutdown.exe", restart ? "/r /t 0" : "/s /t 0") { UseShellExecute = false, CreateNoWindow = true });
+    }
+
+    public float? GetVolume()
+    {
+        try { var v = Endpoint(); if (v == null) return null; v.GetMasterVolumeLevelScalar(out var level); return level; }
+        catch (Exception) { return null; }
+    }
+
+    public void SetVolume(float level)
+    {
+        try { Endpoint()?.SetMasterVolumeLevelScalar(Math.Clamp(level, 0f, 1f), Guid.Empty); } catch (Exception) { }
+    }
+
+    static IAudioEndpointVolume? Endpoint()
+    {
+        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+        if (enumerator.GetDefaultAudioEndpoint(0 /* render */, 1 /* multimedia */, out var device) != 0 || device == null) return null;
+        var iid = typeof(IAudioEndpointVolume).GUID;
+        device.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var o);
+        return o as IAudioEndpointVolume;
+    }
+
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator { }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator
+    {
+        int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice? device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice
+    {
+        int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    }
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume
+    {
+        int RegisterControlChangeNotify(IntPtr notify);
+        int UnregisterControlChangeNotify(IntPtr notify);
+        int GetChannelCount(out uint count);
+        int SetMasterVolumeLevel(float levelDb, Guid context);
+        int SetMasterVolumeLevelScalar(float level, Guid context);
+        int GetMasterVolumeLevel(out float levelDb);
+        int GetMasterVolumeLevelScalar(out float level);
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+    [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr bmp, uint start, uint lines, byte[] bits, ref BITMAPINFOHEADER bmi, uint usage);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct BITMAPINFOHEADER
+    {
+        public uint biSize; public int biWidth, biHeight; public ushort biPlanes, biBitCount;
+        public uint biCompression, biSizeImage; public int biXPelsPerMeter, biYPelsPerMeter; public uint biClrUsed, biClrImportant;
+        public uint pad0, pad1, pad2, pad3; // room for the color table GetDIBits may write
+    }
+
+    public byte[]? CaptureScreen(int x, int y, int w, int h)
+    {
+        IntPtr screen = GetDC(IntPtr.Zero), mem = IntPtr.Zero, bmp = IntPtr.Zero, old = IntPtr.Zero;
+        try
+        {
+            mem = CreateCompatibleDC(screen);
+            bmp = CreateCompatibleBitmap(screen, w, h);
+            old = SelectObject(mem, bmp);
+            if (!BitBlt(mem, 0, 0, w, h, screen, x, y, 0x00CC0020 /* SRCCOPY */ | 0x40000000 /* CAPTUREBLT */)) return null;
+            SelectObject(mem, old); old = IntPtr.Zero;
+            var bmi = new BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
+            var bits = new byte[w * h * 4];
+            return GetDIBits(screen, bmp, 0, (uint)h, bits, ref bmi, 0) == h ? bits : null;
+        }
+        finally
+        {
+            if (old != IntPtr.Zero) SelectObject(mem, old);
+            if (bmp != IntPtr.Zero) DeleteObject(bmp);
+            if (mem != IntPtr.Zero) DeleteDC(mem);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
     public Process? FindProcess(string exeName)
     {
         var name = Path.GetFileNameWithoutExtension(exeName);

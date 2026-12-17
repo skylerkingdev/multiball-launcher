@@ -149,6 +149,86 @@ public class LibraryTests
     }
 }
 
+public class CollectionTests
+{
+    static Library Make(params string[] names)
+    {
+        var data = new LibraryData();
+        data.Recipes["r"] = new Recipe { Target = "x.exe" };
+        data.Lists.Add(new GameList { Id = "a", Name = "List A", Recipe = "r" });
+        data.Lists.Add(new GameList { Id = "b", Name = "List B", Recipe = "r" });
+        foreach (var n in names) data.Games.Add(new Game { Id = "a:" + n, List = "a", Name = n });
+        return new Library(data, new StatsData());
+    }
+
+    [Fact]
+    public void Sorts_and_letters_ignore_a_leading_The()
+    {
+        var lib = Make("Zebra", "The Addams Family", "AC-DC", "1-2-3", "Black Knight");
+        var games = lib.Visible();
+        Assert.Equal(new[] { "1-2-3", "AC-DC", "The Addams Family", "Black Knight", "Zebra" }, games.Select(g => g.Name));
+        Assert.Equal('#', Library.LetterOf(games[0]));
+        Assert.Equal('A', Library.LetterOf(games[2]));
+    }
+
+    [Fact]
+    public void Letter_jumps_move_by_group_and_wrap()
+    {
+        var lib = Make("Aa", "Ab", "Ba", "Bb", "Bc", "Ca");
+        var g = lib.Visible();
+        Assert.Equal(2, Library.JumpLetter(g, 0, 1));   // A -> B
+        Assert.Equal(5, Library.JumpLetter(g, 3, 1));   // B -> C
+        Assert.Equal(0, Library.JumpLetter(g, 5, 1));   // C -> A (wrap)
+        Assert.Equal(2, Library.JumpLetter(g, 4, -1));  // inside B -> start of B
+        Assert.Equal(0, Library.JumpLetter(g, 2, -1));  // start of B -> start of A
+        Assert.Equal(5, Library.JumpLetter(g, 0, -1));  // start of A -> start of C (wrap)
+    }
+
+    [Fact]
+    public void Collections_list_builtins_lists_and_playlists_and_skip_empty_ones()
+    {
+        var lib = Make("One", "Two", "Three");
+        lib.Data.Games.Add(new Game { Id = "b:x", List = "b", Name = "Other", Tags = { "EM" } });
+        lib.Data.Playlists.Add(new Playlist { Id = "em", Name = "EM", List = "b", Tag = "EM" });
+        lib.Data.Playlists.Add(new Playlist { Id = "mix", Name = "Mix", Games = { "a:One", "b:x" } });
+        lib.Data.Playlists.Add(new Playlist { Id = "empty", Name = "Empty", Games = { "nope" } });
+        Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
+
+        lib.GetGame("a:Two")!.Favorite = true;
+        lib.Record("a:One", new LaunchResult(LaunchOutcome.Played, 10, "played"));
+        lib.Record("a:Three", new LaunchResult(LaunchOutcome.Played, 10, "played"));
+        lib.Record("a:Three", new LaunchResult(LaunchOutcome.Played, 10, "played"));
+        var cols = lib.Collections();
+        Assert.Equal(new[] { "Favorites", "Recently played", "Most played", "List A", "List B", "EM", "Mix" }, cols.Select(c => c.Name));
+        Assert.Equal(new[] { "Two" }, lib.GamesIn(cols[0]).Select(g => g.Name));
+        Assert.Equal(new[] { "Three", "One" }, lib.GamesIn(cols[2]).Select(g => g.Name));
+        Assert.Equal(1, cols.Single(c => c.Name == "EM").Depth);
+    }
+
+    [Fact]
+    public void Media_rules_alias_types_and_captures_come_after_user_media()
+    {
+        using var t = new TempDir();
+        var lib = Make("Game");
+        var game = lib.GetGame("a:Game")!;
+        lib.Data.Lists[0].MediaRules.Add(new MediaRule { Pattern = System.IO.Path.Combine(t.Path, "pop", "{Type}", "{Name}.*"), Types = { ["Dmd"] = "Menu" } });
+        lib.CaptureFolder = System.IO.Path.Combine(t.Path, "captures");
+        var dmd = t.File(@"pop\Menu\Game.png");
+        Assert.Equal(dmd, lib.FindMedia(game, MediaTypes.Dmd));
+        Assert.Equal(new[] { "Playfield", "Backglass" }, lib.CaptureNeeded(game));
+
+        var cap = lib.CapturePath(game, MediaTypes.Playfield)!;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cap)!);
+        File.WriteAllText(cap, "png");
+        lib.ClearMediaCache();
+        Assert.Equal(cap, lib.FindMedia(game, MediaTypes.Playfield));
+        Assert.Null(lib.FindUserMedia(game, MediaTypes.Playfield));
+        Assert.Equal(new[] { "Backglass" }, lib.CaptureNeeded(game));
+        lib.Data.Lists[0].Capture = false;
+        Assert.Empty(lib.CaptureNeeded(game));
+    }
+}
+
 public class StoreTests
 {
     [Fact]

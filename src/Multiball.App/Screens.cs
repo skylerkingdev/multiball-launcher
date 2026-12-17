@@ -9,6 +9,8 @@ unsafe sealed class Tex
 {
     public SDL_Texture* Ptr;
     public int W, H;
+    public long LastUsed;
+    public long Bytes => (long)W * H * 4;
 }
 
 enum Role { Playfield, Backglass, Dmd }
@@ -25,6 +27,9 @@ unsafe sealed class Screen
     public SDL_Texture* Canvas;
     public string DisplayName = "";
     public readonly Dictionary<string, Tex?> Textures = new();
+    public long TextureBytes;
+    /// <summary>GPU memory for cached images on this screen; the least recently drawn go first beyond it.</summary>
+    public long TextureBudget => Role == Role.Playfield ? 700L << 20 : 250L << 20;
 
     public static Screen Create(Role role, SDL_Rect bounds, string displayName, int rotation, bool windowed)
     {
@@ -113,6 +118,30 @@ unsafe sealed class Screen
 
     public void Show() => SDL_ShowWindow(Window);
     public void Hide() => SDL_HideWindow(Window);
+
+    /// <summary>
+    /// Puts the window back on its screen at full size (a game in exclusive full screen may have changed the display
+    /// mode and moved or resized our hidden windows) and makes the canvas again for the current output size.
+    /// </summary>
+    public void Restore()
+    {
+        SDL_SetWindowPosition(Window, Bounds.x, Bounds.y);
+        SDL_SetWindowSize(Window, Bounds.w, Bounds.h);
+        SDL_ShowWindow(Window);
+        SDL_SyncWindow(Window);
+        UpdateSize();
+    }
+
+    /// <summary>After a GPU device reset or loss: new renderer and canvas; all textures must be made again.</summary>
+    public void RecreateRenderer()
+    {
+        ImageLoader.DropAll(this);
+        if (Canvas != null) { SDL_DestroyTexture(Canvas); Canvas = null; }
+        SDL_DestroyRenderer(Renderer);
+        Renderer = SDL_CreateRenderer(Window, (Utf8String)null);
+        SDL_SetRenderVSync(Renderer, Role == Role.Playfield ? 1 : 0);
+        UpdateSize();
+    }
 }
 
 // Decodes and scales images on a worker thread; textures are created on the main thread.
@@ -136,37 +165,80 @@ unsafe sealed class ImageLoader : IDisposable
         _thread.Start();
     }
 
+    /// <summary>Frame counter, advanced by Pump; textures remember the frame they were last drawn in.</summary>
+    public long Frame { get; private set; }
+
+    readonly HashSet<string> _failed = new();
+    /// <summary>True if the image could not be made (unreadable file): draw something else instead.</summary>
+    public bool Failed(string path, int maxW, int maxH) => _failed.Contains($"{path}|{maxW}x{maxH}");
+
+    /// <summary>All textures of a screen are gone (GPU device reset): forget them so they are made again.</summary>
+    public static void DropAll(Screen s)
+    {
+        foreach (var t in s.Textures.Values) if (t != null) SDL_DestroyTexture(t.Ptr);
+        s.Textures.Clear();
+        s.TextureBytes = 0;
+    }
+
     // Returns the texture if ready; otherwise queues it (once) and returns null.
-    public Tex? Get(Screen screen, string path, int maxW, int maxH)
+    public Tex? Get(Screen screen, string path, int maxW, int maxH) =>
+        Make(screen, $"{path}|{maxW}x{maxH}", () => DecodeScaled(path, maxW, maxH));
+
+    public Tex? Text(Screen screen, string text, float size, SKColor color) =>
+        Make(screen, $"text|{size}|{color}|{text}", () => RenderText(text, size, color));
+
+    /// <summary>Any image made on the worker thread (generated cards), cached under key.</summary>
+    public Tex? Make(Screen screen, string key, Func<SKBitmap?> make)
     {
-        var key = $"{path}|{maxW}x{maxH}";
-        if (screen.Textures.TryGetValue(key, out var t)) return t;
+        if (screen.Textures.TryGetValue(key, out var t))
+        {
+            if (t != null) t.LastUsed = Frame;
+            return t;
+        }
         screen.Textures[key] = null;
-        _requests.Add((screen, key, () => DecodeScaled(path, maxW, maxH)));
+        _requests.Add((screen, key, make));
         return null;
     }
 
-    public Tex? Text(Screen screen, string text, float size, SKColor color)
+    /// <summary>Drops every cached image whose key starts with prefix (e.g. a media file that was replaced).</summary>
+    public void Forget(Screen screen, string prefix)
     {
-        var key = $"text|{size}|{color}|{text}";
-        if (screen.Textures.TryGetValue(key, out var t)) return t;
-        screen.Textures[key] = null;
-        _requests.Add((screen, key, () => RenderText(text, size, color)));
-        return null;
+        foreach (var key in screen.Textures.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            if (screen.Textures[key] is { } t) { SDL_DestroyTexture(t.Ptr); screen.TextureBytes -= t.Bytes; }
+            screen.Textures.Remove(key);
+        }
     }
 
-    // Upload a few finished images per frame so a burst never stalls a frame.
-    public void Pump(int max = 6)
+    // Upload a few finished images per frame so a burst never stalls a frame; then keep each screen in its budget.
+    public void Pump(IEnumerable<Screen> screens, int max = 6)
     {
+        Frame++;
         for (int i = 0; i < max && _done.TryDequeue(out var d); i++)
         {
-            if (d.bmp == null) continue;
+            if (d.bmp == null) { _failed.Add(d.key); continue; }
+            if (!d.screen.Textures.ContainsKey(d.key)) { d.bmp.Dispose(); continue; } // dropped meanwhile (device reset)
             using var bmp = d.bmp;
             var tex = SDL_CreateTexture(d.screen.Renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, bmp.Width, bmp.Height);
             SDL_UpdateTexture(tex, null, bmp.GetPixels(), bmp.RowBytes);
             SDL_SetTextureBlendMode(tex, SDL_BlendMode.SDL_BLENDMODE_BLEND);
             SDL_SetTextureScaleMode(tex, SDL_ScaleMode.SDL_SCALEMODE_LINEAR);
-            d.screen.Textures[d.key] = new Tex { Ptr = tex, W = bmp.Width, H = bmp.Height };
+            var t = new Tex { Ptr = tex, W = bmp.Width, H = bmp.Height, LastUsed = Frame };
+            d.screen.Textures[d.key] = t;
+            d.screen.TextureBytes += t.Bytes;
+        }
+        foreach (var s in screens)
+        {
+            if (s.TextureBytes <= s.TextureBudget) continue;
+            // Oldest first, never anything drawn in the last second.
+            foreach (var (key, t) in s.Textures.Where(kv => kv.Value != null && kv.Value.LastUsed < Frame - 120)
+                         .OrderBy(kv => kv.Value!.LastUsed).Select(kv => (kv.Key, kv.Value!)).ToList())
+            {
+                SDL_DestroyTexture(t.Ptr);
+                s.TextureBytes -= t.Bytes;
+                s.Textures.Remove(key);
+                if (s.TextureBytes <= s.TextureBudget * 3 / 4) break;
+            }
         }
     }
 

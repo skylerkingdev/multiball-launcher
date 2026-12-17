@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using Multiball.Core;
 using Multiball.Launch;
 using Multiball.Platform;
@@ -8,21 +10,37 @@ using static SDL.SDL3;
 
 namespace Multiball.App;
 
-/// <summary>Cabinet settings kept next to the library (settings.json). Milestone 1: screens and keys are fixed defaults.</summary>
+/// <summary>Cabinet settings kept next to the library (settings.json).</summary>
 sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
     public int PlayfieldRotation { get; set; } = 270;
     public bool Desktop { get; set; }
+    /// <summary>Key names (SDL names, e.g. "Left Shift") per button: Left, Right, PrevPage, NextPage, Start, Exit.</summary>
+    public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
+    /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
+    public int ExitVirtualKey { get; set; } = 0x1B;
+    /// <summary>Seconds Start or Exit must be held to open the options or the System menu.</summary>
+    public double HoldSeconds { get; set; } = 0.8;
+    /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
+    public double ForceCloseSeconds { get; set; } = 3;
+    /// <summary>Idle seconds before attract mode; 0 = never.</summary>
+    public int AttractAfterSeconds { get; set; } = 180;
+    public int AttractSecondsPerGame { get; set; } = 12;
+    /// <summary>How dark attract mode is, 0 (not dimmed) to 230.</summary>
+    public int AttractDim { get; set; } = 70;
+    /// <summary>Restart and shut down in the System menu really do it.</summary>
+    public bool PowerActions { get; set; } = true;
 }
 
+enum View { Wheel, Collections, Attract }
+
 /// <summary>
-/// Milestone 1 app: the wheel on every cabinet screen, lists switched with the magna saves, any game launched from
-/// its recipe and followed by the Launcher, focus verified on return. Keys (VPX defaults): flippers Left/Right Shift,
-/// magna saves Left/Right Ctrl, Start 1 or Enter, Exit Esc (press closes a game, hold 3 s forces it; hold 2 s on the
-/// wheel quits Multiball until the System menu exists).
+/// The cabinet UI: collections (lists, their playlists, built-ins) → games on a wheel, held-button menus, attract
+/// mode, generated cards for games without media, and still capture on first play. Games are started and followed
+/// by the Launcher; the wheel comes back with verified focus, also after games in exclusive full screen.
 /// </summary>
-unsafe static class Program
+unsafe static partial class Program
 {
     static DataFolder _folder = null!;
     static Library _lib = null!;
@@ -30,22 +48,43 @@ unsafe static class Program
     static IPlatform _platform = null!;
     static Launcher _launcher = null!;
     static ProtectedFiles _protected = null!;
+    static Input _input = null!;
     static readonly List<Screen> _screens = new();
     static ImageLoader _images = null!;
-    static List<GameList> _lists = new();
-    static int _listIdx;
+    static readonly Stopwatch _clock = Stopwatch.StartNew();
+    static double Now => _clock.Elapsed.TotalSeconds;
+
+    static List<Collection> _collections = new();
+    static int _col;
     static List<Game> _games = new();
     static int _sel;
     static float _pos;
-    static bool _hidden;
+    static readonly Dictionary<string, string> _lastGameIn = new();
+    static View _view = View.Wheel;
+    static int _colSel;
+    static float _colPos;
+    static readonly List<Menu> _menus = new();
+
+    static bool _hidden, _quit, _noPower;
+    static int _exitCode;
     static string? _toast;
-    static readonly Stopwatch _toastClock = new();
-    static readonly Stopwatch _escHeld = new();
-    static bool _escWasDown;
-    static int _frames;
-    static double _fps;
-    static readonly Stopwatch _fpsClock = Stopwatch.StartNew();
+    static double _toastAt, _letterAt;
+    static char _letter;
     static string? _lastGameId;
+    static LaunchOption? _lastOption;
+    static CaptureJob? _capture;
+
+    static Game? _attractGame, _attractPrev;
+    static double _attractAt;
+    static readonly Random _random = new();
+
+    // Exit while a game runs (our windows are hidden, so the physical key state is read).
+    static bool _gameExitWasDown;
+    static readonly Stopwatch _gameExitHeld = new();
+
+    static int _frames;
+    static double _fps, _fpsAt;
+    static SelfTest? _test;
 
     static int Main(string[] args)
     {
@@ -54,8 +93,9 @@ unsafe static class Program
         Log.Info($"Multiball {typeof(Program).Assembly.GetName().Version} starting, data {_folder.Root}");
         var settingsStore = new JsonStore<AppSettings>(Path.Combine(_folder.Root, "settings.json"), 1, s => s.SchemaVersion);
         _settings = settingsStore.Load();
-        if (!File.Exists(settingsStore.Path)) settingsStore.Save(_settings);
+        settingsStore.Save(_settings); // writes settings added by this version, with their defaults
         if (args.Contains("--desktop")) _settings.Desktop = true;
+        _noPower = args.Contains("--no-power") || !_settings.PowerActions;
         int ti = Array.IndexOf(args, "--test");
         if (ti >= 0 && ti + 1 < args.Length)
         {
@@ -67,47 +107,53 @@ unsafe static class Program
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         _folder.Save(_lib);
-        _lists = _lib.Data.Lists.Where(l => !l.Hidden && _lib.Visible(l.Id).Count > 0).ToList();
-        if (_lists.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return 1; }
+        _collections = _lib.Collections();
+        if (_collections.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return 1; }
 
         _platform = PlatformFactory.Create();
         _protected = new ProtectedFiles(Path.Combine(_folder.Root, "protected"));
         _launcher = new Launcher(_platform);
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
+        _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return 1; }
         CreateScreens();
         _images = new ImageLoader();
-        SelectList(0);
-        // A key already down at start (or stuck down by a killed program) is not a press: wait for a release first.
-        _escWasDown = _platform.IsKeyDown(0x1B);
-        if (_escWasDown) Log.Warn("Exit is down at start; ignored until released");
+        // Open on the first list (not a built-in collection), as the wheel did before.
+        OpenCollection(Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List)));
+        _problemCount = ProblemGames().Count;
+        _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
+        _input.Reset(Now);
 
-        bool quit = false;
         var frameClock = Stopwatch.StartNew();
-        while (!quit)
+        while (!_quit)
         {
             float dt = (float)frameClock.Elapsed.TotalSeconds;
             frameClock.Restart();
-            SDL_Event e;
-            while (SDL_PollEvent(&e))
-            {
-                if (e.Type == SDL_EventType.SDL_EVENT_QUIT) quit = true;
-                else if (e.Type == SDL_EventType.SDL_EVENT_KEY_DOWN && _launcher.State == LaunchState.Idle) OnKey(e.key.scancode, e.key.repeat);
-            }
-            WatchExit(ref quit);
+            PollEvents();
+            _input.Update(Now);
+            WatchGameExit();
             _launcher.Tick();
-            if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; quit = true; }
-            if (_hidden) { SDL_Delay(30); continue; }
+            _capture?.Tick();
+            if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; _quit = true; }
+            if (_hidden) { _input.Events.Clear(); SDL_Delay(30); continue; }
 
-            _images.Pump();
+            if (CaptureJob.CapturesSaved)
+            {
+                CaptureJob.CapturesSaved = false;
+                _lib.ClearMediaCache();
+            }
+            HandleInput();
+            UpdateAttract();
+            _images.Pump(_screens);
             _pos += (_sel - _pos) * Math.Min(1f, dt * 14f);
             if (Math.Abs(_sel - _pos) < 0.001f) _pos = _sel;
+            _colPos += (_colSel - _colPos) * Math.Min(1f, dt * 14f);
             if (_launcher.State == LaunchState.Idle) Draw(); else foreach (var s in _screens) s.Black();
             _frames++;
-            if (_fpsClock.Elapsed.TotalSeconds >= 1) { _fps = _frames / _fpsClock.Elapsed.TotalSeconds; _frames = 0; _fpsClock.Restart(); }
+            if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
         }
         Log.Info("Multiball exit");
         _folder.SaveStats(_lib);
@@ -116,90 +162,33 @@ unsafe static class Program
         return _exitCode;
     }
 
-    static int _exitCode;
-    static SelfTest? _test;
-
-    /// <summary>
-    /// --test "name" [--close-after s]: selects the game, launches it, presses Exit after s seconds (the normal close
-    /// path), then presses the right flipper on the returned wheel and checks that the selection moved.
-    /// </summary>
-    sealed class SelfTest(string name, double closeAfter)
+    static void PollEvents()
     {
-        int _phase;
-        readonly Stopwatch _clock = Stopwatch.StartNew();
-        string? _before;
-        public bool Passed { get; private set; }
-
-        public bool Step()
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
         {
-            double t = _clock.Elapsed.TotalSeconds;
-            switch (_phase)
+            switch (e.Type)
             {
-                case 0 when t > 2:
-                    AppDomain.CurrentDomain.ProcessExit += (_, _) => Key(0x1B, 0x01, down: false);
-                    for (int i = 0; i < _lists.Count; i++)
-                    {
-                        var idx = _lib.Visible(_lists[i].Id).FindIndex(g => g.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
-                        if (idx < 0) continue;
-                        SelectList(i); _sel = idx; _pos = idx;
-                        Log.Info($"TEST launch {_games[_sel].Name}");
-                        Launch(_games[_sel]);
-                        Next(); return false;
-                    }
-                    Log.Error($"TEST no game matching '{name}'");
-                    return true;
-                case 1 when _launcher.State == LaunchState.Idle:
-                    Log.Warn("TEST the game ended before the Exit press");
-                    _phase = 4; _clock.Restart(); break;
-                case 1 when _launcher.State == LaunchState.Playing && t > closeAfter:
-                    Log.Info($"TEST pressing Exit; foreground {_platform.Describe(_platform.ForegroundWindow())}");
-                    Key(0x1B, 0x01, down: true);
-                    Next(); break;
-                case 2 when t > 0.25:
-                    Key(0x1B, 0x01, down: false);
-                    Next(); break;
-                case 3 when _launcher.State == LaunchState.Idle:
-                    Log.Info($"TEST back on the wheel {t:0.0} s after Exit");
-                    Next(); break;
-                case 3 when t > 20:
-                    Log.Error("TEST game still running 20 s after Exit");
-                    return true;
-                case 4 when t > 1.5:
-                    _before = _games[_sel].Id;
-                    Key(0xA1, 0x36, down: true); Thread.Sleep(200); Key(0xA1, 0x36, down: false);
-                    Next(); break;
-                case 5 when t > 1:
-                    Passed = _games[_sel].Id != _before;
-                    if (Passed) Log.Info($"TEST PASSED: the wheel took input after the return");
-                    else Log.Error("TEST FAILED: the wheel did not react to the right flipper after the return");
-                    return true;
+                case SDL_EventType.SDL_EVENT_QUIT:
+                    _quit = true; break;
+                case SDL_EventType.SDL_EVENT_KEY_DOWN:
+                case SDL_EventType.SDL_EVENT_KEY_UP:
+                    if (_launcher.State == LaunchState.Idle && !_hidden) _input.Key(e.key.scancode, e.Type == SDL_EventType.SDL_EVENT_KEY_DOWN, Now);
+                    break;
+                case SDL_EventType.SDL_EVENT_RENDER_DEVICE_RESET:
+                case SDL_EventType.SDL_EVENT_RENDER_DEVICE_LOST:
+                    // Typical after a game used exclusive full screen: every texture is gone.
+                    Log.Warn($"GPU {(e.Type == SDL_EventType.SDL_EVENT_RENDER_DEVICE_LOST ? "device lost" : "device reset")}: rebuilding renderers and images");
+                    foreach (var s in _screens) s.RecreateRenderer();
+                    break;
+                case SDL_EventType.SDL_EVENT_RENDER_TARGETS_RESET:
+                    foreach (var s in _screens) s.UpdateSize();
+                    break;
             }
-            return false;
         }
-
-        void Next() { _phase++; _clock.Restart(); }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-        static void Key(byte vk, byte scan, bool down) => keybd_event(vk, scan, down ? 0u : 2u, UIntPtr.Zero);
     }
 
-    // Exit (Esc) through the physical key state, so it works while our windows are hidden behind a game.
-    static void WatchExit(ref bool quit)
-    {
-        bool down = _platform.IsKeyDown(0x1B);
-        if (down && !_escWasDown)
-        {
-            _escHeld.Restart();
-            if (_launcher.State != LaunchState.Idle) _launcher.RequestClose();
-        }
-        if (!down) _escHeld.Reset();
-        _escWasDown = down;
-        if (!_escHeld.IsRunning) return;
-        if (_launcher.State != LaunchState.Idle && _escHeld.Elapsed.TotalSeconds > 3) { _launcher.ForceClose("Exit held 3 s"); _escHeld.Reset(); }
-        // A press that closed a game is still held on return; it only counts once released and pressed again,
-        // because _escHeld restarts on a new press only.
-        else if (_launcher.State == LaunchState.Idle && _escHeld.Elapsed.TotalSeconds > 2) quit = true;
-    }
+    // ---------------------------------------------------------------- screens
 
     static void CreateScreens()
     {
@@ -230,93 +219,11 @@ unsafe static class Program
         TakeFocus("start");
     }
 
-    static void SelectList(int idx)
-    {
-        _listIdx = (idx % _lists.Count + _lists.Count) % _lists.Count;
-        _games = _lib.Visible(_lists[_listIdx].Id);
-        var keep = _lastGameId != null ? _games.FindIndex(g => g.Id == _lastGameId) : -1;
-        _sel = Math.Max(0, keep);
-        _pos = _sel;
-    }
-
-    static void OnKey(SDL_Scancode sc, bool repeat)
-    {
-        if (_games.Count == 0) return;
-        switch (sc)
-        {
-            case SDL_Scancode.SDL_SCANCODE_LSHIFT:
-            case SDL_Scancode.SDL_SCANCODE_LEFT:
-                Move(-1); break;
-            case SDL_Scancode.SDL_SCANCODE_RSHIFT:
-            case SDL_Scancode.SDL_SCANCODE_RIGHT:
-                Move(1); break;
-            case SDL_Scancode.SDL_SCANCODE_LCTRL:
-            case SDL_Scancode.SDL_SCANCODE_UP:
-                if (!repeat) { _lastGameId = null; SelectList(_listIdx - 1); } break;
-            case SDL_Scancode.SDL_SCANCODE_RCTRL:
-            case SDL_Scancode.SDL_SCANCODE_DOWN:
-                if (!repeat) { _lastGameId = null; SelectList(_listIdx + 1); } break;
-            case SDL_Scancode.SDL_SCANCODE_1:
-            case SDL_Scancode.SDL_SCANCODE_RETURN:
-                if (!repeat) Launch(_games[_sel]); break;
-        }
-    }
-
-    static void Move(int d)
-    {
-        int n = _games.Count;
-        _sel = (_sel + d + n) % n;
-        if (_sel - _pos > n / 2f) _pos += n;
-        else if (_pos - _sel > n / 2f) _pos -= n;
-    }
-
-    static void Launch(Game game)
-    {
-        _lastGameId = game.Id;
-        LaunchSpec spec;
-        try { spec = _lib.Resolve(game); }
-        catch (Exception e) { Toast($"{game.Name}: {e.Message}"); Log.Error($"cannot resolve {game.Name}: {e.Message}"); return; }
-        foreach (var line in _protected.Check(spec.ProtectedFiles)) Log.Info(line);
-        foreach (var s in _screens) s.Black(); // curtain
-        _launcher.Start(spec);
-    }
-
-    static void OnLaunchState(LaunchState state)
-    {
-        // Hide once the game shows a window; the black curtain covers the time before.
-        if (state == LaunchState.Playing && !_hidden)
-        {
-            Log.Info($"hiding wheel; foreground {_platform.Describe(_platform.ForegroundWindow())}");
-            foreach (var s in _screens) s.Hide();
-            _hidden = true;
-        }
-    }
-
-    static void OnLaunchEnded(LaunchResult r)
-    {
-        var id = _lastGameId!;
-        bool hid = _lib.Record(id, r);
-        _folder.SaveStats(_lib);
-        var clock = Stopwatch.StartNew();
-        foreach (var s in _screens) { s.Show(); s.Black(); }
-        _hidden = false;
-        _escHeld.Reset();
-        TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
-        if (!r.Success)
-        {
-            var name = _lib.GetGame(id)?.Name ?? id;
-            Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}" : $"{name}: {r.Message}");
-            if (hid) SelectList(_listIdx);
-        }
-    }
-
-    static void Toast(string text) { _toast = text; _toastClock.Restart(); }
-
     static void TakeFocus(string why)
     {
         var pf = _screens[0];
         var clock = Stopwatch.StartNew();
-        for (int attempt = 1; attempt <= 30; attempt++)
+        for (int attempt = 1; attempt <= 40; attempt++)
         {
             SDL_RaiseWindow(pf.Window);
             bool fg = _platform.TakeForeground(pf.Hwnd);
@@ -331,60 +238,374 @@ unsafe static class Program
         Log.Warn($"FOCUS FAILED ({why}): foreground {_platform.Describe(_platform.ForegroundWindow())}");
     }
 
-    static void Draw()
+    // ---------------------------------------------------------------- collections and selection
+
+    static Game? Current => _games.Count > 0 ? _games[Math.Clamp(_sel, 0, _games.Count - 1)] : null;
+
+    static void OpenCollection(int idx, string? selectId = null)
     {
-        if (_toast != null && _toastClock.Elapsed.TotalSeconds > 6) _toast = null;
-        var list = _lists[_listIdx];
-        var game = _games.Count > 0 ? _games[_sel] : null;
-        foreach (var s in _screens)
+        if (_collections.Count == 0) { _games = new(); return; }
+        _col = Math.Clamp(idx, 0, _collections.Count - 1);
+        var c = _collections[_col];
+        _games = _lib.GamesIn(c);
+        selectId ??= _lastGameIn.GetValueOrDefault(c.Id);
+        int keep = selectId != null ? _games.FindIndex(g => g.Id == selectId) : -1;
+        _sel = Math.Max(0, keep);
+        _pos = _sel;
+    }
+
+    /// <summary>After stats, favorites or hiding changed: rebuild the collections, staying on the same game if possible.</summary>
+    static void Refresh()
+    {
+        var colId = _collections.Count > 0 ? _collections[_col].Id : null;
+        var gameId = Current?.Id;
+        _collections = _lib.Collections();
+        _problemCount = ProblemGames().Count;
+        int idx = _collections.FindIndex(c => c.Id == colId);
+        if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
+        float keepPos = _pos - _sel;
+        OpenCollection(idx, gameId);
+        _pos = _sel + keepPos;
+    }
+
+    static void Move(int d)
+    {
+        int n = _games.Count;
+        if (n == 0) return;
+        _sel = (_sel + d + n) % n;
+        if (_sel - _pos > n / 2f) _pos += n;
+        else if (_pos - _sel > n / 2f) _pos -= n;
+        Remember();
+    }
+
+    static void Remember()
+    {
+        if (Current is { } g && _collections.Count > 0) _lastGameIn[_collections[_col].Id] = g.Id;
+    }
+
+    static void JumpLetter(int dir)
+    {
+        if (_games.Count == 0) return;
+        int target = Library.JumpLetter(_games, _sel, dir);
+        Move(target - _sel);
+        _letter = Library.LetterOf(_games[_sel]);
+        _letterAt = Now;
+    }
+
+    // ---------------------------------------------------------------- input
+
+    static void HandleInput()
+    {
+        var events = _input.Events.ToList();
+        _input.Events.Clear();
+        foreach (var (act, g) in events)
         {
-            s.Begin();
-            float w = s.CanvasW, h = s.CanvasH;
-            if (game == null) { s.End(); continue; }
-            switch (s.Role)
+            if (_view == View.Attract)
             {
-                case Role.Playfield:
-                    if (_lib.FindMedia(game, "Playfield") is { } pf && _images.Get(s, pf, s.CanvasW, s.CanvasH) is { } pt)
-                    { s.Draw(pt, 0, 0, w, h, cover: true); s.Fill(0, 0, w, h, 0, 0, 0, 170); }
-                    if (_images.Text(s, list.Name, MathF.Round(h * 0.018f), new SKColor(200, 200, 200)) is { } lt)
-                        s.Draw(lt, 0, h * 0.05f, w, h * 0.03f);
-                    float baseSize = w * 0.30f, cy = h * 0.70f;
-                    const int span = 5;
-                    for (int k = -span; k <= span; k++)
-                    {
-                        int idx = (int)Math.Round(_pos) + k;
-                        float off = idx - _pos;
-                        if (Math.Abs(off) > span) continue;
-                        var g = _games[((idx % _games.Count) + _games.Count) % _games.Count];
-                        float size = baseSize * Math.Max(0.35f, 1f - 0.22f * Math.Abs(off));
-                        float x = w / 2 + off * baseSize * 0.78f - size / 2;
-                        byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
-                        if (_lib.FindMedia(g, "Wheel") is { } wp && _images.Get(s, wp, 512, 512) is { } wt)
-                            s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
-                        else if (_images.Text(s, g.Name, 40, SKColors.White) is { } tt)
-                            s.Draw(tt, x, cy - size / 2, size, size, alpha: alpha);
-                    }
-                    if (_images.Text(s, game.Name, MathF.Round(h * 0.022f), SKColors.White) is { } title)
-                        s.Draw(title, 0, h * 0.82f, w, h * 0.04f);
-                    var sub = string.Join("  ·  ", new[] { game.Manufacturer, game.Year?.ToString(), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
-                    if (_images.Text(s, sub, MathF.Round(h * 0.014f), new SKColor(180, 180, 180)) is { } st)
-                        s.Draw(st, 0, h * 0.865f, w, h * 0.025f);
-                    if (_toast != null && _images.Text(s, _toast, MathF.Round(h * 0.012f), new SKColor(255, 120, 90)) is { } tt2)
-                    { s.Fill(0, h * 0.92f, w, h * 0.04f, 0, 0, 0, 200); s.Draw(tt2, w * 0.02f, h * 0.925f, w * 0.96f, h * 0.03f); }
-                    if (_images.Text(s, $"{_fps:0} fps", 28, new SKColor(110, 110, 110)) is { } fps)
-                        s.Draw(fps, 10, 10, 160, 40);
-                    break;
-                case Role.Backglass:
-                    if (_lib.FindMedia(game, "Backglass") is { } bg && _images.Get(s, bg, s.CanvasW, s.CanvasH) is { } bt) s.Draw(bt, 0, 0, w, h);
-                    else if (_images.Text(s, game.Name, 64, SKColors.White) is { } bt2) s.Draw(bt2, 0, 0, w, h);
-                    break;
-                case Role.Dmd:
-                    var dmd = _lib.FindMedia(game, "ScoreView") ?? _lib.FindMedia(game, "FullDMD") ?? _lib.FindMedia(game, "DMD");
-                    if (dmd != null && _images.Get(s, dmd, s.CanvasW, s.CanvasH) is { } dt) s.Draw(dt, 0, 0, w, h);
-                    else if (_images.Text(s, game.Name, 48, new SKColor(255, 90, 40)) is { } dt2) s.Draw(dt2, 0, 0, w, h);
-                    break;
+                if (g == Gesture.Press) { LeaveAttract(); _input.Swallow(); break; }
+                continue;
             }
-            s.End();
+            if (act == Act.Exit && g == Gesture.Hold)
+            {
+                if (!(_menus.Count > 0 && _menus[0].Title == "System")) { _menus.Clear(); OpenSystemMenu(); }
+                continue;
+            }
+            if (_menus.Count > 0) MenuInput(_menus[^1], act, g);
+            else if (_view == View.Collections) CollectionsInput(act, g);
+            else WheelInput(act, g);
         }
+    }
+
+    static bool IsMove(Gesture g) => g is Gesture.Press or Gesture.Repeat;
+
+    static void WheelInput(Act act, Gesture g)
+    {
+        switch (act)
+        {
+            case Act.Left when IsMove(g): Move(-1); break;
+            case Act.Right when IsMove(g): Move(1); break;
+            case Act.PrevPage when IsMove(g): JumpLetter(-1); break;
+            case Act.NextPage when IsMove(g): JumpLetter(1); break;
+            case Act.Start when g == Gesture.Tap: if (Current is { } game) Launch(game, null); break;
+            case Act.Start when g == Gesture.Hold: if (Current is { } og) OpenGameMenu(og); break;
+            case Act.Exit when g == Gesture.Tap:
+                _view = View.Collections;
+                _colSel = _col; _colPos = _col;
+                break;
+        }
+    }
+
+    static void CollectionsInput(Act act, Gesture g)
+    {
+        int n = _collections.Count;
+        switch (act)
+        {
+            case Act.Left when IsMove(g): _colSel = (_colSel - 1 + n) % n; break;
+            case Act.Right when IsMove(g): _colSel = (_colSel + 1) % n; break;
+            case Act.PrevPage when IsMove(g): _colSel = NextTopLevel(_colSel, -1); break;
+            case Act.NextPage when IsMove(g): _colSel = NextTopLevel(_colSel, 1); break;
+            case Act.Start when g == Gesture.Tap:
+                OpenCollection(_colSel);
+                _view = View.Wheel;
+                break;
+            case Act.Exit when g == Gesture.Tap:
+                _view = View.Wheel;
+                break;
+        }
+    }
+
+    // Magna saves in the collection menu jump between top-level entries (lists, built-ins), skipping playlists.
+    static int NextTopLevel(int from, int dir)
+    {
+        int n = _collections.Count;
+        for (int k = 1; k <= n; k++)
+        {
+            int i = ((from + dir * k) % n + n) % n;
+            if (_collections[i].Depth == 0) return i;
+        }
+        return from;
+    }
+
+    static void MenuInput(Menu m, Act act, Gesture g)
+    {
+        switch (act)
+        {
+            case Act.Left when IsMove(g): m.Move(-1); break;
+            case Act.Right when IsMove(g): m.Move(1); break;
+            case Act.Start when g == Gesture.Tap:
+                if (m.Items.Count == 0) { _menus.Remove(m); break; }
+                var item = m.Items[m.Selected];
+                if (!item.Enabled) break;
+                if (item.Run == null) _menus.Remove(m);
+                else item.Run();
+                break;
+            case Act.Exit when g == Gesture.Tap:
+                _menus.Remove(m);
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- menus
+
+    static void OpenGameMenu(Game game)
+    {
+        var items = new List<MenuItem> { new("Play", () => { _menus.Clear(); Launch(game, null); }) };
+        try
+        {
+            foreach (var o in _lib.RecipeFor(game).Options)
+                items.Add(new($"Play: {o.Name}", () => { _menus.Clear(); Launch(game, o); }));
+        }
+        catch (Exception e) { Log.Warn($"options for {game.Name}: {e.Message}"); }
+        items.Add(new(() => game.Favorite ? "Remove from Favorites" : "Add to Favorites", () =>
+        {
+            game.Favorite = !game.Favorite;
+            _folder.Save(_lib);
+            Toast(game.Favorite ? $"{game.Name} added to Favorites" : $"{game.Name} removed from Favorites", error: false);
+            _menus.Clear();
+            Refresh();
+        }));
+        items.Add(new("Back", null));
+        _menus.Add(new Menu(game.Name, items));
+    }
+
+    static void OpenSystemMenu()
+    {
+        var items = new List<MenuItem>
+        {
+            new("Back to the games", () => _menus.Clear()),
+            new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
+        };
+        var problems = ProblemGames();
+        if (problems.Count > 0) items.Add(new($"Problems ({problems.Count})", () => _menus.Add(ProblemsMenu())));
+        items.Add(new("Status", () => _menus.Add(StatusMenu())));
+        items.Add(new("Exit Multiball", () => _menus.Add(Menu.Confirm("Exit Multiball?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
+        items.Add(new("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
+        items.Add(new("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
+        _menus.Add(new Menu("System", items));
+    }
+
+    static string VolumeText() => _platform.GetVolume() is { } v ? $"{Math.Round(v * 100)}%" : "n/a";
+
+    static Menu VolumeMenu() => new("Volume", new[]
+    {
+        new MenuItem(() => $"Louder  ({VolumeText()})", () => _platform.SetVolume((_platform.GetVolume() ?? 0) + 0.05f)),
+        new MenuItem(() => $"Quieter  ({VolumeText()})", () => _platform.SetVolume((_platform.GetVolume() ?? 0) - 0.05f)),
+        new MenuItem("Back", null),
+    });
+
+    static List<Game> ProblemGames() => _lib.Data.Games
+        .Where(g => _lib.Stats.Games.TryGetValue(g.Id, out var s) && s.AutoHidden).OrderBy(g => g.Name).ToList();
+
+    static Menu ProblemsMenu()
+    {
+        var m = new Menu("Hidden after failing", ProblemGames().Select(g => new MenuItem(g.Name, () =>
+            _menus.Add(Menu.Confirm($"Show {g.Name} again?", "Yes, show it", () =>
+            {
+                var s = _lib.StatsFor(g.Id);
+                s.AutoHidden = false; s.FailuresInARow = 0;
+                _folder.SaveStats(_lib);
+                Log.Info($"{g.Name} shown again from the System menu");
+                _menus.Clear();
+                Refresh();
+            })))).Append(new MenuItem("Back", null)));
+        m.Lines.Add("These games failed 3 times in a row:");
+        foreach (var g in ProblemGames().Take(6)) m.Lines.Add($"{g.Name}: {_lib.StatsFor(g.Id).LastFailure}");
+        return m;
+    }
+
+    static Menu StatusMenu()
+    {
+        var m = new Menu("Status", new[] { new MenuItem("Back", null) });
+        m.Lines.Add($"Multiball {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
+        m.Lines.Add($"{_lib.Visible().Count} games on the wheel, {_lib.Data.Lists.Count} lists");
+        foreach (var list in _lib.Data.Lists) m.Lines.Add($"  {list.Name}: {_lib.Visible(list.Id).Count}");
+        var ips = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+            .Select(a => a.Address.ToString());
+        m.Lines.Add($"Address: {string.Join(", ", ips)}");
+        m.Lines.Add($"Running for {TimeSpan.FromSeconds(Now):h\\:mm}, {_fps:0} fps");
+        return m;
+    }
+
+    static void PowerAction(bool restart)
+    {
+        _menus.Clear();
+        if (_noPower)
+        {
+            Log.Info($"{(restart ? "restart" : "shut down")} chosen, but power actions are off");
+            Toast("Power actions are turned off in the settings", error: true);
+            return;
+        }
+        Log.Info(restart ? "restarting the cabinet" : "shutting down the cabinet");
+        _folder.SaveStats(_lib);
+        _platform.Power(restart);
+        _quit = true;
+    }
+
+    static void Toast(string text, bool error) { _toast = (error ? "!" : "") + text; _toastAt = Now; }
+
+    // ---------------------------------------------------------------- attract mode
+
+    static void UpdateAttract()
+    {
+        if (_view == View.Attract)
+        {
+            if (Now - _attractAt >= _settings.AttractSecondsPerGame) NextAttractGame();
+            return;
+        }
+        if (_settings.AttractAfterSeconds <= 0 || _menus.Count > 0 || _games.Count == 0) return;
+        if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
+        Log.Info("attract mode");
+        _view = View.Attract;
+        _attractGame = Current;
+        NextAttractGame();
+    }
+
+    static void NextAttractGame()
+    {
+        _attractPrev = _attractGame;
+        var pool = _games.Count > 1 ? _games.Where(g => g != _attractGame).ToList() : _games;
+        _attractGame = pool[_random.Next(pool.Count)];
+        _attractAt = Now;
+    }
+
+    static void LeaveAttract()
+    {
+        _view = View.Wheel;
+        if (_attractGame != null)
+        {
+            int idx = _games.IndexOf(_attractGame);
+            if (idx >= 0) { _sel = idx; _pos = idx; Remember(); }
+        }
+        _attractGame = _attractPrev = null;
+    }
+
+    // ---------------------------------------------------------------- launching
+
+    static void Launch(Game game, LaunchOption? option)
+    {
+        _lastGameId = game.Id;
+        _lastOption = option;
+        Remember();
+        LaunchSpec spec;
+        try { spec = _lib.Resolve(game, option); }
+        catch (Exception e) { Toast($"{game.Name}: {e.Message}", error: true); Log.Error($"cannot resolve {game.Name}: {e.Message}"); return; }
+        foreach (var line in _protected.Check(spec.ProtectedFiles)) Log.Info(line);
+        if (!_settings.Desktop)
+        {
+            var list = _lib.GetList(game.List);
+            _capture = new CaptureJob(_platform, _lib, game, _screens, list?.CaptureDelay ?? 12);
+            if (_capture.Done) _capture = null;
+        }
+        foreach (var s in _screens) s.Black(); // curtain while the game starts
+        _launcher.Start(spec);
+    }
+
+    static void OnLaunchState(LaunchState state)
+    {
+        // Hide once the game shows a window, while the game is taking the foreground: our hidden windows must
+        // never be what Windows returns focus to, and a game switching to exclusive full screen must own its screen.
+        if (state == LaunchState.Playing && !_hidden)
+        {
+            Log.Info($"hiding wheel; foreground {_platform.Describe(_platform.ForegroundWindow())}");
+            foreach (var s in _screens) s.Hide();
+            _hidden = true;
+            _capture?.Start();
+        }
+    }
+
+    static void OnLaunchEnded(LaunchResult r)
+    {
+        var id = _lastGameId!;
+        _capture?.Finish();
+        _capture = null;
+        bool hid = _lib.Record(id, r);
+        _folder.SaveStats(_lib);
+        var clock = Stopwatch.StartNew();
+        LogDisplays();
+        foreach (var s in _screens) { s.Restore(); s.Black(); }
+        _hidden = false;
+        _gameExitHeld.Reset();
+        _input.Reset(Now);
+        TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
+        if (!r.Success)
+        {
+            var name = _lib.GetGame(id)?.Name ?? id;
+            Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}" : $"{name}: {r.Message}", error: true);
+        }
+        Refresh(); // Recently played, Most played and hidden games change after a play
+    }
+
+    // Exit during a game: a press asks the game to close (WM_CLOSE, forced after the recipe's CloseTimeout); holding
+    // it for ForceCloseSeconds ends the game at once.
+    static void WatchGameExit()
+    {
+        bool down = _platform.IsKeyDown(_settings.ExitVirtualKey);
+        bool active = _launcher.State != LaunchState.Idle;
+        if (active && down && !_gameExitWasDown)
+        {
+            _gameExitHeld.Restart();
+            _launcher.RequestClose();
+        }
+        if (!down) _gameExitHeld.Reset();
+        _gameExitWasDown = down;
+        if (active && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > _settings.ForceCloseSeconds)
+        {
+            _launcher.ForceClose($"Exit held {_settings.ForceCloseSeconds} s");
+            _gameExitHeld.Reset();
+        }
+    }
+
+    static void LogDisplays()
+    {
+        int count;
+        var ids = SDL_GetDisplays(&count);
+        for (int i = 0; i < count; i++)
+        {
+            var mode = SDL_GetCurrentDisplayMode(ids[i]);
+            if (mode != null) Log.Info($"display {SDL_GetDisplayName(ids[i])}: {mode->w}x{mode->h} @ {mode->refresh_rate:0.##} Hz");
+        }
+        SDL_free(ids);
     }
 }
