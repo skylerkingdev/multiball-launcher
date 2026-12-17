@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Multiball.Core\Multiball.Core.csproj" />
+    <ProjectReference Include="..\..\src\Multiball.Launch\Multiball.Launch.csproj" />
+    <ProjectReference Include="..\..\src\Multiball.Platform\Multiball.Platform.csproj" />
+    <ProjectReference Include="..\Multiball.FakeGame\Multiball.FakeGame.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

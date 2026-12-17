@@ -1,0 +1,215 @@
+using Multiball.Core;
+
+namespace Multiball.Tests;
+
+public sealed class TempDir : IDisposable
+{
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "multiball-tests-" + Guid.NewGuid().ToString("N")[..8]);
+    public TempDir() => Directory.CreateDirectory(Path);
+    public string File(string rel, string content = "")
+    {
+        var p = System.IO.Path.Combine(Path, rel);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(p)!);
+        System.IO.File.WriteAllText(p, content);
+        return p;
+    }
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories)) System.IO.File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(Path, true);
+        }
+        catch { }
+    }
+}
+
+public class PlaceholderTests
+{
+    static readonly Dictionary<string, string> V = new(StringComparer.OrdinalIgnoreCase) { ["Table"] = "181", ["Mode"] = "" };
+
+    [Fact] public void Replaces_case_insensitively() => Assert.Equal("-Table 181", Placeholders.Apply("-Table {table}", V));
+    [Fact] public void Unknown_placeholder_throws() => Assert.Throws<PlaceholderException>(() => Placeholders.Apply("-Table {Tabel}", V));
+    [Fact] public void Double_braces_are_literal() => Assert.Equal("{x} 181", Placeholders.Apply("{{x}} {Table}", V));
+    [Fact] public void Empty_value_leaves_tidy_arguments() =>
+        Assert.Equal("-applaunch 1 -Table 181 -GameMode", Placeholders.TidyArguments(Placeholders.Apply("-applaunch 1 -Table {Table} -GameMode {Mode}", V)));
+}
+
+public class LibraryTests
+{
+    static Library Make(TempDir t)
+    {
+        var data = new LibraryData();
+        data.Recipes["vpx"] = new Recipe { Target = @"C:\VPX\vpx.exe", Arguments = "-Play \"{File}\"" };
+        data.Recipes["fx"] = new Recipe
+        {
+            Target = "steam.exe", Arguments = "-applaunch 2328760 -Table {Table} -GameMode {Mode}",
+            WatchProcess = "PinballFX-Win64-Shipping.exe", StartTimeout = 120, Defaults = { ["Mode"] = "" },
+            Options = { new LaunchOption { Id = "pro", Name = "Pro", Values = { ["Mode"] = "Pro" } } },
+        };
+        data.Lists.Add(new GameList
+        {
+            Id = "vpx", Name = "VPX", Recipe = "vpx",
+            Sources = { new FolderSource { Folder = t.Path, Pattern = "*.vpx", Exclude = { "_backup" } } },
+            Media = { @"{Folder}\medias\({Type}) {FileName}.*" },
+        });
+        data.Lists.Add(new GameList { Id = "fx", Name = "Pinball FX", Recipe = "fx", Media = { System.IO.Path.Combine(t.Path, "fxmedia", "({Type}) {Name}.*") } });
+        data.Games.Add(new Game { Id = "fx:181", List = "fx", Name = "A Charlie Brown Christmas Pinball", Values = { ["Table"] = "181" } });
+        return new Library(data, new StatsData());
+    }
+
+    [Fact]
+    public void Scan_finds_files_skips_excluded_and_marks_missing()
+    {
+        using var t = new TempDir();
+        var a = t.File(@"EM\4 Queens\4 Queens.vpx");
+        t.File(@"SS\AC-DC\AC-DC.vpx");
+        t.File(@"_backup\Old\Old.vpx");
+        var lib = Make(t);
+        Assert.Equal((2, 0), lib.Scan());
+        Assert.Equal(new[] { "4 Queens", "A Charlie Brown Christmas Pinball", "AC-DC" }, lib.Visible().Select(g => g.Name));
+        lib.Data.Games.Single(g => g.Name == "4 Queens").Favorite = true; // user edit survives the rescan
+        File.Delete(a);
+        Assert.Equal((0, 1), lib.Scan());
+        Assert.DoesNotContain(lib.Visible(), g => g.Name == "4 Queens");
+        t.File(@"EM\4 Queens\4 Queens.vpx");
+        lib.Scan();
+        Assert.True(lib.Visible().Single(g => g.Name == "4 Queens").Favorite);
+    }
+
+    [Fact]
+    public void Resolves_file_recipe()
+    {
+        using var t = new TempDir();
+        var file = t.File(@"EM\4 Queens\4 Queens.vpx");
+        var lib = Make(t);
+        lib.Scan();
+        var spec = lib.Resolve(lib.Visible("vpx").Single());
+        Assert.Equal(@"C:\VPX\vpx.exe", spec.Target);
+        Assert.Equal($"-Play \"{file}\"", spec.Arguments);
+        Assert.Equal(@"C:\VPX", spec.WorkingDirectory);
+        Assert.Null(spec.WatchProcess);
+    }
+
+    [Fact]
+    public void Resolves_values_options_and_overrides()
+    {
+        using var t = new TempDir();
+        var lib = Make(t);
+        var game = lib.GetGame("fx:181")!;
+        Assert.Equal("-applaunch 2328760 -Table 181 -GameMode", lib.Resolve(game).Arguments);
+        var pro = lib.RecipeFor(game).Options.Single();
+        Assert.Equal("-applaunch 2328760 -Table 181 -GameMode Pro", lib.Resolve(game, pro).Arguments);
+        game.Override = new RecipeOverride { StartTimeout = 60 };
+        Assert.Equal(60, lib.Resolve(game).StartTimeout);
+        Assert.Equal("PinballFX-Win64-Shipping.exe", lib.Resolve(game).WatchProcess);
+    }
+
+    [Fact]
+    public void Finds_media_by_pattern()
+    {
+        using var t = new TempDir();
+        t.File(@"EM\4 Queens\4 Queens.vpx");
+        var wheel = t.File(@"EM\4 Queens\medias\(Wheel) 4 Queens.png");
+        var fxWheel = t.File(@"fxmedia\(Wheel) A Charlie Brown Christmas Pinball.jpg");
+        var lib = Make(t);
+        lib.Scan();
+        Assert.Equal(wheel, lib.FindMedia(lib.Visible("vpx").Single(), "Wheel"));
+        Assert.Null(lib.FindMedia(lib.Visible("vpx").Single(), "Backglass"));
+        Assert.Equal(fxWheel, lib.FindMedia(lib.GetGame("fx:181")!, "Wheel"));
+    }
+
+    [Fact]
+    public void Playlists_mix_lists_and_follow_tags()
+    {
+        using var t = new TempDir();
+        t.File(@"EM\4 Queens\4 Queens.vpx");
+        var lib = Make(t);
+        lib.Scan();
+        var queens = lib.Visible("vpx").Single();
+        queens.Tags.Add("EM");
+        var favorites = new Playlist { Name = "Favorites", Games = { queens.Id, "fx:181" } };
+        Assert.Equal(2, lib.Visible(playlist: favorites).Count);
+        Assert.Single(lib.Visible(playlist: new Playlist { Name = "EM", List = "vpx", Tag = "em" }));
+    }
+
+    [Fact]
+    public void Three_failures_in_a_row_hide_a_game_and_a_play_resets_the_count()
+    {
+        using var t = new TempDir();
+        var lib = Make(t);
+        var fail = new LaunchResult(LaunchOutcome.Crashed, 1, "boom", 3);
+        Assert.False(lib.Record("fx:181", fail));
+        Assert.False(lib.Record("fx:181", new LaunchResult(LaunchOutcome.Played, 60, "played")));
+        Assert.False(lib.Record("fx:181", fail));
+        Assert.False(lib.Record("fx:181", fail));
+        Assert.True(lib.Record("fx:181", fail));
+        Assert.DoesNotContain(lib.Visible(), g => g.Id == "fx:181");
+        Assert.Equal("boom", lib.StatsFor("fx:181").LastFailure);
+    }
+}
+
+public class StoreTests
+{
+    [Fact]
+    public void Round_trips_and_keeps_a_backup()
+    {
+        using var t = new TempDir();
+        var folder = new DataFolder(t.Path);
+        var lib = folder.Load();
+        lib.Data.Lists.Add(new GameList { Id = "vpx", Name = "VPX", Recipe = "vpx" });
+        folder.Save(lib);
+        lib.Data.Lists[0].Name = "Visual Pinball";
+        folder.Save(lib);
+        Assert.Equal("Visual Pinball", new DataFolder(t.Path).Load().Data.Lists[0].Name);
+        Assert.True(File.Exists(System.IO.Path.Combine(t.Path, "library.json.bak")));
+    }
+
+    [Fact]
+    public void Corrupt_file_is_set_aside_and_the_backup_used()
+    {
+        using var t = new TempDir();
+        var folder = new DataFolder(t.Path);
+        var lib = folder.Load();
+        lib.Data.Lists.Add(new GameList { Id = "vpx", Name = "First", Recipe = "vpx" });
+        folder.Save(lib);
+        lib.Data.Lists[0].Name = "Second";
+        folder.Save(lib); // .bak now holds "First"
+        File.WriteAllText(System.IO.Path.Combine(t.Path, "library.json"), "{ not json");
+        var again = new DataFolder(t.Path);
+        Assert.Equal("First", again.Load().Data.Lists[0].Name);
+        Assert.Contains(again.LibraryStore.Problems, p => p.Contains("could not be used"));
+        Assert.Single(Directory.GetFiles(t.Path, "library.json.bad-*"));
+    }
+
+    [Fact]
+    public void Newer_schema_is_never_overwritten()
+    {
+        using var t = new TempDir();
+        var path = System.IO.Path.Combine(t.Path, "library.json");
+        File.WriteAllText(path, "{ \"schemaVersion\": 99, \"lists\": [] }");
+        var folder = new DataFolder(t.Path);
+        folder.Load();
+        Assert.Single(Directory.GetFiles(t.Path, "library.json.newer-*"));
+    }
+}
+
+public class ProtectedFileTests
+{
+    [Fact]
+    public void Records_then_restores_and_keeps_read_only()
+    {
+        using var t = new TempDir();
+        var ini = t.File(@"game\Settings.ini", "CabinetEnabled=True");
+        File.SetAttributes(ini, FileAttributes.ReadOnly);
+        var guard = new ProtectedFiles(System.IO.Path.Combine(t.Path, "protected"));
+        Assert.Contains("recorded", guard.Check(new[] { ini }).Single());
+        Assert.Empty(guard.Check(new[] { ini }));
+        File.SetAttributes(ini, FileAttributes.Normal);
+        File.WriteAllText(ini, "CabinetEnabled=False");
+        File.SetAttributes(ini, FileAttributes.ReadOnly);
+        Assert.Contains("restored", guard.Check(new[] { ini }).Single());
+        Assert.Equal("CabinetEnabled=True", File.ReadAllText(ini));
+        Assert.True(File.GetAttributes(ini).HasFlag(FileAttributes.ReadOnly));
+    }
+}

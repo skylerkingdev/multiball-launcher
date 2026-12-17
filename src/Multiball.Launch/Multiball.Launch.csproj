@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
+    <ProjectReference Include="..\Multiball.Platform\Multiball.Platform.csproj" />
+    <InternalsVisibleTo Include="Multiball.Tests" />
+  </ItemGroup>
+</Project>

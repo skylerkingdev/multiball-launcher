@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>multiball</AssemblyName>
+    <RootNamespace>Multiball.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
+    <ProjectReference Include="..\Multiball.Launch\Multiball.Launch.csproj" />
+    <ProjectReference Include="..\Multiball.Platform\Multiball.Platform.csproj" />
+  </ItemGroup>
+</Project>
