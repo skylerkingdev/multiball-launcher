@@ -142,6 +142,9 @@ function updateBadge() {
   b.textContent = n;
 }
 
+/** Whether the cabinet takes this table's pictures by itself: its game has capture on and the table did not opt out. */
+function autoCapture(g) { return !g.noCapture && !!S.library?.lists.find(l => l.id === g.list)?.capture; }
+
 function listName(id) { return S.library?.lists.find(l => l.id === id)?.name ?? id; }
 
 function thumb(g, w = 160) {
@@ -270,15 +273,17 @@ function openGame(g) {
     <div class="card">
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
-      <label class="switch"><span>Pictures from the table (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
+      <label class="switch"><span>Pictures from the table (taken when played, if its game has capture on)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
       <label class="field"><span>Take them this many seconds after the table has loaded (empty: ${g.listCaptureDelay}, its game's)</span><input type="number" name="captureDelay" min="1" max="120" step="1" value="${g.captureDelay ?? ''}" placeholder="${g.listCaptureDelay}"></label>
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>
     <div class="pics">${['Playfield', 'Backglass', 'Dmd'].map(t => `
       <div class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
-        <span>${t === 'Dmd' ? 'DMD' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Retake</button></div>`).join('')}</div>
-    <p class="muted small">Taken from the table the first time it is played. Retake deletes one so it is taken again next time.</p>
+        <span>${t === 'Dmd' ? 'DMD' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Reset</button></div>`).join('')}</div>
+    <p class="muted small">${autoCapture(g)
+      ? 'Taken from the table when it is played, or with the capture key during play. Reset removes one; a new one is taken next play.'
+      : 'Taken with the capture key during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
@@ -300,7 +305,7 @@ function openGame(g) {
       if (how === 'remove') { removeGame(g); return false; }
       if (how.startsWith('retake:')) {
         const type = how.slice(7);
-        if (await attempt(() => api('DELETE', `/api/media/${encodeURIComponent(g.id)}/${type}`), 'It will be taken again next play'))
+        if (await attempt(() => api('DELETE', `/api/media/${encodeURIComponent(g.id)}/${type}`), autoCapture(g) ? 'Reset; a new one is taken next play' : 'Reset; take a new one with the capture key'))
           $('#dialog-body').querySelector(`button[value="retake:${type}"]`).parentElement.querySelector('img').style.visibility = 'hidden';
         return false;
       }

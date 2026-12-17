@@ -222,7 +222,7 @@ Not designed yet; the core should only avoid making it hard (clear events: game 
 | Failing games | Hide after 3 failures in a row; shown on the companion's Problems page |
 | Idle | Keep running in attract mode; no screen-off hooks; dimming setting maybe later |
 | Update ring | Stable by default, early as an opt-in setting |
-| Media capture | Per list, off by default; automatic on a play when a game has no capture for a screen; the capture key any time; Retake from the Start-hold menu or the companion |
+| Media capture | Per list, off by default; automatic on a play when a game has no capture for a screen; the capture key any time; Reset media from the Start-hold menu or the companion (removes the pictures; new ones come by themselves only where capture is on) |
 | Desktop mode | Everything in one window (wheel, backglass and DMD panels) |
 | Problems on the wheel | A small icon when something needs attention |
 | Companion access | Home network only in version 1; each device paired with a code |

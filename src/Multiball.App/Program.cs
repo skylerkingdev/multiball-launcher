@@ -515,13 +515,16 @@ unsafe static partial class Program
             _menus.Clear();
             Refresh();
         }));
-        // Captured stills can catch a flipper up or a ball in play: delete them so they are taken again next play.
+        // Captured stills can catch a flipper up or a ball in play: remove them (back to the plain look). Whether new ones
+        // come by themselves depends on the game's capture setting, so the note says which.
         if (MediaTypes.Screens.Any(t => _lib.FindCapture(game, t) != null))
-            items.Add(new("Retake pictures", () => _menus.Add(Menu.Confirm("Take this game's pictures again the next time it is played?", "Yes, retake them", () =>
+            items.Add(new("Reset media", () => _menus.Add(Menu.Confirm("Remove this table's pictures? It shows its plain look until new ones are taken.", "Yes, reset", () =>
             {
                 foreach (var t in MediaTypes.Screens) _lib.DeleteCapture(game, t);
-                Log.Info($"{game.Name}: pictures deleted from the menu, taken again next play");
-                Toast($"{game.Name}: pictures will be taken again next play", error: false);
+                bool auto = _lib.GetList(game.List)?.Capture == true && !game.NoCapture;
+                Log.Info($"{game.Name}: media reset from the menu{(auto ? ", taken again next play" : "")}");
+                Toast(auto ? $"{game.Name}: media reset; new pictures are taken next play"
+                           : $"{game.Name}: media reset; press the capture key during play for new pictures", error: false);
                 _menus.Clear();
                 Refresh();
             }))));
