@@ -171,19 +171,20 @@ static partial class Program
         float w = s.CanvasW, h = s.CanvasH;
         float pad = w * 0.05f, rowH = h * 0.045f, lineH = h * 0.026f, titleH = h * 0.06f;
         float qrSize = m.Qr == null ? 0 : w * 0.42f, qrGap = m.Qr == null ? 0 : pad * 0.5f;
-        float pw = w * 0.84f, ph = titleH + m.Lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Count * rowH + pad * 1.6f;
+        var lines = m.CurrentLines;
+        float pw = w * 0.84f, ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Count * rowH + pad * 1.6f;
         float px = (w - pw) / 2, py = (h - ph) / 2;
         s.Fill(0, 0, w, h, 0, 0, 0, 150);
         s.Fill(px, py, pw, ph, 20, 20, 28, 245);
         s.Fill(px, py, pw, h * 0.004f, Accent.Red, Accent.Green, Accent.Blue, 255);
         Text(s, m.Title, h * 0.024f, SKColors.White, px + pad, py + pad * 0.5f, pw - 2 * pad, titleH * 0.8f);
         float y = py + pad * 0.5f + titleH;
-        foreach (var line in m.Lines)
+        foreach (var line in lines)
         {
             Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
             y += lineH;
         }
-        if (m.Lines.Count > 0) y += pad * 0.3f;
+        if (lines.Count > 0) y += pad * 0.3f;
         if (m.Qr is { } qr)
         {
             y += qrGap;

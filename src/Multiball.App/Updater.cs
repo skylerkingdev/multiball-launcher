@@ -33,6 +33,8 @@ static class Updater
     public static Version Current { get; } = Norm(typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0));
     /// <summary>A version unpacked in app\ and checked, waiting for an idle wheel.</summary>
     public static volatile string? Ready;
+    /// <summary>Asked from the cabinet's Updates menu: install the ready version without waiting for an idle wheel.</summary>
+    public static volatile bool InstallNow;
     public static string? Available { get; private set; }
     public static string? Message { get; private set; }
     public static bool Checking => _work is { IsCompleted: false };
@@ -71,7 +73,9 @@ static class Updater
             bool early = Ring() == "early";
             _work = Task.Run(() => CheckAsync(early));
         }
-        return Ready != null && _confirmed && idleFor(IdleSeconds) && Install();
+        if (Ready == null || !_confirmed || !(InstallNow || idleFor(IdleSeconds))) return false;
+        InstallNow = false;
+        return Install();
     }
 
     // ------------------------------------------------------------------ after a start

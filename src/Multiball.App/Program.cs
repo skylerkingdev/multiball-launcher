@@ -536,22 +536,46 @@ unsafe static partial class Program
             new("Back to the games", () => _menus.Clear()),
             new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
         };
-        var problems = ProblemGames();
-        if (problems.Count > 0) items.Add(new($"Games hidden after failing ({problems.Count})", () => _menus.Add(ProblemsMenu())));
-        items.Add(new(() => _health.NeedsUser > 0 ? $"Health check ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
-        items.Add(new("Status", () => _menus.Add(StatusMenu())));
         items.Add(new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }));
+        items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
+        items.Add(new("Power", () => _menus.Add(PowerMenu())));
+        _menus.Add(new Menu("System", items));
+    }
+
+    /// <summary>What in Status and upkeep wants a look, shown on the System menu so it is not missed.</summary>
+    static string UpkeepNote()
+    {
+        var notes = new List<string>();
+        if (ProblemGames().Count is > 0 and var n) notes.Add($"{n} hidden after failing");
+        if (_health.NeedsUser > 0) notes.Add($"{_health.NeedsUser} need you");
+        if (Updater.Ready is { } v) notes.Add($"{v} ready");
+        return notes.Count == 0 ? "" : $"  ({string.Join(", ", notes)})";
+    }
+
+    static Menu UpkeepMenu()
+    {
+        var items = new List<MenuItem> { new("Status", () => _menus.Add(StatusMenu())) };
+        items.Add(new(() => Updater.Ready is { } v ? $"Updates  ({v} is ready)" : "Updates", () => _menus.Add(UpdatesMenu())));
+        items.Add(new(() => _health.NeedsUser > 0 ? $"Health check  ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
+        var problems = ProblemGames();
+        if (problems.Count > 0) items.Add(new($"Games hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
         items.Add(new("Make a report", () =>
         {
             try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
             catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
             _menus.Clear();
         }));
-        items.Add(new("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
-        items.Add(new("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
-        items.Add(new("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
-        _menus.Add(new Menu("System", items));
+        items.Add(new("Back", null));
+        return new Menu("Status and upkeep", items);
     }
+
+    static Menu PowerMenu() => new("Power", new[]
+    {
+        new MenuItem("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))),
+        new MenuItem("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))),
+        new MenuItem("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))),
+        new MenuItem("Back", null),
+    });
 
     static string VolumeText() => _platform.GetVolume() is { } v ? $"{Math.Round(v * 100)}%" : "n/a";
 
@@ -615,6 +639,36 @@ unsafe static partial class Program
             .Select(a => a.Address.ToString());
         m.Lines.Add($"Address: {string.Join(", ", ips)}");
         m.Lines.Add($"Running for {TimeSpan.FromSeconds(Now):h\\:mm}, {_fps:0} fps");
+        return m;
+    }
+
+    /// <summary>System → Status → Updates: what is running and what is coming; check now, or install a ready version now.</summary>
+    static Menu UpdatesMenu()
+    {
+        bool can = Updater.Installed && Updater.Ring() != "off";
+        var m = new Menu("Updates", new[]
+        {
+            new MenuItem(() => Updater.Ready is { } v ? $"Install {v} now" : Updater.Checking ? "Checking…" : "Check now", () =>
+            {
+                if (Updater.Ready != null) { Updater.InstallNow = true; _menus.Clear(); }
+                else if (!Updater.Checking) Updater.CheckSoon(Now);
+            }, can),
+            new MenuItem("Back", null),
+        });
+        var problem = Updater.LastProblem();
+        m.LiveLines = () =>
+        {
+            var lines = new List<string> { $"Running version {Updater.Current.ToString(3)}" };
+            lines.Add(Updater.Ring() switch
+            {
+                "early" => "Early: new versions install as soon as they are out",
+                "off" => "Off: no updates (change it in the companion, Cabinet page)",
+                _ => "Stable: new versions install once they have been out for 2 days",
+            });
+            if (Updater.Message is { } msg) lines.Add(msg);
+            if (problem is { } p) lines.Add($"Problem: {p.Text}");
+            return lines;
+        };
         return m;
     }
 

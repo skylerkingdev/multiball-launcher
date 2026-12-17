@@ -13,6 +13,9 @@ sealed class Menu
     public int Selected { get; set; }
     /// <summary>Optional lines shown above the items (status, a question).</summary>
     public List<string> Lines { get; } = new();
+    /// <summary>Optional lines worked out each time the menu is drawn (they change while it is open); replaces Lines.</summary>
+    public Func<IReadOnlyList<string>>? LiveLines { get; set; }
+    public IReadOnlyList<string> CurrentLines => LiveLines?.Invoke() ?? Lines;
     /// <summary>Optional QR code drawn under the lines (true = dark module, quiet zone included).</summary>
     public bool[,]? Qr { get; set; }
 

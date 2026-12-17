@@ -64,7 +64,8 @@ from a packaged app's shell (its AppData is private). Auto-logon is set by the o
 An installed Multiball Launcher updates itself from this repository's GitHub Releases. It checks every 6 hours (or
 Cabinet → Updates → Check now), takes a release once it has been out for 2 days ("stable", the default; "early" takes
 it at once, "off" never), checks the release key's signature and the download's SHA-256, unpacks it next to the
-running version and switches over only when the wheel has been idle for 2 minutes. The new version must show its
+running version and switches over only when the wheel has been idle for 2 minutes. On the cabinet, System → Status and upkeep
+→ Updates shows the same and can check now or install a ready version at once. The new version must show its
 wheel within a minute; if it crashes, freezes or draws nothing, the supervisor switches back, never installs that
 version again, and says so on the Problems page. Old versions are removed once a new one works (the previous one is
 kept).
@@ -89,5 +90,6 @@ in `settings.json`).
 
 During a game, Exit asks the game to close (forced after the recipe's close timeout); holding it 3 s ends it at
 once. Options: `--desktop` (one window), `--no-power` (System menu power actions only show a message),
-`--test "<game>" [--close-after s]` (launch, close and return self-test). The System menu also has Health check
-and Make a report.
+`--test "<game>" [--close-after s]` (launch, close and return self-test). The System menu has Volume, Pair a phone or
+computer, Status and upkeep (Status, Updates, Health check, games hidden after failing, Make a report) and Power
+(restart, shut down, exit Multiball).

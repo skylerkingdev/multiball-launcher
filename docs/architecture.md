@@ -145,8 +145,9 @@ key down in Windows; the app now ignores a key already down at start.
   the wheel ("The" is ignored for sorting and letters) and between lists in the collection menu. Flippers repeat
   when held (faster after 1 and 2 s). Each collection remembers its game; returning from a game shows it again.
 - Held buttons (0.8 s): Start opens the game menu (Play, the recipe's launch options, Favorites); Exit opens the
-  System menu (volume, Problems with the games hidden after failures and a way to show them again, Status with
-  addresses and counts, Exit Multiball, Restart, Shut down; each power action asks first). `--no-power` and the
+  System menu (since 0.9.4: Volume, Pair a phone or computer, "Status and upkeep" with Status, Updates, Health
+  check, the games hidden after failures and Make a report, and "Power" with Restart, Shut down and Exit Multiball;
+  each power action asks first; the upkeep item shows what needs a look). `--no-power` and the
   `PowerActions` setting turn the power actions into a message, for testing.
 - Attract mode after 180 s idle (setting): a slow fade through the current collection's games, dimmed; any button
   returns to the wheel on the game that was showing, and that press does nothing else.
