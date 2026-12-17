@@ -177,6 +177,14 @@ public sealed class WindowsPlatform : IPlatform
 
     public byte[]? CaptureScreen(int x, int y, int w, int h)
     {
+        // A monitor in HDR: BitBlt would clip it at SDR white (blown-out pictures).
+        if (HdrCapture.TryCapture(x, y, w, h) is { } hdr) return hdr;
+        return CaptureScreenGdi(x, y, w, h);
+    }
+
+    /// <summary>The plain GDI capture (right for SDR monitors; clips an HDR one).</summary>
+    public byte[]? CaptureScreenGdi(int x, int y, int w, int h)
+    {
         IntPtr screen = GetDC(IntPtr.Zero), mem = IntPtr.Zero, bmp = IntPtr.Zero, old = IntPtr.Zero;
         try
         {

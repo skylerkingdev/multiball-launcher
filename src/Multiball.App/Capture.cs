@@ -202,7 +202,7 @@ sealed class CaptureJob
         return (mean, sd, color);
     }
 
-    static void Save(byte[] bgra, int w, int h, int rotation, string path)
+    internal static void Save(byte[] bgra, int w, int h, int rotation, string path)
     {
         using var raw = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque));
         System.Runtime.InteropServices.Marshal.Copy(bgra, 0, raw.GetPixels(), Math.Min(bgra.Length, raw.ByteCount));

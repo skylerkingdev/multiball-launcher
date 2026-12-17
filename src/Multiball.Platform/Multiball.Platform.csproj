@@ -7,5 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Management" Version="11.0.1" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
   </ItemGroup>
 </Project>

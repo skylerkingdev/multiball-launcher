@@ -98,6 +98,31 @@ public static class Displays
         return new();
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct SdrWhiteInfo { public uint Type, Size; public LUID Adapter; public uint Id; public uint Level; }
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SdrWhiteInfo info);
+
+    /// <summary>
+    /// Where SDR white sits on an HDR monitor (Windows' "SDR content brightness"), in scRGB units (1.0 = 80 nits).
+    /// Null if Windows does not say.
+    /// </summary>
+    public static double? SdrWhite(string gdiName)
+    {
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out var np, out var nm) != 0) return null;
+        var paths = new PathInfo[np];
+        var modes = new ModeInfo[nm];
+        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return null;
+        for (int i = 0; i < np; i++)
+        {
+            var p = paths[i];
+            var src = new SourceName { Type = 1, Size = (uint)Marshal.SizeOf<SourceName>(), Adapter = p.SrcAdapter, Id = p.SrcId };
+            if (DisplayConfigGetDeviceInfo(ref src) != 0 || !string.Equals(src.GdiName, gdiName, StringComparison.OrdinalIgnoreCase)) continue;
+            var w = new SdrWhiteInfo { Type = 11 /* GET_SDR_WHITE_LEVEL */, Size = (uint)Marshal.SizeOf<SdrWhiteInfo>(), Adapter = p.TgtAdapter, Id = p.TgtId };
+            return DisplayConfigGetDeviceInfo(ref w) == 0 && w.Level > 0 ? w.Level / 1000.0 : null;
+        }
+        return null;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct DEVMODE
     {
