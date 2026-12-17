@@ -95,11 +95,13 @@ public sealed record GameRef(string Id, string Name);
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 
-public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement);
+public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement, List<Helper> Helpers);
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
-    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasWheel, string? File, bool PlaylistsOnly);
+    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasWheel, string? File, bool PlaylistsOnly,
+    /// <summary>The game's own helper programs; null: it uses its list's.</summary>
+    List<Helper>? Helpers);
 
 public sealed class PlaylistDto
 {
@@ -119,6 +121,10 @@ public sealed class GamePatch
     public bool? Favorite { get; set; }
     public bool? NoCapture { get; set; }
     public bool? PlaylistsOnly { get; set; }
+    /// <summary>The game's own helper programs (an empty list: none). Ignored when UseListHelpers is set.</summary>
+    public List<Helper>? Helpers { get; set; }
+    /// <summary>Go back to the list's helper programs.</summary>
+    public bool UseListHelpers { get; set; }
     /// <summary>True clears the year/manufacturer when the value is empty (otherwise null means "unchanged").</summary>
     public bool ClearEmpty { get; set; }
 }
@@ -128,6 +134,8 @@ public sealed class ListPatch
     public bool? Hidden { get; set; }
     public string? Name { get; set; }
     public bool? Capture { get; set; }
+    /// <summary>Programs to run alongside every game of the list.</summary>
+    public List<Helper>? Helpers { get; set; }
 }
 
 public sealed record ProblemDto(string Key, string Kind, string Title, string Detail, DateTime? At, bool Seen, string? GameId);

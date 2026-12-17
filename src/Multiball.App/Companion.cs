@@ -190,12 +190,12 @@ unsafe static partial class Program
         public Task<LibraryDto> Library() => _main.Run(() =>
         {
             var lists = _lib.Data.Lists.Select(l => new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture,
-                l.Sources.Count > 0, l.Placement.Select(p => new PlacementRuleDto(p.Pattern, p.Target)).ToList())).ToList();
+                l.Sources.Count > 0, l.Placement.Select(p => new PlacementRuleDto(p.Pattern, p.Target)).ToList(), l.Helpers)).ToList();
             var games = _lib.Data.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(g =>
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File, g.PlaylistsOnly);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -246,11 +246,34 @@ unsafe static partial class Program
             if (p.Favorite != null) g.Favorite = p.Favorite.Value;
             if (p.NoCapture != null && g.NoCapture != p.NoCapture.Value) { g.NoCapture = p.NoCapture.Value; _lib.ClearMediaCache(); }
             if (p.PlaylistsOnly != null) g.PlaylistsOnly = p.PlaylistsOnly.Value;
+            if (p.UseListHelpers) { if (g.Override != null) g.Override.Helpers = null; }
+            else if (p.Helpers != null)
+            {
+                if (CheckHelpers(p.Helpers) is { } bad) return bad;
+                (g.Override ??= new RecipeOverride()).Helpers = p.Helpers;
+            }
             _folder.Save(_lib);
             Log.Info($"companion: {g.Name} changed");
             Refresh();
             return null;
         });
+
+        /// <summary>Tidies helper programs in place; returns an error if one has no program.</summary>
+        static string? CheckHelpers(List<Helper> helpers)
+        {
+            foreach (var h in helpers)
+            {
+                h.Target = h.Target?.Trim().Trim('"') ?? "";
+                if (h.Target.Length == 0) return "Each program to run needs a program path.";
+                h.Name = string.IsNullOrWhiteSpace(h.Name) ? Path.GetFileNameWithoutExtension(h.Target) : h.Name.Trim();
+                h.Arguments = h.Arguments?.Trim() ?? "";
+                h.CloseTarget = string.IsNullOrWhiteSpace(h.CloseTarget) ? null : h.CloseTarget.Trim().Trim('"');
+                h.CloseArguments = h.CloseArguments?.Trim() ?? "";
+                h.WorkingDirectory = string.IsNullOrWhiteSpace(h.WorkingDirectory) ? null : h.WorkingDirectory.Trim();
+                h.CloseTimeout = Math.Clamp(h.CloseTimeout, 1, 60);
+            }
+            return null;
+        }
 
         public Task<string?> UpdateList(string id, ListPatch p) => _main.Run<string?>(() =>
         {
@@ -260,6 +283,11 @@ unsafe static partial class Program
             if (p.Hidden != null) l.Hidden = p.Hidden.Value;
             if (!string.IsNullOrWhiteSpace(p.Name)) l.Name = p.Name.Trim();
             if (p.Capture != null) l.Capture = p.Capture.Value;
+            if (p.Helpers != null)
+            {
+                if (CheckHelpers(p.Helpers) is { } bad) return bad;
+                l.Helpers = p.Helpers;
+            }
             _folder.Save(_lib);
             Log.Info($"companion: list {l.Name} changed");
             Refresh();

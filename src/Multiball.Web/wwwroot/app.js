@@ -215,6 +215,42 @@ function openDialog(html, onSubmit) {
   body.querySelector('img.preview')?.addEventListener('error', e => e.target.remove());
 }
 
+// Programs that run alongside games (a list's, or one game's own): started before the game and closed after it,
+// unless they were already running or are set to keep running. forGame: { listName, listHelpers } for a game.
+function helpersDialog(title, helpers, forGame, save) {
+  const rows = [...(helpers || []), { name: '', target: '', arguments: '', closeTarget: '', closeArguments: '', keepRunning: false }];
+  const row = (h, i) => `
+    <div class="card" data-helper="${i}">
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(h.name)}" placeholder="e.g. Lights and feedback"></label>
+      <label class="field"><span>Program</span><input type="text" name="target" value="${esc(h.target)}" placeholder="C:\\Tools\\tool.exe"></label>
+      <label class="field"><span>Arguments</span><input type="text" name="arguments" value="${esc(h.arguments)}"></label>
+      <label class="switch"><span>Keep it running after the game</span><input type="checkbox" name="keepRunning" ${h.keepRunning ? 'checked' : ''}></label>
+      <details ${h.closeTarget ? 'open' : ''}><summary class="muted small">How to close it (optional)</summary>
+        <p class="muted small">Without a close command its windows are asked to close, and it is ended if it doesn't.</p>
+        <label class="field"><span>Close command</span><input type="text" name="closeTarget" value="${esc(h.closeTarget)}"></label>
+        <label class="field"><span>Its arguments</span><input type="text" name="closeArguments" value="${esc(h.closeArguments)}"></label></details>
+      ${i < rows.length - 1 ? '<p class="muted small" style="margin:0">Clear the program to remove it.</p>' : '<p class="muted small" style="margin:0">Fill in to add a program.</p>'}
+    </div>`;
+  openDialog(`
+    <h2>${esc(title)}</h2>
+    <p class="muted small">Started before the game and closed after it. A program that was already running is left alone. Placeholders like {Name} work in the program and arguments.</p>
+    ${forGame ? `<label class="field"><span>This game runs</span><select name="mode">
+      <option value="list" ${helpers ? '' : 'selected'}>The same as ${esc(forGame.listName)} (${forGame.listHelpers.length ? forGame.listHelpers.map(h => esc(h.name)).join(', ') : 'nothing'})</option>
+      <option value="own" ${helpers ? 'selected' : ''}>Its own programs, below (none if empty)</option></select></label>` : ''}
+    ${rows.map(row).join('')}
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+    () => {
+      const f = $('#dialog-body');
+      if (forGame && f.mode.value === 'list') return save(null);
+      const list = [...f.querySelectorAll('[data-helper]')].map(c => {
+        const v = n => c.querySelector(`[name=${n}]`);
+        return { name: v('name').value, target: v('target').value, arguments: v('arguments').value,
+          closeTarget: v('closeTarget').value || null, closeArguments: v('closeArguments').value, keepRunning: v('keepRunning').checked, closeTimeout: 5 };
+      }).filter(h => h.target.trim());
+      return save(list);
+    });
+}
+
 function openGame(g) {
   const lib = S.library;
   const playlists = lib.playlists.filter(p => !p.tag && (!p.list || p.list === g.list));
@@ -243,8 +279,16 @@ function openGame(g) {
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
     ${g.file ? `<div class="row wrap"><button class="btn small" value="files" formnovalidate>Files</button><button class="btn small" value="addfiles" formnovalidate>Add files</button>
       <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove game</button></div>` : ''}
+    <div class="row wrap"><span class="muted small grow">Also runs: ${(g.helpers ?? lib.lists.find(l => l.id === g.list)?.helpers ?? []).map(h => esc(h.name)).join(', ') || 'nothing'}${g.helpers ? '' : ' (from its list)'}</span>
+      <button class="btn small" value="helpers" formnovalidate>Programs</button></div>
     <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
     async how => {
+      if (how === 'helpers') {
+        const l = lib.lists.find(x => x.id === g.list);
+        setTimeout(() => helpersDialog(`Programs that run with ${g.name}`, g.helpers, { listName: l?.name ?? 'its list', listHelpers: l?.helpers ?? [] },
+          helpers => attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, helpers ? { helpers } : { useListHelpers: true }), 'Saved')));
+        return true;
+      }
       if (how === 'files') { S.files = { id: g.id }; return true; }
       if (how === 'addfiles') { S.add = newAdd(g.list, g.id); return true; }
       if (how === 'test') { S.add = { ...newAdd(g.list, g.id), done: { gameId: g.id, name: g.name } }; startTest(g.id); return true; }
@@ -319,6 +363,8 @@ function renderLists() {
           <button class="btn small" data-action="renameList" data-id="${esc(l.id)}">Rename</button></div>
         <label class="switch"><span>On the wheel</span><input type="checkbox" data-listhide="${esc(l.id)}" ${l.hidden ? '' : 'checked'}></label>
         <label class="switch"><span>Capture screens of games without pictures</span><input type="checkbox" data-listcapture="${esc(l.id)}" ${l.capture ? 'checked' : ''}></label>
+        <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
+          <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
         ${l.canAdd ? `<details><summary class="muted small">Where added files go (${l.placement.length} rule${l.placement.length === 1 ? '' : 's'})</summary>
           ${l.placement.map((r, i) => `<div class="row rule"><code class="grow">${esc(r.pattern)}</code><span class="muted small grow">${r.target ? esc(placeName(r.target)) : 'left out'}</span>
             <button class="icon-btn" data-action="deleteRule" data-list="${esc(l.id)}" data-i="${i}" aria-label="Remove rule">×</button></div>`).join('')}
@@ -391,6 +437,11 @@ const actions = {
     let k = 0;
     const order = all.map(x => (x.list || null) === (p.list || null) ? moved[k++] : x.id);
     return attempt(() => api('POST', '/api/order/playlists', order));
+  },
+  listHelpers: t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    helpersDialog(`Programs that run with ${l.name}`, l.helpers, null,
+      helpers => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(l.id)}`, { helpers }), 'Saved'));
   },
   renameList: t => {
     const l = S.library.lists.find(x => x.id === t.dataset.id);

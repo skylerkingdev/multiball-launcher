@@ -40,6 +40,27 @@ public sealed class RecipeOverride
     public List<LaunchOption>? Options { get; set; }
     public Dictionary<string, string>? Defaults { get; set; }
     public List<string>? ProtectedFiles { get; set; }
+    /// <summary>Programs to run with this game instead of its list's (an empty list: none).</summary>
+    public List<Helper>? Helpers { get; set; }
+}
+
+/// <summary>
+/// A program that runs alongside a game (e.g. a feedback or lighting tool): started before the game, and closed after
+/// it unless it was already running or KeepRunning is set. Placeholders like {Name} or {Table} come from the game.
+/// </summary>
+public sealed class Helper
+{
+    public string Name { get; set; } = "";
+    public string Target { get; set; } = "";
+    public string Arguments { get; set; } = "";
+    public string? WorkingDirectory { get; set; }
+    /// <summary>Leave it running after the game (it is never closed by Multiball Launcher).</summary>
+    public bool KeepRunning { get; set; }
+    /// <summary>Optional program to run to close it nicely (e.g. a "quit" command); otherwise its windows are asked to close.</summary>
+    public string? CloseTarget { get; set; }
+    public string CloseArguments { get; set; } = "";
+    /// <summary>Seconds to wait for it to close before it is ended.</summary>
+    public int CloseTimeout { get; set; } = 5;
 }
 
 public sealed class LaunchOption
@@ -63,6 +84,8 @@ public sealed class GameList
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Recipe { get; set; } = "";
+    /// <summary>Programs to run alongside every game of this list (a game can replace them).</summary>
+    public List<Helper> Helpers { get; set; } = new();
     public List<FolderSource> Sources { get; set; } = new();
     /// <summary>Media file patterns, first match wins. Placeholders: {Type}, {Name}, {FileName}, {Folder}, plus game values.</summary>
     public List<string> Media { get; set; } = new();

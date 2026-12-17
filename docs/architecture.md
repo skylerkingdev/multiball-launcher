@@ -94,6 +94,13 @@ page. The supervisor itself is updated by the app (it rarely changes).
 screen while it checks screens, devices and the library → wheel. Any check that fails becomes a Problems entry;
 only "no screen at all" stops the wheel.
 
+**Programs that run alongside a game (helpers):** a list can name programs to run with every one of its games, and
+a game can replace them with its own (or none), from the companion's Programs button. Each is started before the
+game and, once the game ends, closed by its close command if it has one (else a close request to its windows) and
+ended after CloseTimeout. A helper that was already running is left alone both ways, and KeepRunning leaves it open.
+Nothing about any tool is built in: on the cabinet, the Pinball FX lists run DOFLinx (lights and SSF for FX) with
+`DOFLinxMsg.exe QUIT` as its close command, so it never holds the feedback devices while VPX plays.
+
 ## 5. Version 1 milestones
 
 Each milestone ends with something usable on the cabinet.

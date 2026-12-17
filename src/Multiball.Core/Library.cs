@@ -4,7 +4,15 @@ namespace Multiball.Core;
 public sealed record LaunchSpec(
     string GameId, string GameName, string Target, string Arguments, string WorkingDirectory,
     string? WatchProcess, int StartTimeout, int CloseTimeout, int HangTimeout, int MinRunTime,
-    IReadOnlyList<string> ProtectedFiles);
+    IReadOnlyList<string> ProtectedFiles)
+{
+    /// <summary>Programs to run alongside the game, placeholders filled in.</summary>
+    public IReadOnlyList<HelperSpec> Helpers { get; init; } = Array.Empty<HelperSpec>();
+}
+
+/// <summary>A helper program with its placeholders filled in.</summary>
+public sealed record HelperSpec(string Name, string Target, string Arguments, string WorkingDirectory, bool KeepRunning,
+    string? CloseTarget, string CloseArguments, int CloseTimeout);
 
 public sealed partial class Library
 {
@@ -157,8 +165,23 @@ public sealed partial class Library
         return new LaunchSpec(game.Id, game.Name, target, Placeholders.TidyArguments(Placeholders.Apply(recipe.Arguments, v)), wd,
             string.IsNullOrWhiteSpace(recipe.WatchProcess) ? null : Placeholders.Apply(recipe.WatchProcess, v),
             recipe.StartTimeout, recipe.CloseTimeout, recipe.HangTimeout, recipe.MinRunTime,
-            recipe.ProtectedFiles.Select(f => Placeholders.Apply(f, v)).ToList());
+            recipe.ProtectedFiles.Select(f => Placeholders.Apply(f, v)).ToList())
+        {
+            Helpers = HelpersFor(game).Where(h => !string.IsNullOrWhiteSpace(h.Target)).Select(h =>
+            {
+                var ht = Placeholders.Apply(h.Target, v);
+                var hwd = h.WorkingDirectory != null ? Placeholders.Apply(h.WorkingDirectory, v)
+                    : Path.IsPathRooted(ht) ? Path.GetDirectoryName(ht) ?? "" : "";
+                return new HelperSpec(string.IsNullOrWhiteSpace(h.Name) ? Path.GetFileNameWithoutExtension(ht) : h.Name, ht,
+                    Placeholders.TidyArguments(Placeholders.Apply(h.Arguments, v)), hwd, h.KeepRunning,
+                    string.IsNullOrWhiteSpace(h.CloseTarget) ? null : Placeholders.Apply(h.CloseTarget, v),
+                    Placeholders.TidyArguments(Placeholders.Apply(h.CloseArguments, v)), Math.Max(1, h.CloseTimeout));
+            }).ToList(),
+        };
     }
+
+    /// <summary>The game's own helpers if it sets any (even none), else its list's.</summary>
+    public List<Helper> HelpersFor(Game game) => game.Override?.Helpers ?? GetList(game.List)?.Helpers ?? new();
 
     readonly Dictionary<(string, string), string?> _mediaCache = new();
 

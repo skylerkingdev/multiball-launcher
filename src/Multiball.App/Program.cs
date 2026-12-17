@@ -89,6 +89,7 @@ unsafe static partial class Program
     static AppSettings _settings = null!;
     static IPlatform _platform = null!;
     static Launcher _launcher = null!;
+    static HelperRunner _helpers = null!;
     static ProtectedFiles _protected = null!;
     static Input _input = null!;
     static readonly List<Screen> _screens = new();
@@ -178,6 +179,7 @@ unsafe static partial class Program
         RunHealth(screenCheck.Items, deviceItems);
         _protected = new ProtectedFiles(Path.Combine(_folder.Root, "protected"));
         _launcher = new Launcher(_platform);
+        _helpers = new HelperRunner(_platform);
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
         _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
@@ -666,6 +668,7 @@ unsafe static partial class Program
         _gameSince = DateTime.Now;
         _launchClock = Now;
         SaveWheelState();
+        _helpers.StartAll(spec.Helpers);
         _launcher.Start(spec);
         Changed("status");
     }
@@ -688,6 +691,7 @@ unsafe static partial class Program
     static void OnLaunchEnded(LaunchResult r)
     {
         var id = _lastGameId!;
+        _helpers.CloseAll();
         _capture?.Finish();
         _capture = null;
         bool hid = _lib.Record(id, r);

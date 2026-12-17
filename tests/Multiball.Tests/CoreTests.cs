@@ -162,6 +162,23 @@ public class CollectionTests
     }
 
     [Fact]
+    public void Helpers_come_from_the_list_unless_the_game_sets_its_own()
+    {
+        var lib = Make("Game");
+        var game = lib.GetGame("a:Game")!;
+        Assert.Empty(lib.Resolve(game).Helpers);
+        lib.Data.Lists[0].Helpers.Add(new Helper { Target = @"C:\Tools\tool.exe", Arguments = "--table \"{Name}\"", CloseTarget = @"C:\Tools\quit.exe" });
+        var h = Assert.Single(lib.Resolve(game).Helpers);
+        Assert.Equal(("tool", @"C:\Tools\tool.exe", "--table \"Game\"", @"C:\Tools", @"C:\Tools\quit.exe"),
+            (h.Name, h.Target, h.Arguments, h.WorkingDirectory, h.CloseTarget));
+        Assert.False(h.KeepRunning);
+        game.Override = new RecipeOverride { Helpers = new() }; // the game's own: none
+        Assert.Empty(lib.Resolve(game).Helpers);
+        game.Override.Helpers = null; // back to the list's
+        Assert.Single(lib.Resolve(game).Helpers);
+    }
+
+    [Fact]
     public void Sorts_and_letters_ignore_a_leading_The()
     {
         var lib = Make("Zebra", "The Addams Family", "AC-DC", "1-2-3", "Black Knight");
