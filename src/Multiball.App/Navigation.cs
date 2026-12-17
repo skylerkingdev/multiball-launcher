@@ -66,13 +66,18 @@ static partial class Program
         SaveWheelState();
     }
 
-    /// <summary>Exit on the wheel: up to the kind's playlists (or to the kinds, for a playlist across lists).</summary>
+    /// <summary>
+    /// Exit on the wheel: up to the kind's playlists, or straight to the kinds for a playlist across lists or a kind
+    /// with nothing to choose between (only its own "All games").
+    /// </summary>
     static void WheelUp()
     {
         if (_collections.Count == 0) return;
         var c = _collections[_col];
-        if (c.ListId == null || SingleMenu) OpenKinds(_col);
-        else OpenPlaylists(c.ListId, _col);
+        if (c.ListId == null || SingleMenu) { OpenKinds(_col); return; }
+        OpenPlaylists(c.ListId, _col);
+        if (MenuEntries().Count <= 1)
+            OpenKinds(Math.Max(0, _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == c.ListId)));
     }
 
     static void MenuLevelInput(Act act, Gesture g)
@@ -117,8 +122,15 @@ static partial class Program
     {
         var kinds = _collections.Select((c, i) => (c, i)).Where(x => x.c.Kind == CollectionKind.List).Select(x => x.c.ListId!).ToList();
         if (kinds.Count < 2) return;
-        int k = kinds.FindIndex(x => x.Equals(_kindList, StringComparison.OrdinalIgnoreCase));
-        OpenPlaylists(kinds[((k + dir) % kinds.Count + kinds.Count) % kinds.Count]);
+        // Kinds with nothing to choose between are skipped (their wheel opens straight from the kinds level).
+        string? old = _kindList;
+        int k = kinds.FindIndex(x => x.Equals(old, StringComparison.OrdinalIgnoreCase));
+        for (int step = 1; step < kinds.Count; step++)
+        {
+            OpenPlaylists(kinds[((k + dir * step) % kinds.Count + kinds.Count) % kinds.Count]);
+            if (MenuEntries().Count > 1) return;
+        }
+        OpenPlaylists(old!);
     }
 
     static void SaveWheelState()

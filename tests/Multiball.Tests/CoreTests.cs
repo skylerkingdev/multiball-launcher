@@ -211,6 +211,36 @@ public class CollectionTests
         // The layout can turn the built-ins off (as a cabinet that only wants its own playlists).
         lib.Data.Wheel.Favorites = lib.Data.Wheel.RecentlyPlayed = lib.Data.Wheel.MostPlayed = false;
         Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
+
+        // A playlists-only game leaves its list's own entry but stays in its playlists.
+        var mix = lib.Collections().First(c => c.Name == "Mix");
+        var one = lib.GetGame("a:One")!;
+        one.PlaylistsOnly = true;
+        Assert.DoesNotContain(one, lib.GamesIn(lib.Collections().First(c => c.Name == "List A")));
+        Assert.Contains(one, lib.GamesIn(mix));
+    }
+
+    [Fact]
+    public void OwnMediaComesBeforeListRules()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mb-media-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var data = new LibraryData();
+            data.Recipes["r"] = new Recipe { Target = "x.exe" };
+            data.Lists.Add(new GameList { Id = "l", Name = "L", Recipe = "r", MediaRules = { new MediaRule { Pattern = Path.Combine(root, "rules", "{Name}.*") } } });
+            var g = new Game { Id = "l:Some Game", List = "l", Name = "Some Game" };
+            data.Games.Add(g);
+            var lib = new Library(data, new StatsData()) { MediaFolder = Path.Combine(root, "media") };
+            Directory.CreateDirectory(Path.Combine(root, "rules"));
+            File.WriteAllBytes(Path.Combine(root, "rules", "Some Game.png"), new byte[] { 1 });
+            Assert.EndsWith(Path.Combine("rules", "Some Game.png"), lib.FindMedia(g, MediaTypes.Wheel));
+            Directory.CreateDirectory(lib.MediaDir(g)!);
+            File.WriteAllBytes(Path.Combine(lib.MediaDir(g)!, "Wheel.jpg"), new byte[] { 1 });
+            lib.ClearMediaCache();
+            Assert.Equal(Path.Combine(lib.MediaDir(g)!, "Wheel.jpg"), lib.FindMedia(g, MediaTypes.Wheel));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [Fact]

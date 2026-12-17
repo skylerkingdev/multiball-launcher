@@ -200,9 +200,27 @@ public sealed partial class Library
         return MediaTypes.Screens.Where(t => FindMedia(game, t) == null).ToList();
     }
 
-    /// <summary>The user's media (from the list's rules), never a capture.</summary>
+    /// <summary>
+    /// Multiball's own media: one folder per game holding only pictures named by type (Wheel.png, Backglass.jpg).
+    /// Looked at before the list's rules. Null: not set (tests).
+    /// </summary>
+    public string? MediaFolder { get; set; }
+
+    /// <summary>The game's folder in Multiball's media folder (it may not exist yet).</summary>
+    public string? MediaDir(Game game) => MediaFolder == null ? null : Path.Combine(MediaFolder, SafeName(game.Id));
+
+    /// <summary>The game's own picture of this type in Multiball's media folder, if any.</summary>
+    public string? OwnMedia(Game game, string type)
+    {
+        var dir = MediaDir(game);
+        if (dir == null || !Directory.Exists(dir)) return null;
+        return Directory.EnumerateFiles(dir, type + ".*").FirstOrDefault(IsImage);
+    }
+
+    /// <summary>The user's media (Multiball's media folder, then the list's rules), never a capture.</summary>
     public string? FindUserMedia(Game game, string type)
     {
+        if (OwnMedia(game, type) is { } own) return own;
         var list = GetList(game.List);
         if (list == null) return null;
         Recipe? recipe = Data.Recipes.GetValueOrDefault(list.Recipe);

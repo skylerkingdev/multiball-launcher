@@ -195,7 +195,7 @@ unsafe static partial class Program
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File, g.PlaylistsOnly);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -243,6 +243,7 @@ unsafe static partial class Program
             if (p.Hidden != null) g.Hidden = p.Hidden.Value;
             if (p.Favorite != null) g.Favorite = p.Favorite.Value;
             if (p.NoCapture != null) g.NoCapture = p.NoCapture.Value;
+            if (p.PlaylistsOnly != null) g.PlaylistsOnly = p.PlaylistsOnly.Value;
             _folder.Save(_lib);
             Log.Info($"companion: {g.Name} changed");
             Refresh();
@@ -339,6 +340,37 @@ unsafe static partial class Program
         public Task<byte[]?> Thumbnail(string gameId, string type, int width) =>
             Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g ? _lib.FindMedia(g, type) : null), width,
                 type.Equals(MediaTypes.Playfield, StringComparison.OrdinalIgnoreCase) && !_settings.Desktop ? (360 - _settings.PlayfieldRotation % 360) % 360 : 0);
+        public Task<string?> SetMedia(string id, string type, byte[]? image) => _main.Run<string?>(() =>
+        {
+            var g = _lib.GetGame(id);
+            if (g == null) return "No such game.";
+            var t = new[] { MediaTypes.Wheel, MediaTypes.Playfield, MediaTypes.Backglass, MediaTypes.Dmd }
+                .FirstOrDefault(x => x.Equals(type, StringComparison.OrdinalIgnoreCase));
+            if (t == null) return "The picture is Wheel, Playfield, Backglass or Dmd.";
+            var dir = _lib.MediaDir(g)!;
+            string? ext = null;
+            if (image != null)
+            {
+                using var codec = SKCodec.Create(new SKMemoryStream(image));
+                ext = codec?.EncodedFormat switch
+                {
+                    SKEncodedImageFormat.Png => ".png", SKEncodedImageFormat.Jpeg => ".jpg",
+                    SKEncodedImageFormat.Webp => ".webp", SKEncodedImageFormat.Bmp => ".bmp", _ => null,
+                };
+                if (ext == null) return "That is not a PNG, JPEG, WebP or BMP picture.";
+            }
+            if (Directory.Exists(dir)) foreach (var old in Directory.EnumerateFiles(dir, t + ".*")) File.Delete(old);
+            if (image != null)
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, t + ext), image);
+            }
+            _lib.ClearMediaCache();
+            Log.Info($"companion: {t} picture of {g.Name} {(image == null ? "removed" : "set")}");
+            Refresh();
+            return null;
+        });
+
         public Task<string> WriteReport() => Task.Run(() => Report.Write(_folder));
 
         public Task<string?> Action(string name) => _main.Run(() => DoAction(name));

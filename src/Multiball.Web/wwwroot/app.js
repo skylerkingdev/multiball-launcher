@@ -231,7 +231,13 @@ function openGame(g) {
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
       <label class="switch"><span>Capture screens when played</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
+      <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in its playlists)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
+    <h3>Pictures</h3>
+    <div class="pics">${['Wheel', 'Playfield', 'Backglass', 'Dmd'].map(t => `
+      <label class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
+        <span>${t === 'Dmd' ? 'DMD' : t}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" data-pic="${t}" hidden></label>`).join('')}</div>
+    <p class="muted small">Tap a picture to replace it. Pictures are kept in Multiball's own media folder.</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
@@ -243,11 +249,12 @@ function openGame(g) {
       if (how === 'addfiles') { S.add = newAdd(g.list, g.id); return true; }
       if (how === 'test') { S.add = { ...newAdd(g.list, g.id), done: { gameId: g.id, name: g.name } }; startTest(g.id); return true; }
       if (how === 'remove') { removeGame(g); return false; }
+      if (how === 'pic') return false;
       const f = $('#dialog-body');
       const year = f.year.value ? parseInt(f.year.value, 10) : null;
       const ok = await attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, {
         name: f.name.value, manufacturer: f.manufacturer.value, year, clearEmpty: true,
-        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked,
+        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked, playlistsOnly: !f.inAll.checked,
       }));
       if (!ok) return false;
       for (const box of f.querySelectorAll('input[name=pl]')) {
@@ -260,6 +267,19 @@ function openGame(g) {
       toast('Saved');
       return true;
     });
+  for (const input of $('#dialog-body').querySelectorAll('input[data-pic]')) {
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      const r = await fetch(`/api/media/${encodeURIComponent(g.id)}/${input.dataset.pic}`, {
+        method: 'PUT', headers: { 'X-Multiball': '1', 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin' });
+      const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+      if (!r.ok) { toast(data?.error || `${r.status} ${r.statusText}`, true); return; }
+      const img = input.parentElement.querySelector('img');
+      img.style.visibility = ''; img.src = `/api/media/${encodeURIComponent(g.id)}/${input.dataset.pic}?w=240&v=${Date.now()}`;
+      toast('Picture saved');
+    };
+  }
 }
 
 // Lists and playlists -------------------------------------------------

@@ -125,6 +125,8 @@ public sealed class Game
     public bool Missing { get; set; }
     /// <summary>Never capture stills for this game.</summary>
     public bool NoCapture { get; set; }
+    /// <summary>Shown only in playlists, not in its list's "All games" (e.g. FX tables that also exist for VPX).</summary>
+    public bool PlaylistsOnly { get; set; }
     /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>
     public List<string> Files { get; set; } = new();
 }

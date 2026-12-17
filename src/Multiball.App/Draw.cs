@@ -81,16 +81,21 @@ static partial class Program
         var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
         Text(s, header, h * 0.02f, Dim, 0, h * 0.045f, w, h * 0.035f);
 
-        float baseSize = w * 0.30f, cy = h * 0.70f;
+        float baseSize = w * 0.28f, cy = h * 0.70f;
         const int span = 5;
+        // Wheels shrink with distance from the middle; each sits half its own size plus half its neighbour's away, with
+        // a gap, so none touches the next. Along(a) is the size covered from the middle out to a (in base sizes).
+        const float shrink = 0.22f, smallest = 0.35f, gap = 0.10f;
+        const float knee = (1 - smallest) / shrink;
+        static float Along(float a) => (a <= knee ? a - shrink / 2 * a * a : knee - shrink / 2 * knee * knee + smallest * (a - knee)) + gap * a;
         for (int k = -span; k <= span; k++)
         {
             int idx = (int)Math.Round(_pos) + k;
             float off = idx - _pos;
             if (Math.Abs(off) > span) continue;
             var g = _games[((idx % _games.Count) + _games.Count) % _games.Count];
-            float size = baseSize * Math.Max(0.35f, 1f - 0.22f * Math.Abs(off));
-            float x = w / 2 + off * baseSize * 0.78f - size / 2;
+            float size = baseSize * Math.Max(smallest, 1f - shrink * Math.Abs(off));
+            float x = w / 2 + Math.Sign(off) * Along(Math.Abs(off)) * baseSize - size / 2;
             byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
             if (MediaOrCard(s, g, MediaTypes.Wheel, 512, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
         }

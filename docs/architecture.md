@@ -246,6 +246,14 @@ Games", no built-ins, Visual Pinball X → DMD, EM, SS, Originals; Pinball FX, F
 one-off done through the companion, not a Popper importer; Popper's 12 Originals were copied into
 `Tables 10.9\VPX\Originals` (one folder each, with their DMD asset folders) for it.
 
+**Own media folder (0.5.3):** Multiball keeps pictures in `<data>\media\<game>\Wheel.png` (also Playfield, Backglass,
+Dmd), looked at before a list's media rules and set from the companion's game dialog. Only pictures live there,
+nothing game-specific. VPX tables keep the VPX 10.9 table layout (`Tables 10.9\VPX\...\medias`); Steam games are
+only their Steam values. A game can be "playlists only" (left out of its list's "All games"). On this cabinet a
+one-off script moved the FX games off the old 10.9-frontend placeholder folders, added the 40 FX Williams tables
+(playlists only, in a Williams playlist) and dropped the Popper media rule. Exit on the wheel of a kind with nothing
+to choose between goes straight to the kinds, and the magna saves skip such kinds on the playlists level.
+
 **Milestone 5 results (2026-12-16):**
 
 - **Placement rules** are data on each list (`placement`: file name patterns, `;`-separated, to a folder that may use

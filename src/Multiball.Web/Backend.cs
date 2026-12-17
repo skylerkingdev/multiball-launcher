@@ -16,6 +16,8 @@ public interface ICompanionBackend
     Task<string?> UpdateList(string id, ListPatch patch);
     /// <summary>How the cabinet presents lists and playlists.</summary>
     Task<string?> SetWheel(WheelLayout layout);
+    /// <summary>Sets (bytes) or removes (null) a game's own picture of a type (Wheel, Playfield, Backglass, Dmd).</summary>
+    Task<string?> SetMedia(string id, string type, byte[]? image);
     /// <summary>Orders "lists" or "playlists" by id.</summary>
     Task<string?> Order(string what, List<string> ids);
     Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto playlist);
@@ -97,7 +99,7 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
-    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasWheel, string? File);
+    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasWheel, string? File, bool PlaylistsOnly);
 
 public sealed class PlaylistDto
 {
@@ -116,6 +118,7 @@ public sealed class GamePatch
     public bool? Hidden { get; set; }
     public bool? Favorite { get; set; }
     public bool? NoCapture { get; set; }
+    public bool? PlaylistsOnly { get; set; }
     /// <summary>True clears the year/manufacturer when the value is empty (otherwise null means "unchanged").</summary>
     public bool ClearEmpty { get; set; }
 }
