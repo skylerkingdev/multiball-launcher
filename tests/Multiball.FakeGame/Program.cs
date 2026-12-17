@@ -23,7 +23,15 @@ static class FakeGame
                 return 0;
         }
         Application.EnableVisualStyles();
-        var form = new Form { Text = $"fakegame {mode}", Width = 320, Height = 200, StartPosition = FormStartPosition.CenterScreen };
+        // Visible to Windows (the launcher looks for a visible window) but off every screen, out of the taskbar and never
+        // activated: tests often run on the cabinet while someone plays, and must not show up or take the focus.
+        var form = new QuietForm
+        {
+            Text = $"fakegame {mode}", Width = 320, Height = 200, StartPosition = FormStartPosition.Manual,
+            // A tool window stays out of the taskbar; ShowInTaskbar = false would give it an owner window, and the
+            // launcher (rightly) ignores owned windows.
+            Location = new System.Drawing.Point(-32000, -32000), FormBorderStyle = FormBorderStyle.FixedToolWindow,
+        };
         if (mode == "ignore-close")
             form.FormClosing += (_, e) => e.Cancel = true; // WM_CLOSE from another process is not "UserClosing"
         if (mode == "hang")
@@ -41,4 +49,9 @@ static class FakeGame
         Application.Run(form);
         return 0;
     }
+}
+
+sealed class QuietForm : Form
+{
+    protected override bool ShowWithoutActivation => true;
 }
