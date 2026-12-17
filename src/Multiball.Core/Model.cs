@@ -87,10 +87,6 @@ public sealed class GameList
     /// <summary>Programs to run alongside every game of this list (a game can replace them).</summary>
     public List<Helper> Helpers { get; set; } = new();
     public List<FolderSource> Sources { get; set; } = new();
-    /// <summary>Media file patterns, first match wins. Placeholders: {Type}, {Name}, {FileName}, {Folder}, plus game values.</summary>
-    public List<string> Media { get; set; } = new();
-    /// <summary>Media rules with per-type folder or prefix names, tried after Media (e.g. Popper's "PlayField", "Menu").</summary>
-    public List<MediaRule> MediaRules { get; set; } = new();
     /// <summary>Capture a still for each screen the first time a game without media for it is played.</summary>
     public bool Capture { get; set; } = true;
     /// <summary>Seconds after the game window appears before the first capture frame.</summary>
@@ -112,18 +108,10 @@ public sealed class PlacementRule
     public string Target { get; set; } = "";
 }
 
-public sealed class MediaRule
-{
-    /// <summary>File pattern with {Type} and game placeholders; "*" in the file name matches any extension or text.</summary>
-    public string Pattern { get; set; } = "";
-    /// <summary>What {Type} becomes for each media type, e.g. Dmd = "Menu". Types not listed use their own name.</summary>
-    public Dictionary<string, string> Types { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-}
-
-/// <summary>Media types the wheel uses. One per screen role, plus the wheel image.</summary>
+/// <summary>Captured still types, one per screen role.</summary>
 public static class MediaTypes
 {
-    public const string Wheel = "Wheel", Playfield = "Playfield", Backglass = "Backglass", Dmd = "Dmd";
+    public const string Playfield = "Playfield", Backglass = "Backglass", Dmd = "Dmd";
     public static readonly string[] Screens = { Playfield, Backglass, Dmd };
 }
 
@@ -191,11 +179,6 @@ public sealed class WheelLayout
     public bool MostPlayed { get; set; } = true;
     /// <summary>"last": reopen the wheel used last. "top": start on the first menu.</summary>
     public string StartOn { get; set; } = "last";
-    /// <summary>
-    /// "generated": every game in Multiball's own look (a badge wheel, with the game's own screens once it was played
-    /// and captured), ignoring imported pictures. "art": the user's pictures where there are any.
-    /// </summary>
-    public string Look { get; set; } = "generated";
 }
 
 public sealed class GameStats

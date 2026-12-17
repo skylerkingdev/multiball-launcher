@@ -23,29 +23,22 @@ static partial class Program
     static string? Details(Game g) =>
         string.Join("  ·  ", new[] { g.Manufacturer, g.Year?.ToString() }.Where(x => !string.IsNullOrEmpty(x))) is { Length: > 0 } d ? d : null;
 
-    static bool UseArt => _lib.Data.Wheel.Look == "art";
     const double HintSeconds = 12;
     static double _hintsAt;
 
-    /// <summary>
-    /// The picture for a game and type: in the generated look only what Multiball captured itself, with "art" the
-    /// user's pictures first. Without one, a generated card; the wheel is a badge (with a crop of the captured
-    /// playfield once there is one).
-    /// </summary>
+    /// <summary>A game's wheel entry: always the generated badge in its kind's color (no pictures: nothing to misalign).</summary>
+    static Tex? Badge(Screen s, Game g, int size)
+    {
+        var color = Cards.KindColor(g.List, g.Tags);
+        return _images.Make(s, $"badge|{g.Id}|{size}|{color}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(size, g.Name, Details(g), color));
+    }
+
+    /// <summary>The picture for a game's screen: what Multiball captured from the game, else a generated card.</summary>
     static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
     {
-        var path = type == MediaTypes.Wheel
-            ? (UseArt ? _lib.FindUserMedia(g, type) : null)
-            : (UseArt ? _lib.FindMedia(g, type) : _lib.FindCapture(g, type));
-        if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, type == MediaTypes.Wheel ? 0 : (360 - s.Rotation % 360) % 360);
+        var path = _lib.FindCapture(g, type);
+        if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, (360 - s.Rotation % 360) % 360);
         var color = Cards.KindColor(g.List, g.Tags);
-        if (type == MediaTypes.Wheel)
-        {
-            var pf = _lib.FindCapture(g, MediaTypes.Playfield);
-            int turn = _screens.Count > 0 ? (360 - _screens[0].Rotation % 360) % 360 : 0;
-            long stamp = pf != null ? File.GetLastWriteTimeUtc(pf).Ticks : 0;
-            return _images.Make(s, $"badge|{g.Id}|{w}|{stamp}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(w, g.Name, Details(g), color, pf, turn));
-        }
         // The playfield is the backdrop behind the wheel and the name: a plain backdrop, no text to collide with.
         if (type == MediaTypes.Playfield)
             return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
@@ -117,7 +110,7 @@ static partial class Program
             float size = baseSize * Math.Max(smallest, 1f - shrink * Math.Abs(off));
             float x = w / 2 + Math.Sign(off) * Along(Math.Abs(off)) * baseSize - size / 2;
             byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
-            if (MediaOrCard(s, g, MediaTypes.Wheel, 512, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
+            if (Badge(s, g, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
         }
         Text(s, game.Name, h * 0.024f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.045f);
         var sub = string.Join("  ·  ", new[] { Details(game), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
@@ -207,7 +200,7 @@ static partial class Program
         s.Fill(0, 0, w, h, 0, 0, 0, (byte)Math.Clamp(_settings.AttractDim, 0, 230));
         if (_attractGame != null)
         {
-            if (MediaOrCard(s, _attractGame, MediaTypes.Wheel, 512, 512) is { } wheel)
+            if (Badge(s, _attractGame, 512) is { } wheel)
                 s.Draw(wheel, w * 0.3f, h * 0.86f - w * 0.42f, w * 0.4f, w * 0.4f, alpha: (byte)(230 * fade));
             Text(s, _attractGame.Name, h * 0.02f, SKColors.White, w * 0.05f, h * 0.87f, w * 0.9f, h * 0.035f, alpha: (byte)(255 * fade));
         }

@@ -57,18 +57,13 @@ $recipes = [ordered]@{
     }
 }
 
-# Table folders name the DMD still "(FullDMD)"; Popper's media folders use PlayField, BackGlass and Menu (full DMD).
-$tableMedia = [ordered]@{ pattern = '{Folder}\medias\({Type}) *'; types = [ordered]@{ Dmd = 'FullDMD' } }
-$popper = 'C:\vPinball\PinUPSystem\POPMedia'
-$popperVpx = [ordered]@{ pattern = "$popper\Visual Pinball X\{Type}\{FileName}.*"; types = [ordered]@{ Playfield = 'PlayField'; Backglass = 'BackGlass'; Dmd = 'Menu' } }
-# Stills are captured for VPX only (the user's choice for this cabinet); FX tables keep their own media.
+# Stills are captured for VPX only (the user's choice for this cabinet); other games show generated cards.
 $lists = @(
     [ordered]@{ id = 'vpx'; name = 'Visual Pinball'; recipe = 'vpx'; capture = $true; captureDelay = 12
-        sources = @([ordered]@{ folder = (Join-Path $TablesRoot 'VPX'); pattern = '*.vpx'; exclude = @('medias', 'medias-off') })
-        mediaRules = @($tableMedia, $popperVpx) }
-    [ordered]@{ id = 'pinball-fx'; name = 'Pinball FX'; recipe = 'pinball-fx'; capture = $false; mediaRules = @($tableMedia) }
-    [ordered]@{ id = 'pinball-fx-classic'; name = 'Pinball FX Classic'; recipe = 'pinball-fx-classic'; capture = $false; mediaRules = @($tableMedia) }
-    [ordered]@{ id = 'pinball-fx-midnight'; name = 'Pinball FX Midnight'; recipe = 'pinball-fx-midnight'; capture = $false; mediaRules = @($tableMedia) }
+        sources = @([ordered]@{ folder = (Join-Path $TablesRoot 'VPX'); pattern = '*.vpx'; exclude = @('medias', 'medias-off') }) }
+    [ordered]@{ id = 'pinball-fx'; name = 'Pinball FX'; recipe = 'pinball-fx'; capture = $false }
+    [ordered]@{ id = 'pinball-fx-classic'; name = 'Pinball FX Classic'; recipe = 'pinball-fx-classic'; capture = $false }
+    [ordered]@{ id = 'pinball-fx-midnight'; name = 'Pinball FX Midnight'; recipe = 'pinball-fx-midnight'; capture = $false }
 )
 
 $games = New-Object System.Collections.ArrayList

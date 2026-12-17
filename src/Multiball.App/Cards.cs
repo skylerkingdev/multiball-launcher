@@ -46,85 +46,33 @@ static class Cards
         };
     }
 
-    /// <summary>
-    /// The generated wheel: a round badge with a ring in the kind's color. With a captured playfield, the badge shows a
-    /// crop of it just above the flippers and the title on a dark band below; without, the title in the middle.
-    /// </summary>
-    public static SKBitmap WheelBadge(int size, string title, string? details, SKColor color, string? playfieldCapture, int turn)
+    /// <summary>The generated wheel: a round badge with a ring in the kind's color and the title in the middle.</summary>
+    public static SKBitmap WheelBadge(int size, string title, string? details, SKColor color)
     {
         var bmp = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
         using var c = new SKCanvas(bmp);
         c.Clear(SKColors.Transparent);
         float cx = size / 2f, r = size * 0.47f, ring = size * 0.026f;
-        using var crop = playfieldCapture != null ? PlayfieldCrop(playfieldCapture, turn) : null;
         c.Save();
         c.ClipRoundRect(new SKRoundRect(new SKRect(cx - r, cx - r, cx + r, cx + r), r, r), antialias: true);
-        if (crop != null)
+        color.ToHsl(out var hh, out var ss, out _);
+        using (var fill = new SKPaint
         {
-            using (var cropImg = SKImage.FromBitmap(crop)) c.DrawImage(cropImg, new SKRect(cx - r, cx - r, cx + r, cx + r), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
-            using var shade = new SKPaint
-            {
-                Shader = SKShader.CreateLinearGradient(new SKPoint(0, cx - r), new SKPoint(0, cx + r),
-                    new[] { new SKColor(0, 0, 0, 0), new SKColor(0, 0, 0, 40), new SKColor(0, 0, 0, 225) },
-                    new[] { 0f, 0.45f, 0.78f }, SKShaderTileMode.Clamp),
-            };
-            c.DrawRect(0, 0, size, size, shade);
-        }
-        else
-        {
-            color.ToHsl(out var hh, out var ss, out _);
-            using var fill = new SKPaint
-            {
-                Shader = SKShader.CreateRadialGradient(new SKPoint(cx, cx * 0.8f), r * 1.15f,
-                    new[] { SKColor.FromHsl(hh, Math.Min(ss, 45), 20), new SKColor(10, 10, 14) }, SKShaderTileMode.Clamp),
-            };
+            Shader = SKShader.CreateRadialGradient(new SKPoint(cx, cx * 0.8f), r * 1.15f,
+                new[] { SKColor.FromHsl(hh, Math.Min(ss, 45), 20), new SKColor(10, 10, 14) }, SKShaderTileMode.Clamp),
+        })
             c.DrawRect(0, 0, size, size, fill);
-        }
         c.Restore();
         using (var outer = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = ring })
             c.DrawCircle(cx, cx, r - ring / 2, outer);
         using (var inner = new SKPaint { Color = new SKColor(0, 0, 0, 120), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = size * 0.006f })
             c.DrawCircle(cx, cx, r - ring - size * 0.003f, inner);
         float tw = r * 1.42f, tx = cx - tw / 2;
-        if (crop != null)
-        {
-            float bottom = DrawWrapped(c, title, Bold, SKColors.White, tx, cx + r * 0.30f, tw, r * 0.36f, 2, center: true, middle: true);
-            if (details != null) DrawWrapped(c, details, Regular, new SKColor(215, 215, 222), tx + tw * 0.1f, bottom + size * 0.004f, tw * 0.8f, r * 0.11f, 1, center: true);
-        }
-        else
-        {
-            float bottom = DrawWrapped(c, title, Bold, SKColors.White, tx, cx - r * 0.52f, tw, r * 0.86f, 3, center: true, middle: true);
-            using var line = new SKPaint { Color = color.WithAlpha(210), StrokeWidth = size * 0.006f, IsAntialias = true };
-            c.DrawLine(cx - r * 0.28f, bottom + r * 0.08f, cx + r * 0.28f, bottom + r * 0.08f, line);
-            if (details != null) DrawWrapped(c, details, Regular, new SKColor(200, 200, 208), tx + tw * 0.1f, bottom + r * 0.14f, tw * 0.8f, r * 0.13f, 1, center: true);
-        }
+        float bottom = DrawWrapped(c, title, Bold, SKColors.White, tx, cx - r * 0.52f, tw, r * 0.86f, 3, center: true, middle: true);
+        using var line = new SKPaint { Color = color.WithAlpha(210), StrokeWidth = size * 0.006f, IsAntialias = true };
+        c.DrawLine(cx - r * 0.28f, bottom + r * 0.08f, cx + r * 0.28f, bottom + r * 0.08f, line);
+        if (details != null) DrawWrapped(c, details, Regular, new SKColor(200, 200, 208), tx + tw * 0.1f, bottom + r * 0.14f, tw * 0.8f, r * 0.13f, 1, center: true);
         return bmp;
-    }
-
-    /// <summary>
-    /// A square from the middle of a captured playfield, just above the flippers, turned upright first (the capture is
-    /// saved the way the rotated screen shows it). Null if the file can't be read.
-    /// </summary>
-    static SKBitmap? PlayfieldCrop(string path, int turn)
-    {
-        try
-        {
-            using var decoded = SKBitmap.Decode(path);
-            if (decoded == null) return null;
-            using var turned = turn % 180 != 0 && decoded.Width > decoded.Height ? ImageLoader.Turn(decoded, turn) : null;
-            var src = turned ?? decoded;
-            // Centered a little left of the middle: nearly every table has its shooter lane down the right side, so
-            // the playing area (and the flippers) sit left of the screen's middle.
-            int side = (int)(src.Width * 0.62f);
-            int x = Math.Clamp((int)(src.Width * 0.46f) - side / 2, 0, src.Width - side), y = Math.Clamp((int)(src.Height * 0.70f) - side / 2, 0, src.Height - side);
-            var outBmp = new SKBitmap(new SKImageInfo(512, 512, SKColorType.Rgba8888, SKAlphaType.Premul));
-            using var cc = new SKCanvas(outBmp);
-            using var paint = new SKPaint { IsAntialias = true };
-            using var img = SKImage.FromBitmap(src);
-            cc.DrawImage(img, new SKRect(x, y, x + side, y + side), new SKRect(0, 0, 512, 512), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
-            return outBmp;
-        }
-        catch (Exception e) { Log.Warn($"playfield crop of {path}: {e.Message}"); return null; }
     }
 
     /// <summary>A plain playfield backdrop in the kind's color: a soft glow up top fading to near black, no text.</summary>

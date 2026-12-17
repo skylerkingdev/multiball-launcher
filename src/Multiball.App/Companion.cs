@@ -195,7 +195,7 @@ unsafe static partial class Program
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -205,8 +205,6 @@ unsafe static partial class Program
         {
             if (w.Menus is not ("levels" or "single")) return "Menus is levels or single.";
             if (w.StartOn is not ("last" or "top")) return "Start on is last or top.";
-            if (w.Look is not ("generated" or "art")) return "Look is generated or art.";
-            _lib.ClearMediaCache();
             if (string.IsNullOrWhiteSpace(w.AllLabel)) w.AllLabel = "All games";
             w.AllLabel = w.AllLabel.Trim();
             _lib.Data.Wheel = w;
@@ -367,36 +365,18 @@ unsafe static partial class Program
             return new ProblemsDto(CurrentProblems(), HealthItems(), _health.At);
         });
 
+        static string? ScreenType(string type) => MediaTypes.Screens.FirstOrDefault(x => x.Equals(type, StringComparison.OrdinalIgnoreCase));
+
         public Task<byte[]?> Thumbnail(string gameId, string type, int width) =>
-            Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g ? _lib.FindMedia(g, type) : null), width,
+            Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g && ScreenType(type) is { } t ? _lib.FindCapture(g, t) : null), width,
                 type.Equals(MediaTypes.Playfield, StringComparison.OrdinalIgnoreCase) && !_settings.Desktop ? (360 - _settings.PlayfieldRotation % 360) % 360 : 0);
-        public Task<string?> SetMedia(string id, string type, byte[]? image) => _main.Run<string?>(() =>
+
+        public Task<string?> Retake(string id, string type) => _main.Run<string?>(() =>
         {
             var g = _lib.GetGame(id);
             if (g == null) return "No such game.";
-            var t = new[] { MediaTypes.Wheel, MediaTypes.Playfield, MediaTypes.Backglass, MediaTypes.Dmd }
-                .FirstOrDefault(x => x.Equals(type, StringComparison.OrdinalIgnoreCase));
-            if (t == null) return "The picture is Wheel, Playfield, Backglass or Dmd.";
-            var dir = _lib.MediaDir(g)!;
-            string? ext = null;
-            if (image != null)
-            {
-                using var codec = SKCodec.Create(new SKMemoryStream(image));
-                ext = codec?.EncodedFormat switch
-                {
-                    SKEncodedImageFormat.Png => ".png", SKEncodedImageFormat.Jpeg => ".jpg",
-                    SKEncodedImageFormat.Webp => ".webp", SKEncodedImageFormat.Bmp => ".bmp", _ => null,
-                };
-                if (ext == null) return "That is not a PNG, JPEG, WebP or BMP picture.";
-            }
-            if (Directory.Exists(dir)) foreach (var old in Directory.EnumerateFiles(dir, t + ".*")) File.Delete(old);
-            if (image != null)
-            {
-                Directory.CreateDirectory(dir);
-                File.WriteAllBytes(Path.Combine(dir, t + ext), image);
-            }
-            _lib.ClearMediaCache();
-            Log.Info($"companion: {t} picture of {g.Name} {(image == null ? "removed" : "set")}");
+            if (ScreenType(type) is not { } t) return "The picture is Playfield, Backglass or Dmd.";
+            if (_lib.DeleteCapture(g, t)) Log.Info($"companion: {t} capture of {g.Name} deleted, taken again next play");
             Refresh();
             return null;
         });

@@ -153,11 +153,9 @@ key down in Windows; the app now ignores a key already down at start.
 - Generated cards for every screen and the wheel when a game has no media (colors from the title, a dot-matrix
   style on the DMD); collection cards on the backglass and DMD in the collection menu. Cached images have a GPU
   memory budget per screen (least recently drawn go first).
-- Media rules per list with per-type names, e.g. the tables' `medias` folders (DMD = `FullDMD`) and Popper's
-  POPMedia folders (`PlayField`, `BackGlass`, DMD = `Menu`) as a fallback.
 - Auto capture: when a game lacks a still for a screen (and its list allows capture), three frames are taken
   12, 15 and 18 s after the game window appears; the most detailed one that is not black or flat is turned
-  upright and kept in `captures\`. User media always wins over captures. On this cabinet only the VPX list
+  upright and kept in `captures\`. On this cabinet only the VPX list
   captures (the user's choice). Tested with 4 Queens: playfield 2160x3840, backglass and DMD, all upright.
 - **Exclusive full screen (user requirement):** games may use exclusive full screen. Multiball hides its windows
   when the game window appears (while the game is taking the foreground), so it never competes for the screen.
@@ -253,9 +251,8 @@ Games", no built-ins, Visual Pinball X → DMD, EM, SS, Originals; Pinball FX, F
 one-off done through the companion, not a Popper importer; Popper's 12 Originals were copied into
 `Tables 10.9\VPX\Originals` (one folder each, with their DMD asset folders) for it.
 
-**Own media folder (0.5.3):** Multiball keeps pictures in `<data>\media\<game>\Wheel.png` (also Playfield, Backglass,
-Dmd), looked at before a list's media rules and set from the companion's game dialog. Only pictures live there,
-nothing game-specific. VPX tables keep the VPX 10.9 table layout (`Tables 10.9\VPX\...\medias`); Steam games are
+**Own media folder (0.5.3, removed in 0.7.0):** pictures the user set in the companion, looked at before a list's
+media rules; see the Pictures decision below. VPX tables keep the VPX 10.9 table layout (`Tables 10.9\VPX\...\medias`); Steam games are
 only their Steam values. A game can be "playlists only" (left out of its list's "All games"). On this cabinet a
 one-off script moved the FX games off the old 10.9-frontend placeholder folders, added the 40 FX Williams tables
 (playlists only, in a Williams playlist) and dropped the Popper media rule. Exit on the wheel of a kind with nothing
@@ -309,13 +306,10 @@ Popper stays installed until milestone 3 has run on the cabinet for a while; the
 | Build machine | Build and test on the cabinet (.NET SDK 10 already installed for PinBot) |
 | Server and bot | Multiball gets **its own** server and Discord bot, independent of PinBot (same design, PinBot's code reused) |
 | Look (2026-12-17) | Generated look by default: badge wheels in a color per kind, the game's own captures on the other screens, a text-free playfield backdrop; the user's pictures only with Look = "art". Captures stay VPX only |
+| Pictures (2026-12-17, 0.7.0) | **No picture art at all.** Wheels are always the plain generated badge (no wheel images, no playfield crop: a crop looked off on tables laid out differently, a point of failure for little gain). The other screens show only what Multiball captured from the game, else the generated card or backdrop. Gone: the Look switch, wheel/media uploads, the media folder, list media rules (tables' `medias`, Popper's POPMedia). The companion shows the captures with a Retake button that deletes one so it is captured again next play |
 
 ## 7. Ideas for later
 
-- **Per-game wheel crop offset.** The wheel badge shows a square of the captured playfield centered 46% across and 70%
-  down (the shooter lane is usually on the right). A table whose playing area sits elsewhere could get an optional
-  per-game offset (and zoom), set from the companion's game dialog with a live preview. Not built: the default looked
-  right on the tables checked so far.
 - **Controls remap from the settings.** Choose which key or joystick button is each wheel action (flippers, magnas,
   Start, Exit, Launch) from the cabinet's settings menu ("press the button for Left flipper") and the companion,
   instead of the built-in mapping.

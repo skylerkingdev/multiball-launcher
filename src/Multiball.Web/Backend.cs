@@ -17,7 +17,8 @@ public interface ICompanionBackend
     /// <summary>How the cabinet presents lists and playlists.</summary>
     Task<string?> SetWheel(WheelLayout layout);
     /// <summary>Sets (bytes) or removes (null) a game's own picture of a type (Wheel, Playfield, Backglass, Dmd).</summary>
-    Task<string?> SetMedia(string id, string type, byte[]? image);
+    /// <summary>Deletes a captured still so it is taken again on the next play.</summary>
+    Task<string?> Retake(string id, string type);
     /// <summary>Orders "lists" or "playlists" by id.</summary>
     Task<string?> Order(string what, List<string> ids);
     Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto playlist);
@@ -99,7 +100,7 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
-    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasWheel, string? File, bool PlaylistsOnly,
+    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File, bool PlaylistsOnly,
     /// <summary>The game's own helper programs; null: it uses its list's.</summary>
     List<Helper>? Helpers);
 

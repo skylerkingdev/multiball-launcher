@@ -51,9 +51,8 @@ public class LibraryTests
         {
             Id = "vpx", Name = "VPX", Recipe = "vpx",
             Sources = { new FolderSource { Folder = t.Path, Pattern = "*.vpx", Exclude = { "_backup" } } },
-            Media = { @"{Folder}\medias\({Type}) {FileName}.*" },
         });
-        data.Lists.Add(new GameList { Id = "fx", Name = "Pinball FX", Recipe = "fx", Media = { System.IO.Path.Combine(t.Path, "fxmedia", "({Type}) {Name}.*") } });
+        data.Lists.Add(new GameList { Id = "fx", Name = "Pinball FX", Recipe = "fx" });
         data.Games.Add(new Game { Id = "fx:181", List = "fx", Name = "A Charlie Brown Christmas Pinball", Values = { ["Table"] = "181" } });
         return new Library(data, new StatsData());
     }
@@ -103,20 +102,6 @@ public class LibraryTests
         game.Override = new RecipeOverride { StartTimeout = 60 };
         Assert.Equal(60, lib.Resolve(game).StartTimeout);
         Assert.Equal("PinballFX-Win64-Shipping.exe", lib.Resolve(game).WatchProcess);
-    }
-
-    [Fact]
-    public void Finds_media_by_pattern()
-    {
-        using var t = new TempDir();
-        t.File(@"EM\4 Queens\4 Queens.vpx");
-        var wheel = t.File(@"EM\4 Queens\medias\(Wheel) 4 Queens.png");
-        var fxWheel = t.File(@"fxmedia\(Wheel) A Charlie Brown Christmas Pinball.jpg");
-        var lib = Make(t);
-        lib.Scan();
-        Assert.Equal(wheel, lib.FindMedia(lib.Visible("vpx").Single(), "Wheel"));
-        Assert.Null(lib.FindMedia(lib.Visible("vpx").Single(), "Backglass"));
-        Assert.Equal(fxWheel, lib.FindMedia(lib.GetGame("fx:181")!, "Wheel"));
     }
 
     [Fact]
@@ -238,55 +223,34 @@ public class CollectionTests
     }
 
     [Fact]
-    public void OwnMediaComesBeforeListRules()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "mb-media-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var data = new LibraryData();
-            data.Recipes["r"] = new Recipe { Target = "x.exe" };
-            data.Lists.Add(new GameList { Id = "l", Name = "L", Recipe = "r", MediaRules = { new MediaRule { Pattern = Path.Combine(root, "rules", "{Name}.*") } } });
-            var g = new Game { Id = "l:Some Game", List = "l", Name = "Some Game" };
-            data.Games.Add(g);
-            var lib = new Library(data, new StatsData()) { MediaFolder = Path.Combine(root, "media") };
-            Directory.CreateDirectory(Path.Combine(root, "rules"));
-            File.WriteAllBytes(Path.Combine(root, "rules", "Some Game.png"), new byte[] { 1 });
-            Assert.EndsWith(Path.Combine("rules", "Some Game.png"), lib.FindMedia(g, MediaTypes.Wheel));
-            Directory.CreateDirectory(lib.MediaDir(g)!);
-            File.WriteAllBytes(Path.Combine(lib.MediaDir(g)!, "Wheel.jpg"), new byte[] { 1 });
-            lib.ClearMediaCache();
-            Assert.Equal(Path.Combine(lib.MediaDir(g)!, "Wheel.jpg"), lib.FindMedia(g, MediaTypes.Wheel));
-        }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
-    }
-
-    [Fact]
-    public void Media_rules_alias_types_and_captures_come_after_user_media()
+    public void Captures_are_the_only_pictures_and_can_be_retaken()
     {
         using var t = new TempDir();
         var lib = Make("Game");
         var game = lib.GetGame("a:Game")!;
-        lib.Data.Lists[0].MediaRules.Add(new MediaRule { Pattern = System.IO.Path.Combine(t.Path, "pop", "{Type}", "{Name}.*"), Types = { ["Dmd"] = "Menu" } });
         lib.CaptureFolder = System.IO.Path.Combine(t.Path, "captures");
-        var dmd = t.File(@"pop\Menu\Game.png");
-        Assert.Equal(dmd, lib.FindMedia(game, MediaTypes.Dmd));
-        // Every screen is captured once, even one the user has a picture for: the generated look shows only captures.
         Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+        Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
 
         var cap = lib.CapturePath(game, MediaTypes.Playfield)!;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cap)!);
         File.WriteAllText(cap, "png");
         lib.ClearMediaCache();
-        Assert.Equal(cap, lib.FindMedia(game, MediaTypes.Playfield));
-        Assert.Null(lib.FindUserMedia(game, MediaTypes.Playfield));
-        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game));
         Assert.Equal(cap, lib.FindCapture(game, MediaTypes.Playfield));
-        Assert.Null(lib.FindCapture(game, MediaTypes.Dmd));
+        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+
+        game.NoCapture = true; // the game's switch hides its captures too
+        lib.ClearMediaCache();
+        Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
+        game.NoCapture = false;
+
+        Assert.True(lib.DeleteCapture(game, MediaTypes.Playfield)); // retake
+        Assert.False(File.Exists(cap));
+        Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
         lib.Data.Lists[0].Capture = false;
         Assert.Empty(lib.CaptureNeeded(game));
     }
 }
-
 public class StoreTests
 {
     [Fact]

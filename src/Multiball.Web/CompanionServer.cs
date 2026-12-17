@@ -185,14 +185,8 @@ public sealed class CompanionServer : IAsyncDisposable
             ctx.Response.Headers.CacheControl = "private, max-age=300";
             return Results.Bytes(bytes, "image/webp");
         });
-        app.MapPut("/api/media/{id}/{type}", async (HttpContext ctx, string id, string type) =>
-        {
-            if (ctx.Request.ContentLength is null or > 40_000_000) return Results.BadRequest(new { error = "Pictures up to 40 MB." });
-            using var ms = new MemoryStream();
-            await ctx.Request.Body.CopyToAsync(ms);
-            return Done(await _backend.SetMedia(id, type, ms.ToArray()), "library");
-        });
-        app.MapDelete("/api/media/{id}/{type}", async (string id, string type) => Done(await _backend.SetMedia(id, type, null), "library"));
+        // Deletes a captured still so it is taken again the next time the game is played.
+        app.MapDelete("/api/media/{id}/{type}", async (string id, string type) => Done(await _backend.Retake(id, type), "library"));
         app.MapGet("/api/report", async () =>
         {
             var path = await _backend.WriteReport();

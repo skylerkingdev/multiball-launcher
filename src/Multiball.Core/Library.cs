@@ -188,20 +188,8 @@ public sealed partial class Library
     /// <summary>Folder for captured stills (one subfolder per game). Null: capture is off.</summary>
     public string? CaptureFolder { get; set; }
 
-    /// <summary>Forget cached media lookups (after a scan, an upload or a capture).</summary>
+    /// <summary>Forget cached picture lookups (after a capture or a change to a game's capture switch).</summary>
     public void ClearMediaCache() => _mediaCache.Clear();
-
-    /// <summary>
-    /// Media for a game and type (see MediaTypes): the user's media from the list's rules first, then a captured
-    /// still. Null: draw a generated card. Cached.
-    /// </summary>
-    public string? FindMedia(Game game, string type)
-    {
-        if (_mediaCache.TryGetValue((game.Id, type), out var cached)) return cached;
-        var found = FindUserMedia(game, type);
-        found ??= FindCapture(game, type);
-        return _mediaCache[(game.Id, type)] = found;
-    }
 
     /// <summary>Where a captured still for this game and type is kept.</summary>
     public string? CapturePath(Game game, string type) =>
@@ -220,70 +208,28 @@ public sealed partial class Library
     {
         var list = GetList(game.List);
         if (CaptureFolder == null || list == null || !list.Capture || game.NoCapture) return new();
-        // Captured once per screen even when the user has pictures: the generated look uses only captures.
         return MediaTypes.Screens.Where(t => FindCapture(game, t) == null).ToList();
     }
 
-    /// <summary>The captured still of this type for the game, if one was taken and the game uses captures.</summary>
-    public string? FindCapture(Game game, string type) => !game.NoCapture && CapturePath(game, type) is { } p && File.Exists(p) ? p : null;
-
     /// <summary>
-    /// Multiball's own media: one folder per game holding only pictures named by type (Wheel.png, Backglass.jpg).
-    /// Looked at before the list's rules. Null: not set (tests).
+    /// The captured still of this type for the game, if one was taken and the game uses captures. This is the only
+    /// picture Multiball shows: without one the screen gets its generated card. Cached.
     /// </summary>
-    public string? MediaFolder { get; set; }
-
-    /// <summary>The game's folder in Multiball's media folder (it may not exist yet).</summary>
-    public string? MediaDir(Game game) => MediaFolder == null ? null : Path.Combine(MediaFolder, SafeName(game.Id));
-
-    /// <summary>The game's own picture of this type in Multiball's media folder, if any.</summary>
-    public string? OwnMedia(Game game, string type)
+    public string? FindCapture(Game game, string type)
     {
-        var dir = MediaDir(game);
-        if (dir == null || !Directory.Exists(dir)) return null;
-        return Directory.EnumerateFiles(dir, type + ".*").FirstOrDefault(IsImage);
+        if (_mediaCache.TryGetValue((game.Id, type), out var cached)) return cached;
+        var found = !game.NoCapture && CapturePath(game, type) is { } p && File.Exists(p) ? p : null;
+        return _mediaCache[(game.Id, type)] = found;
     }
 
-    /// <summary>The user's media (Multiball's media folder, then the list's rules), never a capture.</summary>
-    public string? FindUserMedia(Game game, string type)
+    /// <summary>Deletes the game's captured still of this type so it is taken again on the next play.</summary>
+    public bool DeleteCapture(Game game, string type)
     {
-        if (OwnMedia(game, type) is { } own) return own;
-        var list = GetList(game.List);
-        if (list == null) return null;
-        Recipe? recipe = Data.Recipes.GetValueOrDefault(list.Recipe);
-        var v = recipe != null ? ValuesFor(game, recipe) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Name"] = game.Name };
-        var rules = list.Media.Select(p => new MediaRule { Pattern = p }).Concat(list.MediaRules);
-        foreach (var rule in rules)
-        {
-            v["Type"] = rule.Types.TryGetValue(type, out var alias) ? alias : type;
-            string resolved;
-            try { resolved = Placeholders.Apply(rule.Pattern, v); } catch (PlaceholderException) { continue; }
-            var dir = Path.GetDirectoryName(resolved);
-            var name = Path.GetFileName(resolved);
-            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-            if (!name.Contains('*'))
-            {
-                if (File.Exists(resolved)) return resolved;
-                continue;
-            }
-            // "*" stands for the extension (or any text); escape glob characters that come from game names.
-            var match = Directory.EnumerateFiles(dir).FirstOrDefault(f => WildcardMatch(Path.GetFileName(f), name) && IsImage(f));
-            if (match != null) return match;
-        }
-        return null;
-    }
-
-    static bool IsImage(string f) => Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp";
-
-    static bool WildcardMatch(string text, string pattern)
-    {
-        int star = pattern.IndexOf('*');
-        if (star < 0) return text.Equals(pattern, StringComparison.OrdinalIgnoreCase);
-        var pre = pattern[..star];
-        var post = pattern[(star + 1)..];
-        return text.Length >= pre.Length + post.Length
-            && text.StartsWith(pre, StringComparison.OrdinalIgnoreCase)
-            && text.EndsWith(post, StringComparison.OrdinalIgnoreCase);
+        var p = CapturePath(game, type);
+        ClearMediaCache();
+        if (p == null || !File.Exists(p)) return false;
+        File.Delete(p);
+        return true;
     }
 
     /// <summary>Records a finished play or a failure. Returns true if the game just hid itself.</summary>

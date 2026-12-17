@@ -26,7 +26,7 @@ public sealed class DataFolder
 
     public Library Load()
     {
-        var lib = new Library(LibraryStore.Load(), StatsStore.Load()) { CaptureFolder = Path.Combine(Root, "captures"), MediaFolder = Path.Combine(Root, "media") };
+        var lib = new Library(LibraryStore.Load(), StatsStore.Load()) { CaptureFolder = Path.Combine(Root, "captures") };
         foreach (var p in LibraryStore.Problems.Concat(StatsStore.Problems)) Log.Warn(p);
         return lib;
     }
