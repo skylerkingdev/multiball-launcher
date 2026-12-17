@@ -1,0 +1,155 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Multiball.Core;
+using Multiball.Platform;
+
+namespace Multiball.Watch;
+
+/// <summary>
+/// The supervisor (R-REC-2): starts multiball.exe from its own folder and keeps it running. A crash or a frozen app
+/// (no heartbeat for HangSeconds) gets a restart; 3 crashes within 10 minutes stop the loop and show the safe
+/// screen (try again, restart the PC, Windows desktop, save a report). A user exit, a restart/shut down from the
+/// System menu, or a stop request from the installer ends the supervisor too.
+/// </summary>
+static class Program
+{
+    const int HangSeconds = 45, StartGraceSeconds = 90, CrashLimit = 3;
+    static readonly TimeSpan CrashWindow = TimeSpan.FromMinutes(10);
+    static DataFolder _folder = null!;
+    static string CrashFile => Path.Combine(_folder.Root, "crashes.txt");
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        _folder = new DataFolder(DataFolder.DefaultRoot());
+        Log.Init(_folder.Logs, "watch");
+        using var claim = Instance.Claim(Instance.WatchMutex, TimeSpan.FromSeconds(10));
+        if (claim == null) { Log.Warn("another supervisor is running; this one exits"); return 0; }
+        var app = Path.Combine(AppContext.BaseDirectory, "multiball.exe");
+        if (!File.Exists(app)) { Log.Error($"{app} is missing"); return 1; }
+        Log.Info($"supervisor {typeof(Program).Assembly.GetName().Version} starting {app}");
+        using var stop = Instance.StopSignal();
+        var extraArgs = string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+
+        bool afterCrash = false;
+        while (true)
+        {
+            if (stop.WaitOne(0)) { Log.Info("asked to stop"); return 0; }
+            var outcome = RunOnce(app, extraArgs + (afterCrash ? " --after-crash" : ""), stop);
+            switch (outcome.Kind)
+            {
+                case Outcome.Done:
+                    Log.Info($"app ended ({outcome.Text}); supervisor exits");
+                    return 0;
+                case Outcome.Crashed:
+                    var recent = RecordCrash();
+                    Log.Warn($"app {outcome.Text}; {recent} problem(s) in the last {CrashWindow.TotalMinutes:0} minutes");
+                    if (recent >= CrashLimit)
+                    {
+                        Log.Error($"{CrashLimit} problems in {CrashWindow.TotalMinutes:0} minutes: not restarting; showing the safe screen");
+                        var choice = SafeScreen.Show(_folder, outcome.Text, stop);
+                        Log.Info($"safe screen: {choice}");
+                        switch (choice)
+                        {
+                            case SafeChoice.TryAgain: ClearCrashes(); afterCrash = true; continue;
+                            case SafeChoice.RestartPc: new WindowsPlatform().Power(restart: true); return 0;
+                            default: return 0; // desktop, or asked to stop
+                        }
+                    }
+                    afterCrash = true;
+                    Thread.Sleep(2000);
+                    continue;
+            }
+        }
+    }
+
+    enum Outcome { Done, Crashed }
+    sealed record Result(Outcome Kind, string Text);
+
+    static Result RunOnce(string app, string args, WaitHandle stop)
+    {
+        Process p;
+        try { p = Process.Start(new ProcessStartInfo(app, args) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory })!; }
+        catch (Exception e) { return new(Outcome.Crashed, $"could not be started: {e.Message}"); }
+        using var _ = p;
+        var started = Stopwatch.StartNew();
+        Stopwatch? stopAsked = null;
+        Instance.Heartbeat? beat = null;
+        try
+        {
+            while (!p.WaitForExit(1000))
+            {
+                // The app stops by itself when asked (once no game runs); one that ignores it for long is frozen.
+                if (stop.WaitOne(0)) stopAsked ??= Stopwatch.StartNew();
+                if (stopAsked is { Elapsed.TotalSeconds: > 20 } && beat?.Age() is { TotalSeconds: > 10 })
+                {
+                    Log.Warn("app does not respond to the stop request: ending it");
+                    try { p.Kill(entireProcessTree: false); } catch (Exception e) { Log.Warn($"kill failed: {e.Message}"); }
+                    p.WaitForExit(10000);
+                    return new(Outcome.Done, "ended for the stop request");
+                }
+                beat ??= Instance.Heartbeat.Open();
+                var age = beat?.Age();
+                bool hung = age == null ? started.Elapsed.TotalSeconds > StartGraceSeconds : age.Value.TotalSeconds > HangSeconds;
+                if (!hung) continue;
+                Log.Error(age == null ? $"app did not draw anything within {StartGraceSeconds} s: ending it" : $"app stopped responding ({age.Value.TotalSeconds:0} s without a frame): ending it");
+                try { p.Kill(entireProcessTree: false); } catch (Exception e) { Log.Warn($"kill failed: {e.Message}"); } // never the game it started
+                p.WaitForExit(10000);
+                return new(Outcome.Crashed, "stopped responding");
+            }
+        }
+        finally { beat?.Dispose(); }
+
+        int code = p.ExitCode;
+        return code switch
+        {
+            ExitCodes.UserExit => new(Outcome.Done, "exit chosen in the System menu"),
+            ExitCodes.Power => new(Outcome.Done, "restart or shut down chosen"),
+            ExitCodes.Stopped => new(Outcome.Done, "stopped for an update or the installer"),
+            ExitCodes.AlreadyRunning => new(Outcome.Done, "another Multiball was already running"),
+            ExitCodes.Setup => new(Outcome.Crashed, "could not start (setup problem, see the log)"),
+            unchecked((int)0xE0434352) => new(Outcome.Crashed, "crashed (an error in Multiball, see the log)"),
+            unchecked((int)0xC0000005) => new(Outcome.Crashed, "crashed (access violation, often a graphics driver)"),
+            _ => new(Outcome.Crashed, $"ended unexpectedly (exit code 0x{code:X8})"),
+        };
+    }
+
+    static int RecordCrash()
+    {
+        var now = DateTime.UtcNow;
+        var recent = ReadCrashes().Where(t => now - t < CrashWindow).Append(now).ToList();
+        try { File.WriteAllLines(CrashFile, recent.Select(t => t.ToString("O"))); } catch (IOException) { }
+        return recent.Count;
+    }
+
+    static IEnumerable<DateTime> ReadCrashes()
+    {
+        if (!File.Exists(CrashFile)) return Array.Empty<DateTime>();
+        return File.ReadAllLines(CrashFile)
+            .Select(l => DateTime.TryParse(l, null, System.Globalization.DateTimeStyles.RoundtripKind, out var t) ? t : DateTime.MinValue);
+    }
+
+    static void ClearCrashes()
+    {
+        try { File.Delete(CrashFile); } catch (IOException) { }
+    }
+
+    /// <summary>The backglass screen from the app's settings (upright on a cabinet), else the primary screen.</summary>
+    public static Rectangle SafeScreenBounds()
+    {
+        try
+        {
+            var path = Path.Combine(_folder.Root, "settings.json");
+            if (File.Exists(path))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                if (doc.RootElement.TryGetProperty("screens", out var screens))
+                    foreach (var s in screens.EnumerateArray())
+                        if (s.GetProperty("role").GetString() == "Backglass")
+                            return new Rectangle(s.GetProperty("x").GetInt32(), s.GetProperty("y").GetInt32(), s.GetProperty("width").GetInt32(), s.GetProperty("height").GetInt32());
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException or KeyNotFoundException or InvalidOperationException) { }
+        return System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1280, 720);
+    }
+}

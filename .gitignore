@@ -5,3 +5,4 @@ obj/
 publish/
 logs/
 *.log
+test-home/

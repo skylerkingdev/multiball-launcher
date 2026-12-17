@@ -1,0 +1,209 @@
+using System.Text.Json;
+using Multiball.Core;
+using Multiball.Platform;
+
+namespace Multiball.App;
+
+enum HealthStatus { Ok, Repaired, NeedsUser }
+
+sealed record HealthItem(string Area, HealthStatus Status, string Message);
+
+sealed class HealthResult
+{
+    public DateTime At { get; set; } = DateTime.Now;
+    public List<HealthItem> Items { get; set; } = new();
+    public int NeedsUser => Items.Count(i => i.Status == HealthStatus.NeedsUser);
+}
+
+/// <summary>
+/// The health check (R-REC-6): screens, devices, each list's recipe, protected files, disk space, starting at boot.
+/// Runs at every start (so also after Windows, driver or game updates, R-REC-5); repairs what it safely can and
+/// says what needs the user.
+/// </summary>
+static class Health
+{
+    public static HealthResult Run(Library lib, AppSettings settings, IPlatform platform, bool repair,
+        IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
+    {
+        var r = new HealthResult();
+        r.Items.AddRange(screens ?? ScreenCheck.Check(settings, repair: false).Items);
+        r.Items.AddRange(devices ?? DeviceCheck.Check(settings, repair: false));
+
+        foreach (var list in lib.Data.Lists.Where(l => !l.Hidden))
+        {
+            if (!lib.Data.Recipes.TryGetValue(list.Recipe, out var recipe))
+            {
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: recipe '{list.Recipe}' does not exist"));
+                continue;
+            }
+            if (Path.IsPathRooted(recipe.Target) && !File.Exists(recipe.Target) && !recipe.Target.Contains('{'))
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {recipe.Target} is missing"));
+            foreach (var src in list.Sources.Where(s => !Directory.Exists(s.Folder)))
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: folder {src.Folder} is missing"));
+            int missing = lib.Data.Games.Count(g => g.List == list.Id && g.Missing);
+            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} game file(s) are missing"));
+            foreach (var pf in recipe.ProtectedFiles.Where(p => !p.Contains('{') && !File.Exists(p)))
+                r.Items.Add(new("Files", HealthStatus.NeedsUser, $"{list.Name}: protected file {pf} is missing"));
+        }
+        if (!r.Items.Any(i => i.Area == "Lists"))
+            r.Items.Add(new("Lists", HealthStatus.Ok, $"{lib.Data.Lists.Count} lists, {lib.Visible().Count} games on the wheel"));
+
+        var hidden = lib.Data.Games.Where(g => lib.Stats.Games.TryGetValue(g.Id, out var s) && s.AutoHidden).Select(g => g.Name).ToList();
+        if (hidden.Count > 0) r.Items.Add(new("Games", HealthStatus.NeedsUser, $"hidden after failing 3 times: {string.Join(", ", hidden)}"));
+
+        var drives = lib.Data.Lists.SelectMany(l => l.Sources).Select(s => s.Folder).Append(DataFolder.DefaultRoot())
+            .Select(p => Path.GetPathRoot(p)).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in drives)
+        {
+            var free = SystemInfo.FreeSpace(d!);
+            if (free is { } f)
+                r.Items.Add(f < 2L << 30
+                    ? new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free")
+                    : new("Disk", HealthStatus.Ok, $"{d} {f / (1L << 30)} GB free"));
+        }
+
+        if (!settings.Desktop)
+        {
+            r.Items.Add(SystemInfo.AutoLogonEnabled()
+                ? new HealthItem("Startup", HealthStatus.Ok, "Windows signs in by itself")
+                : new HealthItem("Startup", HealthStatus.NeedsUser,
+                    "auto-logon is off: after a restart Windows waits at the sign-in screen. Turn it on with Sysinternals Autologon or netplwiz (needs your Windows password)"));
+            r.Items.Add(File.Exists(Commands.StartupShortcut)
+                ? new HealthItem("Startup", HealthStatus.Ok, "Multiball starts at sign-in")
+                : new HealthItem("Startup", HealthStatus.NeedsUser, "Multiball does not start at sign-in: run 'multiball install'"));
+        }
+        return r;
+    }
+
+    public static string PathOf(DataFolder f) => Path.Combine(f.Root, "health.json");
+
+    public static void Save(DataFolder f, HealthResult r) =>
+        AtomicFile.WriteAllText(PathOf(f), JsonSerializer.Serialize(r, Json.Options));
+}
+
+/// <summary>Screen roles bound to monitors by identity, checked and put back when Windows changed them.</summary>
+static class ScreenCheck
+{
+    public sealed record Result(List<HealthItem> Items, Dictionary<Role, DisplayInfo> Bound, bool Recorded);
+
+    public static Result Check(AppSettings settings, bool repair)
+    {
+        var items = new List<HealthItem>();
+        var bound = new Dictionary<Role, DisplayInfo>();
+        if (settings.Desktop) return new(items, bound, false);
+        var current = Displays.Current();
+        if (current.Count == 0)
+        {
+            items.Add(new("Screens", HealthStatus.NeedsUser, "Windows reports no screens"));
+            return new(items, bound, false);
+        }
+        bool recorded = false;
+        if (settings.Screens.Count == 0)
+        {
+            // First start: the biggest screen is the playfield, then the backglass, then the DMD (R-SCR-1 suggestion).
+            var ordered = current.OrderByDescending(d => (long)d.Width * d.Height).ToList();
+            var roles = new[] { Role.Playfield, Role.Backglass, Role.Dmd };
+            for (int i = 0; i < ordered.Count && i < roles.Length; i++)
+            {
+                var d = ordered[i];
+                settings.Screens.Add(new ScreenRecord
+                {
+                    Role = roles[i].ToString(), Name = d.FriendlyName, DevicePath = d.DevicePath, Edid = d.Edid,
+                    X = d.X, Y = d.Y, Width = d.Width, Height = d.Height, RefreshHz = d.RefreshHz, Rotation = d.Rotation,
+                });
+                Log.Info($"recorded {roles[i]} screen: {d}");
+            }
+            recorded = true;
+        }
+
+        var drifted = new List<(ScreenRecord Rec, DisplayInfo Cur)>();
+        foreach (var rec in settings.Screens)
+        {
+            if (!Enum.TryParse<Role>(rec.Role, true, out var role)) continue;
+            var cur = current.FirstOrDefault(d => d.DevicePath.Equals(rec.DevicePath, StringComparison.OrdinalIgnoreCase))
+                      ?? (current.Count(d => d.Edid == rec.Edid) == 1 ? current.First(d => d.Edid == rec.Edid) : null);
+            if (cur == null)
+            {
+                items.Add(new("Screens", HealthStatus.NeedsUser, $"{role} screen {rec.Name} is not connected or is turned off"));
+                continue;
+            }
+            bound[role] = cur;
+            if (Differs(rec, cur)) drifted.Add((rec, cur));
+            else items.Add(new("Screens", HealthStatus.Ok, $"{role}: {cur}"));
+        }
+
+        if (drifted.Count > 0)
+        {
+            foreach (var (rec, cur) in drifted)
+            {
+                var was = $"{cur.Width}x{cur.Height} @ {cur.RefreshHz:0.##} Hz at {cur.X},{cur.Y} rotated {cur.Rotation}";
+                var want = $"{rec.Width}x{rec.Height} @ {rec.RefreshHz:0.##} Hz at {rec.X},{rec.Y} rotated {rec.Rotation}";
+                if (!repair || !settings.RestoreScreens)
+                {
+                    items.Add(new("Screens", HealthStatus.NeedsUser, $"{rec.Role} {rec.Name} is {was}, recorded {want}"));
+                    continue;
+                }
+                var error = Displays.Apply(cur.GdiName, rec.X, rec.Y, rec.Width, rec.Height, rec.RefreshHz, rec.Rotation);
+                Log.Warn($"{rec.Role} {rec.Name} was {was}; putting back {want}: {error ?? "done"}");
+                items.Add(error == null
+                    ? new("Screens", HealthStatus.Repaired, $"{rec.Role} {rec.Name} was {was}, set back to {want}")
+                    : new("Screens", HealthStatus.NeedsUser, $"{rec.Role} {rec.Name} is {was} and could not be set back: {error}"));
+            }
+            if (repair && settings.RestoreScreens)
+            {
+                Thread.Sleep(1500); // let Windows settle, then bind to what it really is now
+                var after = Displays.Current();
+                foreach (var role in bound.Keys.ToList())
+                    if (after.FirstOrDefault(d => d.DevicePath == bound[role].DevicePath) is { } d) bound[role] = d;
+            }
+        }
+        return new(items, bound, recorded);
+    }
+
+    static bool Differs(ScreenRecord r, DisplayInfo d) =>
+        r.X != d.X || r.Y != d.Y || r.Width != d.Width || r.Height != d.Height || Math.Abs(r.RefreshHz - d.RefreshHz) > 0.6 || r.Rotation != d.Rotation;
+}
+
+/// <summary>Cabinet USB controllers (R-PWR-3): recorded once, then checked at start; a missing or failed one is restarted.</summary>
+static class DeviceCheck
+{
+    public static List<HealthItem> Check(AppSettings settings, bool repair)
+    {
+        var items = new List<HealthItem>();
+        if (settings.Desktop) return items;
+        List<UsbDevice> present;
+        try { present = SystemInfo.FindUsb(settings.KnownControllers); }
+        catch (Exception e) { items.Add(new("Devices", HealthStatus.NeedsUser, $"cannot list USB devices: {e.Message}")); return items; }
+
+        if (settings.Devices.Count == 0)
+        {
+            foreach (var d in present)
+            {
+                settings.Devices.Add(new DeviceRecord { Name = d.Name, InstanceId = d.InstanceId });
+                Log.Info($"recorded cabinet device {d.InstanceId}");
+            }
+            if (present.Count == 0) items.Add(new("Devices", HealthStatus.Ok, "no known cabinet controllers connected"));
+        }
+        foreach (var rec in settings.Devices)
+        {
+            var cur = present.FirstOrDefault(p => p.InstanceId.Equals(rec.InstanceId, StringComparison.OrdinalIgnoreCase));
+            var label = Label(rec.InstanceId);
+            if (cur != null && cur.Status == "OK") { items.Add(new("Devices", HealthStatus.Ok, $"{label} is connected")); continue; }
+            if (cur != null && repair && SystemInfo.RestartDevice(cur.InstanceId))
+            {
+                Log.Warn($"{label} reported {cur.Status}: restarted");
+                items.Add(new("Devices", HealthStatus.Repaired, $"{label} reported a problem ({cur.Status}) and was restarted"));
+                continue;
+            }
+            items.Add(new("Devices", HealthStatus.NeedsUser, cur == null
+                ? $"{label} is not connected: check its USB cable and power (unplug and plug it back in)"
+                : $"{label} reports a problem ({cur.Status}): unplug it and plug it back in"));
+        }
+        return items;
+    }
+
+    static string Label(string instanceId) =>
+        instanceId.Contains("VID_FAFA", StringComparison.OrdinalIgnoreCase) ? $"Pinscape/LedWiz ({instanceId.Split('\\')[1]})"
+        : instanceId.Contains("VID_0403", StringComparison.OrdinalIgnoreCase) ? "UM245R/FTDI device"
+        : instanceId;
+}

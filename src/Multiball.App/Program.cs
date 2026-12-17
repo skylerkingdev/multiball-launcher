@@ -31,6 +31,46 @@ sealed class AppSettings
     public int AttractDim { get; set; } = 70;
     /// <summary>Restart and shut down in the System menu really do it.</summary>
     public bool PowerActions { get; set; } = true;
+    /// <summary>The monitors of each screen role, recorded at the first start (R-SCR-1). Empty: record now.</summary>
+    public List<ScreenRecord> Screens { get; set; } = new();
+    /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
+    public bool RestoreScreens { get; set; } = true;
+    /// <summary>Cabinet USB devices to check after start (R-PWR-3), recorded at the first start. Empty: record now.</summary>
+    public List<DeviceRecord> Devices { get; set; } = new();
+    /// <summary>
+    /// USB ids (VID_xxxx&amp;PID_yyyy) of cabinet controllers, used when recording devices. Data, so more can be
+    /// added: the LedWiz id range (also used by Pinscape, unit 1-16) and the FTDI chip of the UM245R.
+    /// </summary>
+    public List<string> KnownControllers { get; set; } =
+        Enumerable.Range(0xF0, 16).Select(pid => $"VID_FAFA&PID_{pid:X4}").Append("VID_0403&PID_6001").ToList();
+}
+
+sealed class ScreenRecord
+{
+    public string Role { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string DevicePath { get; set; } = "";
+    public string Edid { get; set; } = "";
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public double RefreshHz { get; set; }
+    public int Rotation { get; set; }
+}
+
+sealed class DeviceRecord
+{
+    public string Name { get; set; } = "";
+    /// <summary>USB\VID_xxxx&amp;PID_yyyy\serial</summary>
+    public string InstanceId { get; set; } = "";
+}
+
+static class AppSettingsStore
+{
+    public static JsonStore<AppSettings> Store(DataFolder f) => new(Path.Combine(f.Root, "settings.json"), 1, s => s.SchemaVersion);
+    public static AppSettings Load(DataFolder f) => Store(f).Load();
+    public static void Save(DataFolder f, AppSettings s) => Store(f).Save(s);
 }
 
 enum View { Wheel, Collections, Attract }
@@ -90,10 +130,26 @@ unsafe static partial class Program
     {
         _folder = new DataFolder(DataFolder.DefaultRoot());
         Log.Init(_folder.Logs);
-        Log.Info($"Multiball {typeof(Program).Assembly.GetName().Version} starting, data {_folder.Root}");
-        var settingsStore = new JsonStore<AppSettings>(Path.Combine(_folder.Root, "settings.json"), 1, s => s.SchemaVersion);
-        _settings = settingsStore.Load();
-        settingsStore.Save(_settings); // writes settings added by this version, with their defaults
+        if (args.Length > 0 && !args[0].StartsWith("--")) return Commands.Run(args, _folder);
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"CRASH: {e.ExceptionObject}");
+        bool afterCrash = args.Contains("--after-crash");
+        using var instance = Instance.Claim(Instance.AppMutex, afterCrash ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
+        if (instance == null) { Log.Warn("Multiball is already running; this copy exits"); return ExitCodes.AlreadyRunning; }
+        using var heartbeat = Instance.Heartbeat.Create();
+        using var stop = Instance.StopSignal();
+        stop.Reset(); // a stale request from before this start does not count
+        Log.Info($"Multiball {typeof(Program).Assembly.GetName().Version} starting, data {_folder.Root}{(afterCrash ? " (restarted after a problem)" : "")}");
+        if (afterCrash) Toast("Multiball restarted after a problem", error: true);
+        int code = Run(args, heartbeat, stop);
+        Log.Info($"Multiball exit (code {code})");
+        return code;
+    }
+
+    static int Run(string[] args, Instance.Heartbeat heartbeat, EventWaitHandle stop)
+    {
+        _settings = AppSettingsStore.Load(_folder);
+        AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
         if (args.Contains("--desktop")) _settings.Desktop = true;
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
         int ti = Array.IndexOf(args, "--test");
@@ -108,9 +164,15 @@ unsafe static partial class Program
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         _folder.Save(_lib);
         _collections = _lib.Collections();
-        if (_collections.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return 1; }
+        if (_collections.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return ExitCodes.Setup; }
 
         _platform = PlatformFactory.Create();
+        // Screens and devices first (before any window exists), then the rest of the health check (R-REC-5/6).
+        var screenCheck = ScreenCheck.Check(_settings, repair: true);
+        _bound = screenCheck.Bound;
+        var deviceItems = DeviceCheck.Check(_settings, repair: true);
+        AppSettingsStore.Save(_folder, _settings); // keeps screens and devices recorded at a first start
+        RunHealth(screenCheck.Items, deviceItems);
         _protected = new ProtectedFiles(Path.Combine(_folder.Root, "protected"));
         _launcher = new Launcher(_platform);
         _launcher.StateChanged += OnLaunchState;
@@ -118,12 +180,12 @@ unsafe static partial class Program
         _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return 1; }
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
         CreateScreens();
         _images = new ImageLoader();
         // Open on the first list (not a built-in collection), as the wheel did before.
         OpenCollection(Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List)));
-        _problemCount = ProblemGames().Count;
+        _problemCount = ProblemGames().Count + _health.NeedsUser;
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
 
@@ -132,7 +194,15 @@ unsafe static partial class Program
         {
             float dt = (float)frameClock.Elapsed.TotalSeconds;
             frameClock.Restart();
+            heartbeat.Beat();
+            TestFaults();
             PollEvents();
+            if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
+            {
+                Log.Info("asked to stop (update or installer)");
+                _exitCode = ExitCodes.Stopped;
+                break;
+            }
             _input.Update(Now);
             WatchGameExit();
             _launcher.Tick();
@@ -155,7 +225,6 @@ unsafe static partial class Program
             _frames++;
             if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
         }
-        Log.Info("Multiball exit");
         _folder.SaveStats(_lib);
         _images.Dispose();
         SDL_Quit();
@@ -208,12 +277,20 @@ unsafe static partial class Program
             _screens.Add(Screen.Create(Role.Playfield, new SDL_Rect { x = 100, y = 100, w = 720, h = 1280 }, "window", 0, true));
             return;
         }
-        var ordered = displays.OrderByDescending(d => (long)d.r.w * d.r.h).ToList();
-        var roles = new[] { Role.Playfield, Role.Backglass, Role.Dmd };
-        for (int i = 0; i < ordered.Count && i < roles.Length; i++)
+        // Roles come from the recorded monitors (by identity); a missing playfield monitor falls back to the biggest
+        // screen left, so the wheel keeps working on what is there.
+        var used = new HashSet<int>();
+        foreach (var role in new[] { Role.Playfield, Role.Backglass, Role.Dmd })
         {
-            var s = Screen.Create(roles[i], ordered[i].r, ordered[i].name, roles[i] == Role.Playfield ? _settings.PlayfieldRotation : 0, false);
-            Log.Info($"{roles[i]} on {ordered[i].name} ({s.OutW}x{s.OutH})");
+            int idx = -1;
+            if (_bound.TryGetValue(role, out var info))
+                idx = displays.FindIndex(d => d.r.x == info.X && d.r.y == info.Y && !used.Contains(displays.IndexOf(d)));
+            if (idx < 0 && role == Role.Playfield)
+                idx = displays.Select((d, i) => (d, i)).Where(x => !used.Contains(x.i)).OrderByDescending(x => (long)x.d.r.w * x.d.r.h).Select(x => x.i).DefaultIfEmpty(-1).First();
+            if (idx < 0) { Log.Warn($"no screen for the {role}"); continue; }
+            used.Add(idx);
+            var s = Screen.Create(role, displays[idx].r, displays[idx].name, role == Role.Playfield ? _settings.PlayfieldRotation : 0, false);
+            Log.Info($"{role} on {displays[idx].name} ({s.OutW}x{s.OutH})");
             _screens.Add(s);
         }
         TakeFocus("start");
@@ -260,7 +337,7 @@ unsafe static partial class Program
         var colId = _collections.Count > 0 ? _collections[_col].Id : null;
         var gameId = Current?.Id;
         _collections = _lib.Collections();
-        _problemCount = ProblemGames().Count;
+        _problemCount = ProblemGames().Count + _health.NeedsUser;
         int idx = _collections.FindIndex(c => c.Id == colId);
         if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
         float keepPos = _pos - _sel;
@@ -416,8 +493,15 @@ unsafe static partial class Program
             new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
         };
         var problems = ProblemGames();
-        if (problems.Count > 0) items.Add(new($"Problems ({problems.Count})", () => _menus.Add(ProblemsMenu())));
+        if (problems.Count > 0) items.Add(new($"Games hidden after failing ({problems.Count})", () => _menus.Add(ProblemsMenu())));
+        items.Add(new(() => _health.NeedsUser > 0 ? $"Health check ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
         items.Add(new("Status", () => _menus.Add(StatusMenu())));
+        items.Add(new("Make a report", () =>
+        {
+            try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
+            catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
+            _menus.Clear();
+        }));
         items.Add(new("Exit Multiball", () => _menus.Add(Menu.Confirm("Exit Multiball?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
         items.Add(new("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
         items.Add(new("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
@@ -453,6 +537,27 @@ unsafe static partial class Program
         return m;
     }
 
+    static Menu HealthMenu()
+    {
+        var m = new Menu("Health check", new[]
+        {
+            new MenuItem("Check again", () =>
+            {
+                RunHealth();
+                _problemCount = ProblemGames().Count + _health.NeedsUser;
+                _menus.RemoveAt(_menus.Count - 1);
+                _menus.Add(HealthMenu());
+            }),
+            new MenuItem("Back", null),
+        });
+        m.Lines.Add($"Checked {_health.At:HH:mm}: {_health.Items.Count(i => i.Status == HealthStatus.Ok)} fine, " +
+                    $"{_health.Items.Count(i => i.Status == HealthStatus.Repaired)} repaired, {_health.NeedsUser} need you");
+        foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok).Take(8))
+            m.Lines.Add($"{(i.Status == HealthStatus.Repaired ? "Repaired" : "Needs you")}: {i.Message}");
+        if (_health.NeedsUser == 0 && !_health.Items.Any(i => i.Status == HealthStatus.Repaired)) m.Lines.Add("Everything is fine.");
+        return m;
+    }
+
     static Menu StatusMenu()
     {
         var m = new Menu("Status", new[] { new MenuItem("Back", null) });
@@ -480,6 +585,7 @@ unsafe static partial class Program
         Log.Info(restart ? "restarting the cabinet" : "shutting down the cabinet");
         _folder.SaveStats(_lib);
         _platform.Power(restart);
+        _exitCode = ExitCodes.Power;
         _quit = true;
     }
 
@@ -532,6 +638,7 @@ unsafe static partial class Program
         try { spec = _lib.Resolve(game, option); }
         catch (Exception e) { Toast($"{game.Name}: {e.Message}", error: true); Log.Error($"cannot resolve {game.Name}: {e.Message}"); return; }
         foreach (var line in _protected.Check(spec.ProtectedFiles)) Log.Info(line);
+        CheckScreensQuietly("before the launch");
         if (!_settings.Desktop)
         {
             var list = _lib.GetList(game.List);
@@ -564,7 +671,13 @@ unsafe static partial class Program
         _folder.SaveStats(_lib);
         var clock = Stopwatch.StartNew();
         LogDisplays();
-        foreach (var s in _screens) { s.Restore(); s.Black(); }
+        CheckScreensQuietly("after the game"); // a game in exclusive full screen may have left a different mode
+        foreach (var s in _screens)
+        {
+            if (_bound.TryGetValue(s.Role, out var d)) s.Bounds = new SDL_Rect { x = d.X, y = d.Y, w = d.Width, h = d.Height };
+            s.Restore();
+            s.Black();
+        }
         _hidden = false;
         _gameExitHeld.Reset();
         _input.Reset(Now);
@@ -595,6 +708,39 @@ unsafe static partial class Program
             _launcher.ForceClose($"Exit held {_settings.ForceCloseSeconds} s");
             _gameExitHeld.Reset();
         }
+    }
+
+    // Supervisor tests: MULTIBALL_TEST_CRASH=<s> throws on the main thread after s seconds; MULTIBALL_TEST_HANG=<s>
+    // freezes it (no more frames, so no heartbeat).
+    static readonly double? _testCrash = EnvSeconds("MULTIBALL_TEST_CRASH"), _testHang = EnvSeconds("MULTIBALL_TEST_HANG");
+    static double? EnvSeconds(string name) =>
+        double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    static void TestFaults()
+    {
+        if (_testCrash is { } c && Now > c) throw new InvalidOperationException("MULTIBALL_TEST_CRASH: test crash");
+        if (_testHang is { } h && Now > h) { Log.Warn("MULTIBALL_TEST_HANG: freezing"); Thread.Sleep(Timeout.Infinite); }
+    }
+
+    static Dictionary<Role, DisplayInfo> _bound = new();
+    static HealthResult _health = new();
+
+    /// <summary>Puts drifted screens back; only says something when it changed or could not change anything.</summary>
+    static void CheckScreensQuietly(string when)
+    {
+        if (_settings.Desktop || _settings.Screens.Count == 0) return;
+        var r = ScreenCheck.Check(_settings, repair: true);
+        foreach (var kv in r.Bound) _bound[kv.Key] = kv.Value;
+        foreach (var i in r.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"screens {when}: {i.Message}");
+    }
+
+    static void RunHealth(IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
+    {
+        _health = Health.Run(_lib, _settings, _platform, repair: true,
+            screens ?? ScreenCheck.Check(_settings, repair: true).Items, devices ?? DeviceCheck.Check(_settings, repair: true));
+        Health.Save(_folder, _health);
+        foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"health: {i.Status} {i.Area}: {i.Message}");
+        Log.Info($"health check: {_health.Items.Count(i => i.Status == HealthStatus.Ok)} ok, " +
+                 $"{_health.Items.Count(i => i.Status == HealthStatus.Repaired)} repaired, {_health.NeedsUser} need you");
     }
 
     static void LogDisplays()

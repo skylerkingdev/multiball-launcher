@@ -160,6 +160,40 @@ key down in Windows; the app now ignores a key already down at start.
   0.1 s, focus on the first attempt, input passed. Captures of a game in exclusive full screen are usually black
   and are then not kept.
 
+**Milestone 3 results (2026-12-16):**
+
+- Single instance (`Local\Multiball.app` mutex), a stop event (`Local\Multiball.stop`, honored when no game runs)
+  and a heartbeat (shared memory, written every frame). Exit codes say why the app ended: 0 user exit, 1 setup
+  problem, 3 already running, 10 restart/shut down, 11 stopped.
+- **Supervisor** `multiball-watch.exe` (no SDL or Skia): starts the app, restarts it after a crash or after 45 s
+  without a frame (90 s at start) with `--after-crash` (the wheel says "Multiball restarted after a problem"), ends
+  with the app on a user exit or power action. 3 problems within 10 minutes stop the loop and show a safe screen
+  on the backglass (Try again, Restart the cabinet, Windows desktop, Save a report; flippers move, Start chooses).
+  Tested with `MULTIBALL_TEST_CRASH` (3 crashes → safe screen) and `MULTIBALL_TEST_HANG` (frozen → ended after
+  45 s → restarted), and the stop event ending both.
+- **Self-install**: `tools/Publish.ps1` builds a self-contained win-x64 folder (app + supervisor, no .NET needed).
+  `multiball install [--no-autostart] [--no-start]` stops a running Multiball, copies itself to
+  `<data>\app\<version>`, points the `app\current` junction at it, and adds Start menu and Startup shortcuts to
+  `app\current\multiball-watch.exe`; `uninstall` removes them and keeps the data. Also `status`, `health`, `report`.
+- **Screens by identity**: at the first start each role is recorded with its monitor's device path and EDID id
+  plus position, size, refresh rate and rotation (`settings.json` `screens`). Every start, before each launch and
+  after each game, a drifted monitor is set back with `ChangeDisplaySettingsEx` (`restoreScreens` turns this off);
+  roles follow the monitor, not the Windows display number. Restore itself has not been exercised (no drift yet).
+- **Cabinet devices**: known controller USB ids (LedWiz/Pinscape range, FTDI UM245R; editable in settings) are
+  recorded at the first start (here Pinscape `FAFA:00F7` and the UM245R) and checked at every start; a device in an
+  error state is restarted (needs admin), a missing one is reported with what to do.
+- **Health check** at every start, from the System menu and `multiball health`: screens, devices, each list's
+  recipe target, folders and protected files, missing games, auto-hidden games, disk space, auto-logon and the
+  Startup shortcut. Results go to `health.json`; what needs the user counts in the wheel's problem badge.
+- **Report**: System menu "Make a report", the safe screen or `multiball report` zips recent logs, settings, library,
+  stats, health, crash times and system facts (Windows, GPU driver, displays) into `reports\` and the desktop.
+- Lesson: the Claude desktop app runs commands in a packaged context, so `%LOCALAPPDATA%` writes from it land in
+  the app's private copy, and process starts through the junction fail there. Tests use `MULTIBALL_HOME`
+  outside AppData; the real install must run from a normal shell or Explorer.
+
+Not yet done on the cabinet: autostart (needs the user's OK) and auto-logon (needs the user's Windows password,
+set by the user), a real reboot, a real screen drift.
+
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 
 ## 6. Decisions (user, 2026-12-16)

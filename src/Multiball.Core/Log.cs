@@ -5,15 +5,18 @@ public static class Log
 {
     static readonly object Gate = new();
     static string? _dir;
+    static string _prefix = "multiball";
     const long MaxBytes = 5 * 1024 * 1024;
 
-    public static void Init(string dir)
+    /// <summary>Logs to &lt;dir&gt;\&lt;prefix&gt;-yyyyMMdd.log; each process uses its own prefix (the app, the supervisor).</summary>
+    public static void Init(string dir, string prefix = "multiball")
     {
         _dir = dir;
+        _prefix = prefix;
         Directory.CreateDirectory(dir);
         try
         {
-            foreach (var old in Directory.GetFiles(dir, "multiball-*.log").OrderByDescending(f => f).Skip(14))
+            foreach (var old in Directory.GetFiles(dir, $"{prefix}-*.log").OrderByDescending(f => f).Skip(14))
                 File.Delete(old);
         }
         catch { }
@@ -32,7 +35,7 @@ public static class Log
         {
             if (_dir != null)
             {
-                var path = System.IO.Path.Combine(_dir, $"multiball-{DateTime.Now:yyyyMMdd}.log");
+                var path = System.IO.Path.Combine(_dir, $"{_prefix}-{DateTime.Now:yyyyMMdd}.log");
                 try
                 {
                     if (!File.Exists(path) || new FileInfo(path).Length < MaxBytes)

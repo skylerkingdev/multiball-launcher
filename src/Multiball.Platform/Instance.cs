@@ -1,0 +1,108 @@
+using System.IO.MemoryMappedFiles;
+using System.Runtime.Versioning;
+
+namespace Multiball.Platform;
+
+/// <summary>Exit codes the app uses to tell the supervisor what happened.</summary>
+public static class ExitCodes
+{
+    /// <summary>The user chose Exit Multiball: the supervisor stops too.</summary>
+    public const int UserExit = 0;
+    /// <summary>A start problem the user must fix (no games, no screens): counted like a crash.</summary>
+    public const int Setup = 1;
+    /// <summary>The --test self-test failed.</summary>
+    public const int TestFailed = 2;
+    /// <summary>Another Multiball is already running: this one did nothing.</summary>
+    public const int AlreadyRunning = 3;
+    /// <summary>Restart or shut down was chosen: the supervisor stops (Windows is going down).</summary>
+    public const int Power = 10;
+    /// <summary>Asked to stop through the stop signal (an update or the installer).</summary>
+    public const int Stopped = 11;
+}
+
+/// <summary>
+/// One running copy (R-REC-3) and the signals between the app, the supervisor and installers, all per Windows
+/// session: a mutex per role, a stop event, and a heartbeat (the app's last frame time) the supervisor reads to
+/// notice a frozen app.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public static class Instance
+{
+    public const string AppMutex = @"Local\Multiball.app";
+    public const string WatchMutex = @"Local\Multiball.watch";
+    public const string StopEvent = @"Local\Multiball.stop";
+    const string HeartbeatName = @"Local\Multiball.heartbeat";
+
+    /// <summary>Owns the named mutex, waiting up to <paramref name="wait"/> for a previous owner to exit. Null if another keeps it.</summary>
+    public static IDisposable? Claim(string name, TimeSpan wait = default)
+    {
+        var m = new Mutex(false, name);
+        try
+        {
+            if (m.WaitOne(wait)) return new Owned(m);
+        }
+        catch (AbandonedMutexException) { return new Owned(m); } // the previous owner died holding it: ours now
+        m.Dispose();
+        return null;
+    }
+
+    public static bool IsRunning(string name)
+    {
+        if (!Mutex.TryOpenExisting(name, out var m)) return false;
+        m.Dispose();
+        return true;
+    }
+
+    /// <summary>A signal another process sets to ask the app to stop (when no game runs).</summary>
+    public static EventWaitHandle StopSignal() => new(false, EventResetMode.ManualReset, StopEvent);
+
+    /// <summary>Asks a running app to stop and waits for it. True when none runs afterwards.</summary>
+    public static bool RequestStop(TimeSpan wait)
+    {
+        if (!IsRunning(AppMutex)) return true;
+        using var e = StopSignal();
+        e.Set();
+        var until = DateTime.UtcNow + wait;
+        while (IsRunning(AppMutex) && DateTime.UtcNow < until) Thread.Sleep(200);
+        e.Reset();
+        return !IsRunning(AppMutex);
+    }
+
+    /// <summary>Written by the app every frame; read by the supervisor.</summary>
+    public sealed class Heartbeat : IDisposable
+    {
+        readonly MemoryMappedFile _map;
+        readonly MemoryMappedViewAccessor _view;
+
+        Heartbeat(MemoryMappedFile map) { _map = map; _view = map.CreateViewAccessor(0, 16); }
+
+        public static Heartbeat Create() => new(MemoryMappedFile.CreateOrOpen(HeartbeatName, 16));
+
+        /// <summary>Null when no app has created the heartbeat yet.</summary>
+        public static Heartbeat? Open()
+        {
+            try { return new Heartbeat(MemoryMappedFile.OpenExisting(HeartbeatName)); }
+            catch (FileNotFoundException) { return null; }
+        }
+
+        public void Beat() => _view.Write(0, DateTime.UtcNow.Ticks);
+
+        /// <summary>Time since the last beat; null if the app never beat.</summary>
+        public TimeSpan? Age()
+        {
+            long ticks = _view.ReadInt64(0);
+            return ticks == 0 ? null : DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc);
+        }
+
+        public void Dispose() { _view.Dispose(); _map.Dispose(); }
+    }
+
+    sealed class Owned(Mutex m) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { m.ReleaseMutex(); } catch (ApplicationException) { }
+            m.Dispose();
+        }
+    }
+}
