@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using SDL;
 using SkiaSharp;
 using static SDL.SDL3;
@@ -170,7 +170,7 @@ unsafe sealed class ImageLoader : IDisposable
 
     readonly HashSet<string> _failed = new();
     /// <summary>True if the image could not be made (unreadable file): draw something else instead.</summary>
-    public bool Failed(string path, int maxW, int maxH) => _failed.Contains($"{path}|{maxW}x{maxH}");
+    public bool Failed(string path, int maxW, int maxH) => _failed.Any(k => k.StartsWith($"{path}|{maxW}x{maxH}|", StringComparison.Ordinal));
 
     /// <summary>All textures of a screen are gone (GPU device reset): forget them so they are made again.</summary>
     public static void DropAll(Screen s)
@@ -181,8 +181,13 @@ unsafe sealed class ImageLoader : IDisposable
     }
 
     // Returns the texture if ready; otherwise queues it (once) and returns null.
-    public Tex? Get(Screen screen, string path, int maxW, int maxH) =>
-        Make(screen, $"{path}|{maxW}x{maxH}", () => DecodeScaled(path, maxW, maxH));
+    /// <summary>
+    /// A media file scaled to fit. With turn (degrees), an image whose shape does not match the box (landscape on a
+    /// portrait canvas or the other way) is turned first: such images were saved the way the rotated screen shows
+    /// them (e.g. Popper's playfield stills), while the canvas is drawn upright.
+    /// </summary>
+    public Tex? Get(Screen screen, string path, int maxW, int maxH, int turn = 0) =>
+        Make(screen, $"{path}|{maxW}x{maxH}|{turn}", () => DecodeScaled(path, maxW, maxH, turn));
 
     public Tex? Text(Screen screen, string text, float size, SKColor color) =>
         Make(screen, $"text|{size}|{color}|{text}", () => RenderText(text, size, color));
@@ -242,25 +247,77 @@ unsafe sealed class ImageLoader : IDisposable
         }
     }
 
-    static SKBitmap? DecodeScaled(string path, int maxW, int maxH)
+    static SKBitmap? DecodeScaled(string path, int maxW, int maxH, int turn = 0)
     {
-        using var src = SKBitmap.Decode(path);
-        if (src == null) return null;
+        using var decoded = SKBitmap.Decode(path);
+        if (decoded == null) return null;
+        bool mismatch = (decoded.Width > decoded.Height) != (maxW > maxH) && decoded.Width != decoded.Height;
+        using var turned = turn % 180 != 0 && mismatch ? Turn(decoded, turn) : null;
+        var src = turned ?? decoded;
         float s = Math.Min(1f, Math.Min((float)maxW / src.Width, (float)maxH / src.Height));
         var info = new SKImageInfo(Math.Max(1, (int)(src.Width * s)), Math.Max(1, (int)(src.Height * s)), SKColorType.Rgba8888, SKAlphaType.Unpremul);
         return src.Resize(info, new SKSamplingOptions(SKCubicResampler.Mitchell));
     }
 
+    /// <summary>The bitmap turned clockwise by degrees (90, 180 or 270).</summary>
+    public static SKBitmap Turn(SKBitmap src, int degrees)
+    {
+        degrees = ((degrees % 360) + 360) % 360;
+        bool swap = degrees % 180 != 0;
+        int w = src.Width, h = src.Height;
+        var dst = new SKBitmap(new SKImageInfo(swap ? h : w, swap ? w : h, src.ColorType, src.AlphaType));
+        using var c = new SKCanvas(dst);
+        c.Clear(SKColors.Transparent);
+        switch (degrees)
+        {
+            case 90: c.Translate(h, 0); break;
+            case 180: c.Translate(w, h); break;
+            case 270: c.Translate(0, w); break;
+        }
+        c.RotateDegrees(degrees);
+        using var img = SKImage.FromBitmap(src);
+        c.DrawImage(img, 0, 0, new SKSamplingOptions(SKFilterMode.Nearest));
+        return dst;
+    }
+
     static SKBitmap RenderText(string text, float size, SKColor color)
     {
-        using var font = new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), size);
-        using var paint = new SKPaint { Color = color, IsAntialias = true };
-        float w = font.MeasureText(text);
-        var bmp = new SKBitmap(new SKImageInfo(Math.Max(1, (int)Math.Ceiling(w) + 8), (int)Math.Ceiling(size * 1.4f), SKColorType.Rgba8888, SKAlphaType.Unpremul));
-        using var canvas = new SKCanvas(bmp);
-        canvas.Clear(SKColors.Transparent);
-        canvas.DrawText(text, 4, size * 1.05f, SKTextAlign.Left, font, paint);
-        return bmp;
+        // Runs of text in the first font that has their characters (Segoe UI has no ★, game names can have anything).
+        var main = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold);
+        using var probe = new SKFont(main, size);
+        var runs = new List<(string Text, SKFont Font)>();
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            SKTypeface? current = null;
+            for (int i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+            {
+                int cp = char.ConvertToUtf32(text, i);
+                var face = probe.ContainsGlyph(cp) || char.IsWhiteSpace(text, i) ? main
+                    : SKFontManager.Default.MatchCharacter("Segoe UI", SKFontStyle.Bold, null, cp) ?? main;
+                if (current != null && face != current && sb.Length > 0)
+                {
+                    runs.Add((sb.ToString(), new SKFont(current, size)));
+                    sb.Clear();
+                }
+                current = face;
+                sb.Append(char.ConvertFromUtf32(cp));
+            }
+            if (sb.Length > 0) runs.Add((sb.ToString(), new SKFont(current ?? main, size)));
+            using var paint = new SKPaint { Color = color, IsAntialias = true };
+            float w = runs.Sum(r => r.Font.MeasureText(r.Text));
+            var bmp = new SKBitmap(new SKImageInfo(Math.Max(1, (int)Math.Ceiling(w) + 8), (int)Math.Ceiling(size * 1.4f), SKColorType.Rgba8888, SKAlphaType.Unpremul));
+            using var canvas = new SKCanvas(bmp);
+            canvas.Clear(SKColors.Transparent);
+            float x = 4;
+            foreach (var (t, f) in runs)
+            {
+                canvas.DrawText(t, x, size * 1.05f, SKTextAlign.Left, f, paint);
+                x += f.MeasureText(t);
+            }
+            return bmp;
+        }
+        finally { foreach (var r in runs) r.Font.Dispose(); }
     }
 
     public void Dispose() => _requests.CompleteAdding();

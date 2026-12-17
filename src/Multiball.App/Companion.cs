@@ -308,7 +308,8 @@ unsafe static partial class Program
         });
 
         public Task<byte[]?> Thumbnail(string gameId, string type, int width) =>
-            Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g ? _lib.FindMedia(g, type) : null), width);
+            Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g ? _lib.FindMedia(g, type) : null), width,
+                type.Equals(MediaTypes.Playfield, StringComparison.OrdinalIgnoreCase) && !_settings.Desktop ? (360 - _settings.PlayfieldRotation % 360) % 360 : 0);
         public Task<string> WriteReport() => Task.Run(() => Report.Write(_folder));
 
         public Task<string?> Action(string name) => _main.Run(() => DoAction(name));
@@ -322,13 +323,14 @@ static class Thumbs
 {
     static readonly ConcurrentDictionary<string, byte[]> Cache = new();
 
-    public static async Task<byte[]?> Get(Task<string?> pathTask, int width)
+    /// <summary>turn: degrees to turn a landscape image (a playfield saved the way the rotated screen shows it).</summary>
+    public static async Task<byte[]?> Get(Task<string?> pathTask, int width, int turn = 0)
     {
         var path = await pathTask;
         if (path == null || !File.Exists(path)) return null;
-        var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{width}";
+        var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{width}|{turn}";
         if (Cache.TryGetValue(key, out var cached)) return cached;
-        var bytes = await Task.Run(() => Make(path, width));
+        var bytes = await Task.Run(() => Make(path, width, turn));
         if (bytes != null)
         {
             if (Cache.Count > 800) Cache.Clear();
@@ -337,12 +339,14 @@ static class Thumbs
         return bytes;
     }
 
-    static byte[]? Make(string path, int width)
+    static byte[]? Make(string path, int width, int turn)
     {
         try
         {
-            using var src = SKBitmap.Decode(path);
-            if (src == null) return null;
+            using var decoded = SKBitmap.Decode(path);
+            if (decoded == null) return null;
+            using var turned = turn % 180 != 0 && decoded.Width > decoded.Height ? ImageLoader.Turn(decoded, turn) : null;
+            var src = turned ?? decoded;
             int w = Math.Min(width, src.Width), h = Math.Max(1, (int)Math.Round(src.Height * (double)w / src.Width));
             using var scaled = src.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
             using var img = SKImage.FromBitmap(scaled ?? src);

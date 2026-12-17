@@ -27,7 +27,7 @@ static partial class Program
     static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
     {
         var path = _lib.FindMedia(g, type);
-        if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h);
+        if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, type == MediaTypes.Wheel ? 0 : (360 - s.Rotation % 360) % 360);
         return _images.Make(s, $"card|{type}|{g.Id}|{w}x{h}", () => type == MediaTypes.Wheel
             ? Cards.WheelTitle(w, g.Name)
             : Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.Dmd));
