@@ -184,7 +184,8 @@ unsafe static partial class Program
         SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
         _folder.Save(_lib);
         _collections = _lib.Collections();
-        if (_collections.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return ExitCodes.Setup; }
+        // No games yet (a first start): the wheel says how to add them from the companion.
+        if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
 
         _platform = PlatformFactory.Create();
         // Screens and devices first (before any window exists), then the rest of the health check (R-REC-5/6).
@@ -488,6 +489,7 @@ unsafe static partial class Program
 
     static void WheelInput(Act act, Gesture g)
     {
+        if (Current == null) return; // no games yet: only the System menu (held Exit) does anything
         switch (act)
         {
             case Act.Left when IsMove(g): Move(-1); break;
@@ -676,6 +678,16 @@ unsafe static partial class Program
             }, can),
             new MenuItem("Back", null),
         });
+        if (!Updater.Installed && Environment.ProcessPath is { } exe)
+            m.Items.Insert(0, new MenuItem("Install on this PC", () => _menus.Add(Menu.Confirm(
+                "Install Multiball Launcher? It starts with Windows and updates itself; your games and settings stay.", "Install", () =>
+                {
+                    _menus.Clear();
+                    Toast("Installing: Multiball Launcher restarts when it is done (a minute or two)", error: false);
+                    Log.Info("installing from the System menu");
+                    try { Process.Start(new ProcessStartInfo(exe, "install") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
+                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Toast($"Could not start the install: {e.Message}", error: true); }
+                }))));
         var problem = Updater.LastProblem();
         m.LiveLines = () =>
         {

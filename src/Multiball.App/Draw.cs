@@ -104,7 +104,7 @@ static partial class Program
     {
         float w = s.CanvasW, h = s.CanvasH;
         var game = Current;
-        if (game == null) return;
+        if (game == null) { DrawFirstStart(s); return; }
         float shown = WheelShown();
         if (MediaOrCard(s, game, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } bg)
         {
@@ -155,6 +155,19 @@ static partial class Program
     }
 
     // The two menu levels above the wheel: kinds of game, then the chosen kind's playlists.
+    /// <summary>No games yet: where to add them.</summary>
+    static void DrawFirstStart(Screen s)
+    {
+        float w = s.CanvasW, h = s.CanvasH;
+        s.Fill(0, 0, w, h, 8, 8, 12, 255);
+        Text(s, "Multiball Launcher", h * 0.03f, SKColors.White, 0, h * 0.3f, w, h * 0.05f);
+        Text(s, "No games yet", h * 0.02f, Dim, 0, h * 0.37f, w, h * 0.035f);
+        Text(s, "On a phone or computer on this network, open", h * 0.015f, Dim, 0, h * 0.45f, w, h * 0.028f);
+        Text(s, CompanionAddress(), h * 0.02f, SKColors.White, 0, h * 0.485f, w, h * 0.035f);
+        Text(s, "and choose Games → Add a game", h * 0.015f, Dim, 0, h * 0.525f, w, h * 0.028f);
+        Text(s, "Hold Exit (Esc) for the System menu: Pair a phone or computer shows a code to scan", h * 0.012f, Dim, w * 0.05f, h * 0.6f, w * 0.9f, h * 0.025f);
+    }
+
     static void DrawCollections(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;

@@ -7,7 +7,8 @@ namespace Multiball.App;
 
 /// <summary>
 /// Command-line verbs (multiball.exe &lt;verb&gt;), the PinBot way: per-user install with no admin and no installer.
-///   install [--no-autostart] [--no-start]   copy this build to app\&lt;version&gt;, point app\current at it,
+///   install [--no-autostart] [--no-start]   copy this build (or, from the one-file MultiballLauncher.exe, this
+///                                           version's signed release) to app\&lt;version&gt;, point app\current at it,
 ///                                           Start menu and desktop shortcuts, start with Windows (Startup folder), start it
 ///   uninstall                               stop, remove shortcuts and app\ (library, media and logs stay)
 ///   status                                  installed version, running, autostart, auto-logon
@@ -78,8 +79,19 @@ static class Commands
     static int Install(DataFolder f, bool autostart, bool start)
     {
         var source = AppContext.BaseDirectory.TrimEnd('\\');
+        string? fetched = null;
         if (!File.Exists(Path.Combine(source, "multiball-watch.exe")))
-            throw new InvalidOperationException($"{source} has no multiball-watch.exe: install from a published build (tools\\Publish.ps1)");
+        {
+            // The one-file download (MultiballLauncher.exe) carries no supervisor: install this version's signed release.
+            fetched = Path.Combine(f.Root, "updates", "install");
+            source = Updater.FetchForInstall(AppSettingsStore.Load(f).UpdateFeed, Version, fetched).GetAwaiter().GetResult();
+        }
+        try { return InstallFrom(f, source, autostart, start); }
+        finally { if (fetched != null) try { Directory.Delete(fetched, recursive: true); } catch (IOException) { } }
+    }
+
+    static int InstallFrom(DataFolder f, string source, bool autostart, bool start)
+    {
         var target = Path.Combine(AppDir(f), Version);
         bool fromInstalled = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
                              || string.Equals(Junction.Resolve(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);

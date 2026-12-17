@@ -12,7 +12,8 @@ Status: **milestone 6** (self-updates) done: version 1 is feature complete and r
   Multiball.App (the wheel: `multiball.exe`), Multiball.Watch (the supervisor: `multiball-watch.exe`),
   Multiball.Web (the companion server and page)
 - `tests/`: xunit tests and a fake game used by the launcher tests
-- `tools/Publish.ps1`: self-contained build of app + supervisor into `publish\multiball`
+- `tools/Publish.ps1`: self-contained build of app + supervisor into `publish\multiball`, and the one-file download
+  `publish\MultiballLauncher.exe`
 - `tools/Release.ps1`, `tools/Multiball.Sign`: zip, sign and publish a release (see Updates and releases)
 - `profiles/`, `tools/Release-Profiles.ps1`: game profiles and their publishing (see Game profiles)
 - `keys/update-signing.pub`: the release key's public half (the private half is never committed)
@@ -49,6 +50,14 @@ and removed files go to the archive (Cabinet → Archive) and can be put back. A
 Test launch and Remove game.
 
 ## Install
+
+Download `MultiballLauncher.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
+and run it: nothing to install, no .NET needed. With no games yet it shows the companion's address; add games there
+(Games → Add a game). To have it start with Windows and update itself: System menu (hold Exit) → Status and upkeep →
+Updates → Install on this PC, or `MultiballLauncher.exe install`. Both fetch the matching signed release and install
+that (the release zip; the one-file exe is not what updates use).
+
+From the source:
 
 ```powershell
 tools\Publish.ps1

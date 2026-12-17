@@ -32,8 +32,14 @@ static class ProfileUpdates
     {
         _folder = folder;
         _settings = settings;
-        var builtIn = Path.Combine(AppContext.BaseDirectory, "profiles", ProfileSigning.BundleName);
-        try { if (File.Exists(builtIn)) Current = ProfileBundle.Parse(File.ReadAllText(builtIn)); }
+        // Built in: inside the exe (a published build), or next to it (0.9.11 kept them there).
+        try
+        {
+            using var res = typeof(ProfileUpdates).Assembly.GetManifestResourceStream(ProfileSigning.BundleName);
+            var builtIn = Path.Combine(AppContext.BaseDirectory, "profiles", ProfileSigning.BundleName);
+            if (res != null) Current = ProfileBundle.Parse(new StreamReader(res).ReadToEnd());
+            else if (File.Exists(builtIn)) Current = ProfileBundle.Parse(File.ReadAllText(builtIn));
+        }
         catch (JsonException e) { Log.Warn($"profiles: the built-in ones are unreadable: {e.Message}"); }
         // A downloaded bundle is trusted only with its signature (the data folder is not as safe as the app folder).
         if (ReadSigned(File.Exists(Path.Combine(CacheDir, ProfileSigning.ManifestName)) ? File.ReadAllText(Path.Combine(CacheDir, ProfileSigning.ManifestName)) : null,

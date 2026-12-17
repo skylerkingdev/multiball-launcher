@@ -12,6 +12,11 @@
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The game profiles of this build (tools\Publish.ps1 builds the bundle from profiles\ first). -->
+    <EmbeddedResource Include="..\..\publish\profiles-bundle\multiball-profiles.json" LogicalName="multiball-profiles.json"
+                      Condition="Exists('..\..\publish\profiles-bundle\multiball-profiles.json')" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
     <ProjectReference Include="..\Multiball.Launch\Multiball.Launch.csproj" />
     <ProjectReference Include="..\Multiball.Platform\Multiball.Platform.csproj" />
