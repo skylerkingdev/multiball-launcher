@@ -232,6 +232,43 @@ set by the user), a real reboot, a real screen drift.
 - Not yet tested: a real phone on the Wi-Fi (needs the owner), power actions from the companion (tested with
   `--no-power`).
 
+**Milestone 5 results (2026-12-16):**
+
+- **Placement rules** are data on each list (`placement`: file name patterns, `;`-separated, to a folder that may use
+  `{GameFolder}`, `{Rom}`, `{Name}` and the game's values; an empty folder means "leave out"). The game file itself
+  (the list's source pattern) always goes to its own folder `<chosen folder>\<file name>\`. A list whose recipe runs
+  `VPinballX*` gets starting rules once: table extras (`*.directb2s`, `*.vbs`, `*.ini`, …) next to the table, and,
+  when VPX's `VPinballX.ini` names `PinMAMEPath`, `*.zip` to its `roms`, colour files (`*.cRZ`, `*.cROM`, `*.pal`,
+  `*.pac`, `*.vni`) to `altcolor\{Rom}` and `*.nv` to `nvram`. A file no rule covers is asked about once; the
+  answer becomes a rule (editable on the Lists page).
+- **New game from files**: name, maker and year come from the file name (`Name (Maker Year)`), the ROM from the
+  table's script (`cGameName`, read from the `.vbs` or straight from the `.vpx`) or a single ROM zip. A zip that
+  holds a table is unpacked and placed piece by piece; any other zip is one file (a ROM). One game at a time.
+- **Uploads** (`Uploads`, `uploads\` in the data folder): 8 MB chunks, each with its SHA-256 (refused and resent
+  when damaged), written at their offset, so a chunk resent after a drop just overwrites; the whole file's SHA-256 is
+  checked before it can be placed. The page hashes in plain JS (WebCrypto needs https). A dropped connection is
+  retried with backoff from where the cabinet got to; after a reload, choosing the same file carries on, and finished
+  uploads not yet placed are offered again. Unfinished uploads are dropped after 3 days.
+- **Placing** moves files with a rename on the same drive (a copy to a temporary name and a rename otherwise), so a
+  table is never half written. Files it would replace are archived first. While a game runs nothing is moved: the
+  job waits and runs when the wheel is back (Cabinet → Recent work).
+- **Archive** (`archive\<date>-<id>\` with a manifest of where each file came from): replaced files, removed files and
+  removed games (their folder, plus ROMs and other files placed for them unless another game uses them, and the
+  game's library record). "Put back" restores files and the game as it was (what is there now is archived first);
+  "Delete" is the only thing that deletes for good.
+- **Files** page per game: its own folder when it is alone in it (else only its same-named files), plus files placed
+  elsewhere; download (with resume) and remove any but the table itself; add files (new versions replace, archived).
+- **Test launch** from the companion: starts the game, waits for its window, lets the first capture run, asks it to
+  close, and shows "Started, window up after N s, closed cleanly" (or what went wrong) on every open page.
+- Tested on the cabinet with a hidden "Upload test" list in the test data folder (its own tables and ROM folders, so
+  the real `Tables 10.9` and PinMAME folders were not touched): Barracora's 222 MB table, 38 MB backglass and ROM
+  went up, were named and placed by the rules (ROM `barra_l1` read from the table), an `.rtf` was asked about once;
+  test launch: window up after 2.7 s, captured, closed cleanly, focus back on the first attempt. A 700 MB upload with
+  Multiball restarted at 152 MB resumed and passed its checksum. A zip bundle placed while a game ran waited and was
+  placed 4 s after the game ended. Replace, remove file, remove game and put back all round-tripped.
+- Not done: dropping whole folders (files and zips only), upload progress on other open pages (only the uploading
+  page shows it), a real phone, an upload over Wi-Fi.
+
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 
 ## 6. Decisions (user, 2026-12-16)

@@ -1,0 +1,116 @@
+using System.Security.Cryptography;
+using System.Text;
+using Multiball.Core;
+using Multiball.Web;
+using Xunit;
+
+namespace Multiball.Tests;
+
+public class SetupTests
+{
+    [Fact]
+    public void Names_are_read_from_file_names()
+    {
+        Assert.Equal(("Medieval Madness", "Williams", 1997), Placement.ParseName("Medieval Madness (Williams 1997) VPW 1.2"));
+        Assert.Equal(("Jack-Bot", "Williams", 1995), Placement.ParseName("Jack-Bot (Williams, 1995)"));
+        var plain = Placement.ParseName("my_table_v2");
+        Assert.Equal("my table v2", plain.Name);
+        Assert.Null(plain.Year);
+    }
+
+    [Fact]
+    public void Rules_match_and_fill_placeholders()
+    {
+        var list = new GameList { Placement = { new() { Pattern = "*.directb2s;*.vbs", Target = "{GameFolder}" }, new() { Pattern = "*.zip", Target = @"C:\PinMAME\roms" } } };
+        Assert.Equal("{GameFolder}", Placement.Match(list, "Table.VBS")!.Target);
+        Assert.Equal(@"C:\PinMAME\roms", Placement.Match(list, "mm_109c.zip")!.Target);
+        Assert.Null(Placement.Match(list, "readme.rtf"));
+        var values = new Dictionary<string, string> { ["GameFolder"] = @"C:\Tables\MM", ["Rom"] = "mm_109c" };
+        Assert.Equal(@"C:\PinMAME\altcolor\mm_109c", Placement.ResolveTarget(@"C:\PinMAME\altcolor\{Rom}", values));
+        Assert.Null(Placement.ResolveTarget(@"C:\PinMAME\altcolor\{Rom}", new Dictionary<string, string>()));
+    }
+
+    [Fact]
+    public void The_rom_is_found_in_a_table_script()
+    {
+        using var t = new TempDir();
+        var vpx = Path.Combine(t.Path, "t.vpx");
+        var bytes = new byte[5 << 20];
+        Encoding.Latin1.GetBytes("Const cGameName = \"mm_109c\"").CopyTo(bytes, (4 << 20) - 10); // across a read boundary
+        File.WriteAllBytes(vpx, bytes);
+        Assert.Equal("mm_109c", Placement.FindRom(vpx));
+    }
+
+    [Fact]
+    public void A_game_owns_its_folder_only_when_alone_in_it()
+    {
+        using var t = new TempDir();
+        var root = Path.Combine(t.Path, "Tables");
+        Directory.CreateDirectory(Path.Combine(root, "A"));
+        Directory.CreateDirectory(Path.Combine(root, "Shared"));
+        var lib = new Library(new LibraryData(), new StatsData());
+        lib.Data.Lists.Add(new GameList { Id = "vpx", Recipe = "vpx", Sources = { new FolderSource { Folder = root, Pattern = "*.vpx" } } });
+        var a = new Game { Id = "a", List = "vpx", File = Path.Combine(root, "A", "a.vpx") };
+        var b = new Game { Id = "b", List = "vpx", File = Path.Combine(root, "Shared", "b.vpx") };
+        var c = new Game { Id = "c", List = "vpx", File = Path.Combine(root, "Shared", "c.vpx") };
+        var top = new Game { Id = "d", List = "vpx", File = Path.Combine(root, "d.vpx") };
+        lib.Data.Games.AddRange(new[] { a, b, c, top });
+        Assert.Equal(Path.Combine(root, "A"), Placement.GameFolder(lib, a));
+        Assert.Null(Placement.GameFolder(lib, b));
+        Assert.Null(Placement.GameFolder(lib, top)); // the list's own folder is never a game's folder
+    }
+
+    [Fact]
+    public void Archive_stashes_and_restores()
+    {
+        using var t = new TempDir();
+        var game = Path.Combine(t.Path, "Tables", "A");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(game, "a.vpx"), "v1");
+        File.WriteAllText(Path.Combine(game, "a.ini"), "ini");
+        var archive = new FileArchive(Path.Combine(t.Path, "archive"));
+        var e = archive.Stash(new[] { game }, "removed")!;
+        Assert.Equal(2, e.Files.Count);
+        Assert.False(Directory.Exists(game));
+        File.WriteAllText(Path.Combine(t.Path, "other.txt"), "x");
+        Assert.Null(archive.Stash(new[] { Path.Combine(t.Path, "nothing.txt") }, "none"));
+
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(game, "a.vpx"), "v2");
+        archive.Restore(e.Id);
+        Assert.Equal("v1", File.ReadAllText(Path.Combine(game, "a.vpx")));
+        // what was there is archived in turn, not lost
+        var replaced = Assert.Single(archive.Entries());
+        Assert.Equal("v2", File.ReadAllText(archive.StoredPath(replaced.Id, replaced.Files[0].Stored)!));
+        archive.Delete(replaced.Id);
+        Assert.Empty(archive.Entries());
+    }
+
+    [Fact]
+    public async Task Uploads_resume_and_check_their_hash()
+    {
+        using var t = new TempDir();
+        var uploads = new Uploads(Path.Combine(t.Path, "uploads"));
+        var data = RandomNumberGenerator.GetBytes(100_000);
+        var u = uploads.Create("../evil/Table.vpx", data.Length, "test");
+        Assert.Equal("Table.vpx", u.Name);
+
+        await uploads.WriteChunk(u.Id, 0, new MemoryStream(data, 0, 60_000), Hex(data.AsSpan(0, 60_000)), default);
+        // a gap is refused; the client asks where to resume
+        await Assert.ThrowsAsync<InvalidOperationException>(() => uploads.WriteChunk(u.Id, 70_000, new MemoryStream(data, 70_000, 30_000), null, default));
+        Assert.Equal(60_000, uploads.Get(u.Id)!.Received);
+        // a damaged chunk is refused
+        await Assert.ThrowsAsync<InvalidDataException>(() => uploads.WriteChunk(u.Id, 60_000, new MemoryStream(new byte[40_000]), Hex(data.AsSpan(60_000)), default));
+        // sending a chunk again overwrites from its offset
+        await uploads.WriteChunk(u.Id, 50_000, new MemoryStream(data, 50_000, 50_000), Hex(data.AsSpan(50_000)), default);
+        var done = await uploads.Complete(u.Id, Hex(data));
+        Assert.Equal("ready", done.State);
+        Assert.Equal(data, File.ReadAllBytes(uploads.DataPath(u.Id)));
+
+        var bad = uploads.Create("x.zip", 3, null);
+        await uploads.WriteChunk(bad.Id, 0, new MemoryStream(new byte[] { 1, 2, 3 }), null, default);
+        Assert.Equal("failed", (await uploads.Complete(bad.Id, Hex(new byte[] { 9 }))).State);
+    }
+
+    static string Hex(ReadOnlySpan<byte> b) => Convert.ToHexString(SHA256.HashData(b));
+}

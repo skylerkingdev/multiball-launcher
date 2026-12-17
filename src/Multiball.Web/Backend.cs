@@ -26,18 +26,69 @@ public interface ICompanionBackend
     Task<string?> Action(string name);
     /// <summary>Shows a pairing code on the cabinet's screens.</summary>
     void ShowPairingCode(string code, DateTime expiresUtc);
+
+    // Game setup and files (milestone 5)
+    Task<PlanDto> Plan(PlanRequest request);
+    Task<CommitResult> Commit(PlanRequest request);
+    Task<string?> AddRule(string listId, PlacementRuleDto rule);
+    Task<string?> DeleteRule(string listId, int index);
+    Task<GameFilesDto?> GameFiles(string gameId);
+    /// <summary>The full path of a file the game owns (for download), or null.</summary>
+    Task<string?> GameFilePath(string gameId, string path);
+    Task<string?> RemoveGameFile(string gameId, string path);
+    Task<string?> RemoveGame(string gameId);
+    Task<string?> TestLaunch(string gameId);
+    Task<List<ArchiveEntryDto>> Archive();
+    Task<string?> RestoreArchive(string id);
+    Task<string?> DeleteArchive(string id);
 }
+
+public sealed class PlanRequest
+{
+    /// <summary>A new game in this list…</summary>
+    public string? List { get; set; }
+    /// <summary>…or files for this existing game.</summary>
+    public string? GameId { get; set; }
+    public List<string> Uploads { get; set; } = new();
+    /// <summary>For a new game: the folder (below the list's source folder) its own folder goes in.</summary>
+    public string? Parent { get; set; }
+    public string? Name { get; set; }
+    public string? Manufacturer { get; set; }
+    public int? Year { get; set; }
+    public string? Rom { get; set; }
+}
+
+public sealed record PlanItem(string Key, string Name, long Size, string? Pattern, string? Destination, bool Replaces, bool Skip, bool Unknown, bool Main);
+
+public sealed record PlanDto(
+    string? Error, bool IsNew, string? GameId, string? List, string? Name, string? Manufacturer, int? Year, string? Rom,
+    string? GameFolder, string? Parent, List<string> Parents, List<PlanItem> Items, List<string> Targets, bool GameRunning);
+
+public sealed record CommitResult(string? Error, bool Queued, string? GameId, int Placed, int Archived);
+
+public sealed record PlacementRuleDto(string Pattern, string Target);
+
+public sealed record GameFileDto(string Path, string Name, long Size, DateTime Modified, bool Outside);
+
+public sealed record GameFilesDto(string GameId, string Name, string? Folder, bool OwnFolder, List<GameFileDto> Files);
+
+public sealed record ArchiveEntryDto(string Id, DateTime At, string Reason, long Size, List<string> Files);
+
+public sealed record JobDto(string Id, string What, string State, string? Message, string? GameId, DateTime At);
+
+public sealed record TestDto(string GameId, string Name, string Phase, double? WindowAfter, bool? Clean, string? Message, DateTime At);
 
 public sealed record StatusDto(
     string Version, string Cabinet, string Address, DateTime StartedAt,
     string State, GameRef? Game, DateTime? GameSince, string? PendingAction,
-    int Games, int Lists, int Unseen, int NeedsUser, bool PowerActions, string? Toast);
+    int Games, int Lists, int Unseen, int NeedsUser, bool PowerActions, string? Toast,
+    List<JobDto> Jobs, TestDto? Test);
 
 public sealed record GameRef(string Id, string Name);
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists);
 
-public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture);
+public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement);
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,

@@ -1,6 +1,8 @@
 // Multiball companion: one page, four views (Games, Lists, Problems, Cabinet), live over a WebSocket.
 // Plain modules, no build step: the cabinet serves these files as they are.
 
+import { upload, size } from './upload.js';
+
 const $ = (sel, el = document) => el.querySelector(sel);
 const main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,6 +16,7 @@ const S = {
   tab: location.hash.slice(1) || 'games',
   me: null, status: null, library: null, problems: null, devices: null,
   list: localStorage.getItem('mb.list') || '', search: '', filter: 'all', openPlaylist: null,
+  add: null, files: null, archive: null,
 };
 
 // ---------------------------------------------------------------- server
@@ -46,6 +49,7 @@ const loaders = {
   library: async () => (S.library = await api('GET', '/api/library')),
   problems: async () => (S.problems = await api('GET', '/api/problems')),
   devices: async () => (S.devices = await api('GET', '/api/devices')),
+  archive: async () => (S.archive = await api('GET', '/api/archive')),
 };
 
 async function load(...what) {
@@ -63,8 +67,14 @@ function connect() {
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
-    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices));
+    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive));
     try { await load(...wanted); } catch { return; }
+    if (S.tab === 'games' && (S.add || S.files)) {
+      // These views hold typed values and uploads in progress: update their live parts only.
+      if (S.add && wanted.includes('status')) updateTrial();
+      if (S.files && wanted.includes('library') && !dialogOpen()) renderFiles();
+      return;
+    }
     if (wanted.some(k => viewNeeds[S.tab].includes(k)) && !dialogOpen()) render();
   };
   socket.onclose = () => {
@@ -73,7 +83,7 @@ function connect() {
     retry = Math.min(retry * 2, 5000);
   };
 }
-const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices'] };
+const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive'] };
 async function refreshAll() { await attempt(() => load('status', 'library', 'problems')); render(); }
 const dialogOpen = () => $('#dialog').open;
 
@@ -140,6 +150,8 @@ function thumb(g, w = 160) {
 function renderGames() {
   const lib = S.library;
   if (!lib) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
+  if (S.add) return renderAdd();
+  if (S.files) return renderFiles();
   if (S.list && !lib.lists.some(l => l.id === S.list)) S.list = '';
   const q = S.search.trim().toLowerCase();
   const games = lib.games.filter(g =>
@@ -150,7 +162,7 @@ function renderGames() {
   const fchip = (id, name) => `<button class="chip ${S.filter === id ? 'active' : ''}" data-filter="${id}">${name}</button>`;
   main.innerHTML = `
     <div class="chips">${chip('', 'All lists', lib.games.filter(g => !g.missing).length)}${lib.lists.map(l => chip(l.id, l.name, l.count)).join('')}</div>
-    <div class="toolbar"><input type="search" id="search" placeholder="Search games" value="${esc(S.search)}"></div>
+    <div class="toolbar"><input type="search" id="search" placeholder="Search games" value="${esc(S.search)}">${lib.lists.some(l => l.canAdd) ? '<button class="btn primary" data-action="addGame">Add a game</button>' : ''}</div>
     <div class="chips">${fchip('all', 'All')}${fchip('fav', 'Favorites')}${fchip('hidden', 'Hidden')}${lib.games.some(g => g.missing) ? fchip('missing', 'Missing files') : ''}</div>
     <p class="muted small">${games.length} game${games.length === 1 ? '' : 's'}</p>
     <ul class="games">${games.map(g => `
@@ -223,8 +235,14 @@ function openGame(g) {
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
+    ${g.file ? `<div class="row wrap"><button class="btn small" value="files" formnovalidate>Files</button><button class="btn small" value="addfiles" formnovalidate>Add files</button>
+      <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove game</button></div>` : ''}
     <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
-    async () => {
+    async how => {
+      if (how === 'files') { S.files = { id: g.id }; return true; }
+      if (how === 'addfiles') { S.add = newAdd(g.list, g.id); return true; }
+      if (how === 'test') { S.add = { ...newAdd(g.list, g.id), done: { gameId: g.id, name: g.name } }; startTest(g.id); return true; }
+      if (how === 'remove') { removeGame(g); return false; }
       const f = $('#dialog-body');
       const year = f.year.value ? parseInt(f.year.value, 10) : null;
       const ok = await attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, {
@@ -259,6 +277,10 @@ function renderLists() {
         <div class="row"><div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${l.count} games</div></div></div>
         <label class="switch"><span>On the wheel</span><input type="checkbox" data-listhide="${esc(l.id)}" ${l.hidden ? '' : 'checked'}></label>
         <label class="switch"><span>Capture screens of games without pictures</span><input type="checkbox" data-listcapture="${esc(l.id)}" ${l.capture ? 'checked' : ''}></label>
+        ${l.canAdd ? `<details><summary class="muted small">Where added files go (${l.placement.length} rule${l.placement.length === 1 ? '' : 's'})</summary>
+          ${l.placement.map((r, i) => `<div class="row rule"><code class="grow">${esc(r.pattern)}</code><span class="muted small grow">${r.target ? esc(placeName(r.target)) : 'left out'}</span>
+            <button class="icon-btn" data-action="deleteRule" data-list="${esc(l.id)}" data-i="${i}" aria-label="Remove rule">×</button></div>`).join('')}
+          <button class="btn small" data-action="addRule" data-list="${esc(l.id)}">Add a rule</button></details>` : ''}
       </div>`).join('')}
     <h2>Playlists</h2>
     ${lib.playlists.length ? '' : '<p class="muted">No playlists yet.</p>'}
@@ -365,6 +387,284 @@ function confirmDialog(title, text, yes, run, danger = false) {
     <div class="buttons"><button class="btn" value="cancel">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" value="yes">${esc(yes)}</button></div>`, run);
 }
 
+// Adding games and files -------------------------------------------------
+// Files upload as soon as they are chosen; once all are on the cabinet it says where each will go (the list's rules),
+// asks about files no rule covers, and places them when told to. Then the game can be test launched.
+
+const placeName = t => t === '{GameFolder}' ? "The game's folder" : t.replace('{GameFolder}', "game's folder").replace('{Rom}', '<ROM>');
+
+function newAdd(list, gameId = null) {
+  const lists = S.library.lists.filter(l => l.canAdd);
+  return { list: list || lists[0]?.id, gameId, files: [], plan: null, form: {}, busy: false, done: null, error: null };
+}
+
+function renderAdd() {
+  const a = S.add;
+  const g = a.gameId ? game(a.gameId) : null;
+  const lists = S.library.lists.filter(l => l.canAdd);
+  const uploading = a.files.some(f => f.state !== 'ready' && f.state !== 'failed');
+  main.innerHTML = `
+    <button class="btn small" data-action="closeAdd">‹ Games</button>
+    <h2>${g ? `Add files to ${esc(g.name)}` : 'Add a game'}</h2>
+    ${a.done ? '' : `
+    ${g ? '' : `<label class="field"><span>List</span><select id="addlist">${lists.map(l => `<option value="${esc(l.id)}" ${l.id === a.list ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`}
+    <label class="drop" id="drop">
+      <input type="file" id="pick" multiple hidden>
+      <b>Choose files</b> or drop them here
+      <span class="muted small">${g ? 'New versions replace the old ones (kept in the archive).' : 'The table file and its extras: backglass, ROM, a zip with all of them…'} Big files are fine: a dropped connection carries on where it stopped.</span>
+    </label>
+    <ul class="uploads">${a.files.map((f, i) => `
+      <li><div class="grow"><div class="name">${esc(f.file.name)}</div>
+        <div class="bar ${f.state}"><i style="width:${f.size ? Math.round(100 * f.sent / f.size) : 100}%"></i></div>
+        <div class="muted small">${esc(f.state === 'ready' ? `${size(f.size)} · on the cabinet` : f.state === 'failed' ? f.error : `${size(f.sent)} of ${size(f.size)}${f.note ? ` · ${f.note}` : ''}`)}</div></div>
+        <button class="icon-btn" data-action="dropUpload" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>
+    ${pendingNote()}
+    <div id="plan">${a.plan ? planHtml(a.plan) : uploading ? '<p class="muted small">Waiting for the uploads to finish…</p>' : ''}</div>`}
+    ${a.done ? doneHtml() : ''}`;
+  const pick = $('#pick'), drop = $('#drop');
+  if (pick) {
+    pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); };
+  }
+  const sel = $('#addlist');
+  if (sel) sel.onchange = () => { a.list = sel.value; a.plan = null; replan(); };
+  for (const el of main.querySelectorAll('[data-form]')) el.oninput = el.onchange = () => { a.form[el.dataset.form] = el.value; if (el.dataset.form === 'rom' || el.dataset.form === 'parent') replanSoon(); };
+  for (const el of main.querySelectorAll('[data-place]')) el.onchange = () => placeUnknown(el);
+}
+
+function pendingNote() {
+  // Uploads the cabinet holds but this page lost (a reload): the same file chosen again continues them.
+  const mine = new Set(S.add.files.map(f => f.id).filter(Boolean));
+  const left = (S.add.pending || []).filter(u => u.state === 'uploading' && !mine.has(u.id));
+  const ready = (S.add.pending || []).filter(u => u.state === 'ready' && !mine.has(u.id));
+  return (left.length ? `<p class="muted small">Unfinished on the cabinet: ${left.map(u => `${esc(u.name)} (${Math.round(100 * u.received / Math.max(1, u.size))}%)`).join(', ')}. Choose the same file again to carry on.</p>` : '')
+    + (ready.length ? `<div class="card"><div class="muted small">Already uploaded, not placed yet:</div>${ready.map(u => `
+      <div class="row rule"><span class="grow">${esc(u.name)} <span class="muted small">${size(u.size)}</span></span>
+      <button class="btn small" data-action="useUpload" data-id="${esc(u.id)}">Use</button><button class="icon-btn" data-action="forgetUpload" data-id="${esc(u.id)}" aria-label="Delete">×</button></div>`).join('')}</div>` : '');
+}
+
+function planHtml(p) {
+  const a = S.add;
+  if (p.error && !p.items.length) return `<p class="tag bad">${esc(p.error)}</p>`;
+  const v = k => a.form[k] ?? p[k] ?? '';
+  return `
+    ${p.isNew ? `
+    <h3>The game</h3>
+    <label class="field"><span>Name</span><input type="text" data-form="name" value="${esc(v('name'))}"></label>
+    <div class="row">
+      <label class="field grow"><span>Manufacturer</span><input type="text" data-form="manufacturer" value="${esc(v('manufacturer'))}"></label>
+      <label class="field" style="width:110px"><span>Year</span><input type="number" data-form="year" value="${esc(v('year'))}"></label>
+    </div>
+    <label class="field"><span>Goes in</span><select data-form="parent">${p.parents.map(x => `<option value="${esc(x)}" ${x === (a.form.parent ?? p.parent) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <p class="muted small">Its own folder: ${esc(p.gameFolder)}</p>` : ''}
+    <label class="field"><span>ROM name</span><input type="text" data-form="rom" value="${esc(v('rom'))}" placeholder="none"></label>
+    <h3>Where the files go</h3>
+    <ul class="placements">${p.items.map(i => `
+      <li class="${i.unknown ? 'ask' : ''}"><div class="name">${esc(i.name)} <span class="muted small">${size(i.size)}</span></div>
+      ${i.unknown ? `<label class="field"><span>No rule for this kind of file yet. Put ${esc(extOf(i.name))} files:</span><select data-place="${esc(extOf(i.name))}">
+          <option value="">Choose…</option>${p.targets.map(t => `<option value="${esc(t)}">${esc(placeName(t))}</option>`).join('')}
+          <option value="!other">Another folder…</option><option value="!skip">Leave them out</option></select></label>`
+        : i.skip ? '<div class="muted small">left out</div>'
+        : i.destination ? `<div class="muted small">${esc(i.destination)}${i.replaces ? ' <span class="tag warn">replaces a file (kept in the archive)</span>' : ''}</div>`
+        : '<div class="tag bad">needs the ROM name</div>'}</li>`).join('')}</ul>
+    ${p.gameRunning ? '<p class="tag warn">A game is running on the cabinet: the files are placed once it ends.</p>' : ''}
+    ${p.error ? `<p class="tag bad">${esc(p.error)}</p>` : ''}
+    <button class="btn primary" data-action="commitAdd" ${p.error || a.busy ? 'disabled' : ''}>${a.busy ? 'Placing…' : p.isNew ? 'Add to the cabinet' : 'Place the files'}</button>`;
+}
+
+const extOf = n => { const m = /\.[^.]+$/.exec(n); return m ? `*${m[0].toLowerCase()}` : n; };
+
+function doneHtml() {
+  const d = S.add.done;
+  return `
+    <div class="card"><div class="title">${esc(d.queued ? 'Waiting for the game on the cabinet to end' : `${d.name ?? 'The game'} is on the cabinet`)}</div>
+    <p class="muted small">${d.queued ? 'The files are placed as soon as the cabinet is back on the wheel (see Cabinet).' : d.placed != null ? `${d.placed} file(s) placed${d.archived ? `, ${d.archived} old file(s) kept in the archive` : ''}.` : ''}</p>
+    ${d.gameId ? `<div id="trial">${trialHtml()}</div>` : ''}
+    <div class="row wrap">${d.gameId ? '<button class="btn" data-action="openDone">Open the game</button>' : ''}<button class="btn" data-action="addAnother">Add another</button></div></div>`;
+}
+
+function trialHtml() {
+  const d = S.add?.done, t = S.status?.test;
+  if (!d?.gameId) return '';
+  if (!t || t.gameId !== d.gameId || !S.add.testing) return `<p>Start it once on the cabinet to check it works: it closes by itself.</p><button class="btn primary" data-action="testDone" ${S.status?.state !== 'wheel' ? 'disabled' : ''}>Test launch</button>`;
+  const phase = { starting: 'Starting on the cabinet…', playing: t.message, closing: 'Closing it…' }[t.phase];
+  if (t.phase !== 'done') return `<p class="big-state">${esc(phase || '…')}</p>`;
+  return `<p class="tag ${t.clean ? 'ok' : 'bad'}">${esc(t.message)}</p><button class="btn" data-action="testDone">Test again</button>`;
+}
+
+function updateTrial() { const el = $('#trial'); if (el) el.innerHTML = trialHtml(); }
+
+async function startTest(id) {
+  S.add.testing = true;
+  if (!await attempt(() => api('POST', `/api/games/${encodeURIComponent(id)}/test`))) S.add.testing = false;
+  updateTrial();
+}
+
+function addFiles(list) {
+  const a = S.add;
+  for (const file of list) {
+    if (a.files.some(f => f.file.name === file.name && f.file.size === file.size)) continue;
+    const f = { file, size: file.size, sent: 0, state: 'uploading', note: '', id: null, ctl: new AbortController() };
+    a.files.push(f);
+    let last = 0;
+    upload(file, p => {
+      Object.assign(f, { sent: p.sent, state: p.state === 'ready' ? 'ready' : p.state, note: p.note || '' });
+      const now = Date.now();
+      if (now - last > 250 || p.state === 'ready') { last = now; if (S.add === a && !$('#plan input:focus')) renderAdd(); }
+    }, f.ctl.signal).then(id => { f.id = id; f.state = 'ready'; if (S.add === a) replan(); })
+      .catch(e => { f.state = 'failed'; f.error = e.message; if (S.add === a) renderAdd(); });
+  }
+  renderAdd();
+}
+
+let replanTimer;
+function replanSoon() { clearTimeout(replanTimer); replanTimer = setTimeout(replan, 600); }
+
+async function replan() {
+  const a = S.add;
+  if (!a || a.done) return;
+  const ready = a.files.filter(f => f.state === 'ready' && f.id);
+  if (!ready.length || a.files.some(f => f.state !== 'ready' && f.state !== 'failed')) { a.plan = null; return renderAdd(); }
+  try { a.plan = await api('POST', '/api/setup/plan', request()); }
+  catch (e) { a.plan = { error: e.message, items: [] }; }
+  if (S.add === a) renderAdd();
+}
+
+function request() {
+  const a = S.add, f = a.form;
+  return {
+    list: a.gameId ? null : a.list, gameId: a.gameId, uploads: a.files.filter(x => x.state === 'ready').map(x => x.id),
+    name: f.name || null, manufacturer: f.manufacturer || null, year: f.year ? parseInt(f.year, 10) : null,
+    rom: f.rom || null, parent: f.parent || null,
+  };
+}
+
+async function placeUnknown(sel) {
+  const a = S.add, pattern = sel.dataset.place;
+  let target = sel.value;
+  if (!target) return;
+  if (target === '!skip') target = '';
+  if (target === '!other') {
+    target = prompt(`Full folder path for ${pattern} files (you can use {Rom} for the ROM name):`, '') ?? '';
+    if (!target) return renderAdd();
+  }
+  const list = a.plan?.list || a.list;
+  if (await attempt(() => api('POST', `/api/lists/${encodeURIComponent(list)}/rules`, { pattern, target }),
+    target ? `${pattern} files now go to ${placeName(target)}` : `${pattern} files are left out from now on`)) await replan();
+}
+
+const setupActions = {
+  addGame: () => { S.add = newAdd(S.list || null); api('GET', '/api/uploads').then(u => { if (S.add) { S.add.pending = u; renderAdd(); } }).catch(() => {}); renderAdd(); },
+  closeAdd: () => {
+    const busy = S.add.files.some(f => f.state !== 'ready' && f.state !== 'failed');
+    if (busy && !confirm('Stop the uploads in progress? Choosing the same files later carries on where they stopped.')) return;
+    S.add.files.forEach(f => f.ctl.abort());
+    S.add = null; render();
+  },
+  dropUpload: t => {
+    const a = S.add, f = a.files[+t.dataset.i];
+    f.ctl.abort();
+    if (f.id) api('DELETE', `/api/uploads/${f.id}`).catch(() => {});
+    a.files.splice(+t.dataset.i, 1);
+    replan();
+  },
+  commitAdd: async () => {
+    const a = S.add;
+    a.busy = true; renderAdd();
+    let r;
+    const ok = await attempt(async () => { r = await api('POST', '/api/setup/commit', request()); });
+    a.busy = false;
+    if (!ok) return renderAdd();
+    a.done = { queued: r.queued, gameId: r.gameId, placed: r.placed, archived: r.archived, name: a.form.name || a.plan?.name };
+    renderAdd();
+  },
+  useUpload: t => {
+    const u = S.add.pending.find(x => x.id === t.dataset.id);
+    S.add.files.push({ file: { name: u.name, size: u.size }, size: u.size, sent: u.size, state: 'ready', id: u.id, ctl: new AbortController() });
+    replan();
+  },
+  forgetUpload: t => {
+    S.add.pending = S.add.pending.filter(x => x.id !== t.dataset.id);
+    attempt(() => api('DELETE', `/api/uploads/${t.dataset.id}`)).then(() => renderAdd());
+  },
+  testDone: () => startTest(S.add.done.gameId),
+  openDone: async () => { const id = S.add.done.gameId; S.add = null; await load('library'); renderGames(); const g = game(id); if (g) openGame(g); },
+  addAnother: () => { S.add = newAdd(S.add.list); renderAdd(); },
+  closeFiles: () => { S.files = null; render(); },
+  removeFile: t => {
+    const p = t.dataset.path;
+    confirmDialog(`Remove ${p.split(/[\\/]/).pop()}?`, 'It goes to the archive (Cabinet → Archive), where it can be put back.', 'Remove',
+      () => attempt(() => api('DELETE', `/api/games/${encodeURIComponent(S.files.id)}/files?path=${encodeURIComponent(p)}`), 'Moved to the archive').then(ok => { if (ok) S.files.data = null; return ok; }), true);
+  },
+  restoreArchive: t => confirmDialog('Put these files back?', 'Whatever is at those places now is archived first.', 'Put back',
+    () => attempt(() => api('POST', `/api/archive/${encodeURIComponent(t.dataset.id)}/restore`), 'Put back')),
+  deleteArchive: t => confirmDialog('Delete for good?', 'These files are deleted from the cabinet and cannot be brought back.', 'Delete for good',
+    () => attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(t.dataset.id)}`), 'Deleted'), true),
+  deleteRule: t => attempt(() => api('DELETE', `/api/lists/${encodeURIComponent(t.dataset.list)}/rules/${t.dataset.i}`), 'Rule removed'),
+  addRule: t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.list);
+    openDialog(`<h2>File rule for ${esc(l.name)}</h2>
+      <label class="field"><span>Files named like (several with ;)</span><input type="text" name="pattern" placeholder="*.zip" required></label>
+      <label class="field"><span>Go to (a full folder path, or {GameFolder}; {Rom} is the ROM name). Empty: leave them out.</span><input type="text" name="target" placeholder="{GameFolder}"></label>
+      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+      () => { const f = $('#dialog-body'); return attempt(() => api('POST', `/api/lists/${encodeURIComponent(l.id)}/rules`, { pattern: f.pattern.value, target: f.target.value }), 'Rule saved'); });
+  },
+};
+
+function removeGame(g) {
+  confirmDialog(`Remove ${g.name}?`, 'It leaves the wheel and its files go to the archive (Cabinet → Archive), where they can be put back.', 'Remove',
+    async () => attempt(() => api('DELETE', `/api/games/${encodeURIComponent(g.id)}`), `${g.name} removed`), true);
+}
+
+async function renderFiles() {
+  const s = S.files;
+  if (!s.data || s.data.gameId !== s.id) {
+    main.innerHTML = '<p class="muted center">Loading…</p>';
+    try { s.data = await api('GET', `/api/games/${encodeURIComponent(s.id)}/files`); }
+    catch (e) { main.innerHTML = `<button class="btn small" data-action="closeFiles">‹ Games</button><p class="tag bad">${esc(e.message)}</p>`; return; }
+    if (S.files !== s) return;
+  } else s.data = await api('GET', `/api/games/${encodeURIComponent(s.id)}/files`).catch(() => s.data);
+  const d = s.data, g = game(s.id);
+  const main_ = g?.file?.toLowerCase();
+  main.innerHTML = `
+    <button class="btn small" data-action="closeFiles">‹ Games</button>
+    <h2>${esc(d.name)}: files</h2>
+    <p class="muted small">${d.folder ? `${esc(d.folder)}${d.ownFolder ? '' : ' (shared with other games: only this game\'s files are listed)'}` : ''}</p>
+    <ul class="files">${d.files.map(f => `
+      <li><div class="grow"><div class="name">${esc(f.name)}</div><div class="muted small">${size(f.size)} · ${new Date(f.modified).toLocaleString()}</div></div>
+      <a class="btn small" href="/api/games/${encodeURIComponent(s.id)}/download?path=${encodeURIComponent(f.path)}" download>Download</a>
+      ${f.path.toLowerCase() === main_ ? '' : `<button class="btn small danger" data-action="removeFile" data-path="${esc(f.path)}">Remove</button>`}</li>`).join('')}</ul>
+    <button class="btn primary" data-action="filesAdd">Add files</button>`;
+}
+setupActions.filesAdd = () => { const g = game(S.files.id); S.files = null; S.add = newAdd(g.list, g.id); renderAdd(); };
+
+function archiveHtml() {
+  const a = S.archive;
+  if (!a) { load('archive').then(() => S.tab === 'cabinet' && render()).catch(() => {}); return '<p class="muted small">Loading…</p>'; }
+  if (!a.length) return '<p class="muted small">Empty. Files that are replaced or removed are kept here until you delete them.</p>';
+  return a.map(e => `
+    <div class="row" style="padding:8px 0;border-top:1px solid var(--line)">
+      <div class="grow"><div class="title">${esc(e.reason)}</div>
+      <div class="muted small">${new Date(e.at).toLocaleString()} · ${e.files.length} file(s), ${size(e.size)}</div>
+      <div class="muted small">${e.files.slice(0, 3).map(f => esc(f.split(/[\\/]/).pop())).join(', ')}${e.files.length > 3 ? '…' : ''}</div></div>
+      <button class="btn small" data-action="restoreArchive" data-id="${esc(e.id)}">Put back</button>
+      <button class="btn small danger" data-action="deleteArchive" data-id="${esc(e.id)}">Delete</button>
+    </div>`).join('');
+}
+
+function jobsHtml() {
+  const s = S.status;
+  const items = [...(s.jobs || [])];
+  const t = s.test;
+  if (!items.length && !t) return '';
+  return `<h3>Recent work</h3><div class="card">
+    ${t ? `<div class="row"><div class="grow"><b>Test launch of ${esc(t.name)}</b><div class="muted small">${esc(t.phase === 'done' ? t.message : t.message || t.phase)}</div></div>${t.phase === 'done' ? `<span class="tag ${t.clean ? 'ok' : 'bad'}">${t.clean ? 'ok' : 'problem'}</span>` : ''}</div>` : ''}
+    ${items.map(j => `<div class="row"><div class="grow"><b>${esc(j.what)}</b><div class="muted small">${esc(j.message || '')}</div></div><span class="tag ${j.state === 'done' ? 'ok' : j.state === 'failed' ? 'bad' : 'warn'}">${esc(j.state)}</span></div>`).join('')}
+  </div>`;
+}
+
 // Problems -------------------------------------------------------------
 
 let seenSent = false;
@@ -414,6 +714,7 @@ function renderCabinet() {
       <button class="btn danger" data-action="restartPc" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Restart cabinet</button>
       <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Shut down</button>
     </div>
+    ${jobsHtml()}
     <h3>About</h3>
     <div class="card"><dl class="kv">
       <dt>Cabinet</dt><dd>${esc(s.cabinet)}</dd>
@@ -433,10 +734,14 @@ function renderCabinet() {
           <button class="btn small danger" data-action="removeDevice" data-id="${esc(d.id)}">Remove</button>
         </div>`).join('')}
       <p style="margin-bottom:0"><button class="btn primary" data-action="pairAnother">Pair another device</button></p>
-    </div>`;
+    </div>
+    <h3>Archive</h3>
+    <div class="card">${archiveHtml()}</div>`;
 }
 
 // ---------------------------------------------------------------- start
+
+Object.assign(actions, setupActions);
 
 document.querySelector('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');

@@ -1,0 +1,463 @@
+using System.IO.Compression;
+using Multiball.Core;
+using Multiball.Launch;
+using Multiball.Web;
+
+namespace Multiball.App;
+
+/// <summary>
+/// Game setup and files from the companion (R-REM-7 to R-REM-12): uploaded files are placed by each list's rules,
+/// anything replaced or removed goes to the archive, nothing is moved while a game runs, and a new game can be test
+/// launched with the result shown in the companion.
+/// </summary>
+static partial class Program
+{
+    static Uploads _uploads = null!;
+    static FileArchive _archive = null!;
+    static readonly List<JobDto> _jobs = new();
+    static readonly List<(string Id, PlanRequest Request)> _waiting = new();
+    static TestDto? _trial;
+    static bool _testCloseAsked;
+    static double _testCloseAt;
+    static double _launchClock;
+
+    // ------------------------------------------------------------------ what the files are (off the main thread)
+
+    sealed record Staged(string Key, string Name, long Size, string Path);
+
+    /// <summary>
+    /// The files of the uploads: a zip holding a table (a .vpx, .directb2s or .vbs inside) is a bundle and is unpacked
+    /// next to the upload; any other file (including a ROM zip) is one item.
+    /// </summary>
+    static (List<Staged> Items, string? Error) StageUploads(IEnumerable<string> ids)
+    {
+        var items = new List<Staged>();
+        foreach (var id in ids.Distinct())
+        {
+            var u = _uploads.Get(id);
+            if (u == null) return (items, "One of the uploads is gone; upload it again.");
+            if (u.State != "ready") return (items, $"{u.Name} has not finished uploading.");
+            var data = _uploads.DataPath(id);
+            if (u.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && IsBundle(data))
+            {
+                var dir = data + ".x";
+                if (!Directory.Exists(dir))
+                {
+                    var tmp = dir + ".tmp";
+                    if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                    using (var zip = ZipFile.OpenRead(data))
+                        foreach (var e in zip.Entries.Where(e => e.Name.Length > 0))
+                        {
+                            var rel = string.Join(Path.DirectorySeparatorChar, e.FullName.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Placement.SafeName));
+                            var dest = Path.GetFullPath(Path.Combine(tmp, rel));
+                            if (!Placement.IsBelow(dest, tmp)) continue; // no paths out of the folder
+                            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                            e.ExtractToFile(dest);
+                        }
+                    Directory.Move(tmp, dir);
+                }
+                foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                    items.Add(new($"{id}/{Path.GetRelativePath(dir, f).Replace('\\', '/')}", Path.GetFileName(f), new FileInfo(f).Length, f));
+            }
+            else items.Add(new(id, u.Name, u.Size, data));
+        }
+        return (items, null);
+    }
+
+    static bool IsBundle(string zipPath)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            return zip.Entries.Any(e => e.Name.EndsWith(".vpx", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".directb2s", StringComparison.OrdinalIgnoreCase)
+                                        || e.Name.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".fpt", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (InvalidDataException) { return false; }
+    }
+
+    static string? RomOf(IEnumerable<Staged> items)
+    {
+        // A table's own script names its ROM; a single uploaded ROM zip is the next best answer.
+        foreach (var i in items.Where(i => i.Name.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase))
+                     .Concat(items.Where(i => i.Name.EndsWith(".vpx", StringComparison.OrdinalIgnoreCase))))
+            if (Placement.FindRom(i.Path) is { } rom) return rom;
+        var zips = items.Where(i => i.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
+        return zips.Count == 1 ? Path.GetFileNameWithoutExtension(zips[0].Name) : null;
+    }
+
+    // ------------------------------------------------------------------ the plan (main thread)
+
+    sealed record Planned(PlanDto Dto, List<(Staged Item, string? Destination)> Moves, Game? Game, GameList? List, string? MainDestination);
+
+    static Planned MakePlan(PlanRequest r, List<Staged> staged, string? foundRom)
+    {
+        PlanDto Fail(string error) => new(error, false, null, r.List, null, null, null, null, null, null, new(), new(), new(), _launcher.State != LaunchState.Idle);
+        Game? game = r.GameId != null ? _lib.GetGame(r.GameId) : null;
+        if (r.GameId != null && game == null) return new(Fail("No such game."), new(), null, null, null);
+        var list = _lib.GetList(game?.List ?? r.List ?? "");
+        if (list == null) return new(Fail("Choose a list."), new(), null, null, null);
+        if (list.Sources.Count == 0) return new(Fail($"{list.Name} has no folder on the cabinet, so games cannot be added to it from files."), new(), null, null, null);
+        if (staged.Count == 0) return new(Fail("Add some files first."), new(), null, null, null);
+
+        var source = list.Sources[0];
+        var mainItem = staged.FirstOrDefault(i => Placement.Matches(source.Pattern, i.Name));
+        bool isNew = game == null;
+        if (isNew && mainItem == null) return new(Fail($"No game file ({source.Pattern}) among the files."), new(), null, list, null);
+        var mains = staged.Where(i => Placement.Matches(source.Pattern, i.Name)).ToList();
+        if (isNew && mains.Count > 1)
+            return new(Fail($"These files hold {mains.Count} games ({string.Join(", ", mains.Select(m => m.Name))}): add one game at a time."), new(), null, list, null);
+
+        // Where the game's own folder is.
+        var parents = new List<string> { source.Folder };
+        try { parents.AddRange(Directory.GetDirectories(source.Folder).Where(d => !source.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)).OrderBy(d => d)); }
+        catch (IOException) { }
+        string? gameFolder, parent = null;
+        string name; string? maker; int? year;
+        if (isNew)
+        {
+            var guess = Placement.ParseName(Path.GetFileNameWithoutExtension(mainItem!.Name));
+            name = string.IsNullOrWhiteSpace(r.Name) ? guess.Name : r.Name.Trim();
+            maker = r.Manufacturer ?? guess.Manufacturer;
+            year = r.Year ?? guess.Year;
+            parent = r.Parent != null && parents.Contains(r.Parent, StringComparer.OrdinalIgnoreCase) ? r.Parent : parents.Count > 1 ? parents[1] : parents[0];
+            gameFolder = Path.Combine(parent, Placement.SafeName(Path.GetFileNameWithoutExtension(mainItem.Name)));
+        }
+        else
+        {
+            name = game!.Name; maker = game.Manufacturer; year = game.Year;
+            gameFolder = Path.GetDirectoryName(game.File!) ?? null;
+        }
+        var rom = !string.IsNullOrWhiteSpace(r.Rom) ? r.Rom.Trim() : foundRom ?? game?.Values.GetValueOrDefault("Rom");
+
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (game != null) foreach (var kv in game.Values) values[kv.Key] = kv.Value;
+        values["GameFolder"] = gameFolder ?? "";
+        values["Name"] = Placement.SafeName(name);
+        if (rom != null) values["Rom"] = rom;
+
+        var items = new List<PlanItem>();
+        var moves = new List<(Staged, string?)>();
+        string? mainDest = null;
+        foreach (var i in staged)
+        {
+            bool isMain = i == mainItem;
+            var rule = isMain ? new PlacementRule { Pattern = source.Pattern, Target = "{GameFolder}" } : Placement.Match(list, i.Name);
+            if (isMain && !isNew && !string.Equals(Path.GetFileName(game!.File), i.Name, StringComparison.OrdinalIgnoreCase))
+                rule = new PlacementRule { Pattern = source.Pattern, Target = "{GameFolder}" }; // a second table file joins the game's folder
+            if (rule == null) { items.Add(new(i.Key, i.Name, i.Size, null, null, false, false, true, false)); moves.Add((i, null)); continue; }
+            if (rule.Target.Length == 0) { items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, null, false, true, false, isMain)); continue; }
+            var dir = Placement.ResolveTarget(rule.Target, values);
+            if (dir == null)
+            {
+                items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, null, false, false, false, isMain));
+                moves.Add((i, null));
+                continue;
+            }
+            var dest = Path.Combine(dir, i.Name);
+            if (isMain) mainDest = isNew ? dest : game!.File;
+            items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, dest, File.Exists(dest), false, false, isMain));
+            moves.Add((i, dest));
+        }
+        var targets = list.Placement.Select(p => p.Target).Where(t => t.Length > 0).Append("{GameFolder}").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string? error = items.Any(i => i.Unknown) ? "Some files have no place yet: choose where they go."
+            : items.Any(i => !i.Skip && i.Destination == null) ? (rom == null ? "The ROM name is needed for some files: type it in." : "Some files have no place.")
+            : null;
+        var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle);
+        return new(dto, moves, game, list, mainDest);
+    }
+
+    static async Task<PlanDto> PlanAsync(PlanRequest r)
+    {
+        var (staged, error) = await Task.Run(() => StageUploads(r.Uploads));
+        if (error != null) return new(error, false, null, r.List, null, null, null, null, null, null, new(), new(), new(), false);
+        var rom = string.IsNullOrWhiteSpace(r.Rom) ? await Task.Run(() => RomOf(staged)) : r.Rom;
+        return await _main.Run(() => MakePlan(r, staged, rom).Dto);
+    }
+
+    static async Task<CommitResult> CommitAsync(PlanRequest r)
+    {
+        var (staged, error) = await Task.Run(() => StageUploads(r.Uploads));
+        if (error != null) return new(error, false, null, 0, 0);
+        var rom = string.IsNullOrWhiteSpace(r.Rom) ? await Task.Run(() => RomOf(staged)) : r.Rom;
+        return await _main.Run(() =>
+        {
+            var plan = MakePlan(r, staged, rom);
+            if (plan.Dto.Error != null) return new CommitResult(plan.Dto.Error, false, null, 0, 0);
+            if (_launcher.State != LaunchState.Idle)
+            {
+                var id = Guid.NewGuid().ToString("N")[..8];
+                _waiting.Add((id, r));
+                AddJob(new JobDto(id, $"Place the files of {plan.Dto.Name}", "waiting", "Waiting for the game on the cabinet to end", plan.Dto.GameId, DateTime.Now));
+                Log.Info($"setup of {plan.Dto.Name} waits for the game to end");
+                return new CommitResult(null, true, null, 0, 0);
+            }
+            return Place(plan, staged, r);
+        });
+    }
+
+    /// <summary>Moves the files into place (main thread, no game running). Replaced files go to the archive first.</summary>
+    static CommitResult Place(Planned plan, List<Staged> staged, PlanRequest r)
+    {
+        var dto = plan.Dto;
+        var moves = plan.Moves.Where(m => m.Destination != null).ToList();
+        int archived = 0, placed = 0;
+        try
+        {
+            var replaced = moves.Select(m => m.Destination!).Where(File.Exists).ToList();
+            if (replaced.Count > 0)
+                archived = _archive.Stash(replaced, $"replaced by new files for {dto.Name}")?.Files.Count ?? 0;
+            foreach (var (item, dest) in moves)
+            {
+                Placement.MoveInto(item.Path, dest!);
+                placed++;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"placing files for {dto.Name}: {e.Message}");
+            return new CommitResult($"Could not place the files: {e.Message} ({placed} placed; replaced files are in the archive).", false, null, placed, archived);
+        }
+
+        _lib.Scan();
+        var game = plan.Game ?? _lib.Data.Games.FirstOrDefault(g => g.File != null && string.Equals(Path.GetFullPath(g.File), Path.GetFullPath(plan.MainDestination!), StringComparison.OrdinalIgnoreCase));
+        if (game != null)
+        {
+            if (plan.Game == null)
+            {
+                game.Name = dto.Name ?? game.Name;
+                game.Manufacturer = dto.Manufacturer;
+                game.Year = dto.Year;
+            }
+            if (dto.Rom != null) game.Values["Rom"] = dto.Rom;
+            var folder = Path.GetDirectoryName(game.File!)!;
+            foreach (var (_, dest) in moves)
+                if (!Placement.IsBelowOrSame(Path.GetDirectoryName(dest!)!, folder) && !game.Files.Contains(dest!, StringComparer.OrdinalIgnoreCase))
+                    game.Files.Add(dest!);
+        }
+        _folder.Save(_lib);
+        foreach (var id in r.Uploads) _uploads.Delete(id);
+        Log.Info($"{(plan.Game == null ? "added" : "updated")} {dto.Name}: {placed} file(s) placed, {archived} archived");
+        Refresh();
+        Changed("uploads", "archive");
+        return new CommitResult(null, false, game?.Id, placed, archived);
+    }
+
+    static void AddJob(JobDto job)
+    {
+        _jobs.RemoveAll(j => j.Id == job.Id);
+        _jobs.Insert(0, job);
+        if (_jobs.Count > 8) _jobs.RemoveRange(8, _jobs.Count - 8);
+        Changed("status");
+    }
+
+    /// <summary>Setups that waited for a game run once the wheel is back.</summary>
+    static void RunWaitingSetups()
+    {
+        if (_waiting.Count == 0 || _launcher.State != LaunchState.Idle) return;
+        var work = _waiting.ToList();
+        _waiting.Clear();
+        foreach (var (id, r) in work)
+        {
+            Task.Run(async () =>
+            {
+                var result = await CommitAsync(r);
+                await _main.Run(() => AddJob(new JobDto(id, _jobs.FirstOrDefault(j => j.Id == id)?.What ?? "Place files",
+                    result.Error == null ? "done" : "failed", result.Error ?? $"{result.Placed} file(s) placed", result.GameId, DateTime.Now)));
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    static void SeedPlacement()
+    {
+        foreach (var list in _lib.Data.Lists.Where(l => !l.PlacementSeeded && l.Sources.Count > 0))
+        {
+            list.PlacementSeeded = true;
+            if (list.Placement.Count > 0 || !_lib.Data.Recipes.TryGetValue(list.Recipe, out var recipe) || !Placement.IsVpx(recipe)) continue;
+            list.Placement.AddRange(Placement.VpxDefaults(recipe));
+            Log.Info($"list {list.Name}: starting file rules added ({list.Placement.Count})");
+        }
+    }
+
+    static string? AddRule(string listId, PlacementRuleDto rule)
+    {
+        var list = _lib.GetList(listId);
+        if (list == null) return "No such list.";
+        var pattern = rule.Pattern.Trim();
+        if (pattern.Length == 0 || pattern.Contains('\\') || pattern.Contains('/')) return "The pattern is a file name pattern like *.zip.";
+        var target = rule.Target.Trim();
+        if (target.Length > 0 && !target.StartsWith("{GameFolder}", StringComparison.OrdinalIgnoreCase) && !Path.IsPathRooted(target))
+            return "The place must be the game's folder or a full folder path.";
+        list.Placement.RemoveAll(p => p.Pattern.Equals(pattern, StringComparison.OrdinalIgnoreCase));
+        list.Placement.Add(new PlacementRule { Pattern = pattern, Target = target });
+        _folder.Save(_lib);
+        Log.Info($"list {list.Name}: {pattern} → {(target.Length == 0 ? "skip" : target)}");
+        return null;
+    }
+
+    static string? DeleteRule(string listId, int index)
+    {
+        var list = _lib.GetList(listId);
+        if (list == null || index < 0 || index >= list.Placement.Count) return "No such rule.";
+        list.Placement.RemoveAt(index);
+        _folder.Save(_lib);
+        return null;
+    }
+
+    // ------------------------------------------------------------------ a game's files
+
+    /// <summary>The files a game owns: its own folder (when it has one), else its file and same-named files, plus files placed elsewhere.</summary>
+    static List<string> OwnedFiles(Game game, out string? folder)
+    {
+        folder = Placement.GameFolder(_lib, game);
+        var files = new List<string>();
+        if (folder != null && Directory.Exists(folder)) files.AddRange(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+        else if (game.File != null)
+        {
+            var dir = Path.GetDirectoryName(game.File)!;
+            var stem = Path.GetFileNameWithoutExtension(game.File);
+            if (Directory.Exists(dir)) files.AddRange(Directory.GetFiles(dir, stem + ".*"));
+        }
+        files.AddRange(game.Files.Where(File.Exists));
+        return files.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    static GameFilesDto? GameFiles(string id)
+    {
+        var g = _lib.GetGame(id);
+        if (g == null) return null;
+        var files = OwnedFiles(g, out var folder);
+        var baseDir = folder ?? (g.File != null ? Path.GetDirectoryName(g.File) : null);
+        return new GameFilesDto(g.Id, g.Name, baseDir, folder != null, files.Select(f =>
+        {
+            var fi = new FileInfo(f);
+            bool outside = baseDir == null || !Placement.IsBelow(f, baseDir);
+            return new GameFileDto(f, outside ? f : Path.GetRelativePath(baseDir!, f), fi.Length, fi.LastWriteTime, outside);
+        }).OrderBy(f => f.Outside).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    static string? OwnedPath(string gameId, string path)
+    {
+        var g = _lib.GetGame(gameId);
+        if (g == null) return null;
+        var full = Path.GetFullPath(path);
+        return OwnedFiles(g, out _).FirstOrDefault(f => string.Equals(Path.GetFullPath(f), full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    static string? RemoveGameFile(string gameId, string path)
+    {
+        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
+        var g = _lib.GetGame(gameId);
+        var f = OwnedPath(gameId, path);
+        if (g == null || f == null) return "That file does not belong to the game.";
+        if (g.File != null && string.Equals(Path.GetFullPath(g.File), Path.GetFullPath(f), StringComparison.OrdinalIgnoreCase))
+            return "This is the game's own file: remove the game instead.";
+        _archive.Stash(new[] { f }, $"{Path.GetFileName(f)} removed from {g.Name}");
+        g.Files.RemoveAll(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase));
+        _folder.Save(_lib);
+        Refresh();
+        return null;
+    }
+
+    static string? RemoveGame(string gameId)
+    {
+        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
+        var g = _lib.GetGame(gameId);
+        if (g == null) return "No such game.";
+        var paths = new List<string>();
+        var folder = Placement.GameFolder(_lib, g);
+        if (folder != null) paths.Add(folder);
+        else paths.AddRange(OwnedFiles(g, out _).Where(f => !g.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
+        // Files placed elsewhere go too, unless another game uses them (a ROM can be shared).
+        paths.AddRange(g.Files.Where(f => !_lib.Data.Games.Any(o => o != g && o.Files.Contains(f, StringComparer.OrdinalIgnoreCase))));
+        try { _archive.Stash(paths, $"{g.Name} removed", System.Text.Json.JsonSerializer.Serialize(g, Json.Options)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not move the files to the archive: {e.Message}"; }
+        _lib.Data.Games.Remove(g);
+        foreach (var p in _lib.Data.Playlists) p.Games.Remove(g.Id);
+        _folder.Save(_lib);
+        Log.Info($"{g.Name} removed (files archived)");
+        Refresh();
+        return null;
+    }
+
+    static string? RestoreArchive(string id)
+    {
+        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
+        ArchiveEntry entry;
+        try { entry = _archive.Restore(id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return e.Message; }
+        _lib.Scan();
+        if (entry.Game != null && System.Text.Json.JsonSerializer.Deserialize<Game>(entry.Game, Json.Options) is { } saved)
+        {
+            // The scan found the file again under the same id: bring back what the user had set.
+            _lib.Data.Games.RemoveAll(x => x.Id.Equals(saved.Id, StringComparison.OrdinalIgnoreCase));
+            saved.Missing = false;
+            _lib.Data.Games.Add(saved);
+            Log.Info($"{saved.Name} is back");
+        }
+        _folder.Save(_lib);
+        Refresh();
+        return null;
+    }
+
+    // ------------------------------------------------------------------ test launch (R-REM-12)
+
+    static string? TestLaunch(string gameId)
+    {
+        if (_launcher.State != LaunchState.Idle) return "A game is already running on the cabinet.";
+        var g = _lib.GetGame(gameId);
+        if (g == null) return "No such game.";
+        if (g.Missing) return "The game's file is missing.";
+        _menus.Clear();
+        if (_view == View.Attract) LeaveAttract();
+        _trial = new TestDto(g.Id, g.Name, "starting", null, null, null, DateTime.Now);
+        _testCloseAsked = false;
+        Log.Info($"companion: test launch of {g.Name}");
+        Launch(g, null);
+        if (_launcher.State == LaunchState.Idle && _trial.Phase == "starting")
+            _trial = _trial with { Phase = "done", Clean = false, Message = "It could not be started (see the log)." };
+        Changed("status");
+        return null;
+    }
+
+    static void OnTestState(LaunchState state)
+    {
+        if (_trial == null || _trial.Phase == "done") return;
+        if (state == LaunchState.Playing && _trial.WindowAfter == null)
+        {
+            var after = Math.Round(Now - _launchClock, 1);
+            // Long enough for the first capture of games without pictures, then the game is asked to close.
+            var capture = _capture != null ? (_lib.GetList(_lib.GetGame(_trial.GameId)?.List ?? "")?.CaptureDelay ?? 12) + 8 : 8;
+            _testCloseAt = Now + capture;
+            _trial = _trial with { Phase = "playing", WindowAfter = after, Message = $"Window up after {after} s; closing it in {capture} s" };
+            Changed("status");
+        }
+    }
+
+    static void TickTest()
+    {
+        if (_trial is not { Phase: "playing" } || _testCloseAsked || Now < _testCloseAt) return;
+        _testCloseAsked = true;
+        _trial = _trial with { Phase = "closing" };
+        _launcher.RequestClose();
+        Changed("status");
+    }
+
+    static bool EndTest(LaunchResult r)
+    {
+        if (_trial == null || _trial.Phase == "done") return false;
+        bool clean = r.Outcome == LaunchOutcome.Played && _testCloseAsked;
+        var msg = r.Outcome switch
+        {
+            LaunchOutcome.Played when _testCloseAsked => $"Started, window up after {_trial.WindowAfter} s, closed cleanly.",
+            LaunchOutcome.Played => $"It ended by itself after {r.Seconds:0} s: {r.Message}",
+            LaunchOutcome.ForceClosed => $"Started, window up after {_trial.WindowAfter} s, but it had to be forced closed.",
+            _ => $"Failed: {r.Message}",
+        };
+        _trial = _trial with { Phase = "done", Clean = clean, Message = msg };
+        Log.Info($"test launch of {_trial.Name}: {msg}");
+        Changed("status");
+        return true;
+    }
+}

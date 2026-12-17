@@ -162,6 +162,7 @@ unsafe static partial class Program
         }
 
         _lib = _folder.Load();
+        SeedPlacement();
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         _folder.Save(_lib);
@@ -180,6 +181,8 @@ unsafe static partial class Program
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
         _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
+        _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
+        _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
         StartCompanion();
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
@@ -202,6 +205,8 @@ unsafe static partial class Program
             PollEvents();
             _main.Pump();
             RunPendingAction();
+            TickTest();
+            RunWaitingSetups();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
             {
                 Log.Info("asked to stop (update or installer)");
@@ -655,6 +660,7 @@ unsafe static partial class Program
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
         _gameSince = DateTime.Now;
+        _launchClock = Now;
         _launcher.Start(spec);
         Changed("status");
     }
@@ -662,6 +668,7 @@ unsafe static partial class Program
     static void OnLaunchState(LaunchState state)
     {
         Changed("status");
+        OnTestState(state);
         // Hide once the game shows a window, while the game is taking the foreground: our hidden windows must
         // never be what Windows returns focus to, and a game switching to exclusive full screen must own its screen.
         if (state == LaunchState.Playing && !_hidden)
@@ -693,6 +700,7 @@ unsafe static partial class Program
         _gameExitHeld.Reset();
         _input.Reset(Now);
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
+        EndTest(r);
         if (!r.Success)
         {
             var name = _lib.GetGame(id)?.Name ?? id;

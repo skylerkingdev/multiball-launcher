@@ -21,6 +21,7 @@ public sealed class CompanionServer : IAsyncDisposable
     readonly ICompanionBackend _backend;
     readonly Pairing _pairing;
     readonly LiveHub _hub;
+    readonly Uploads _uploads;
     DateTime _lastPairRequest = DateTime.MinValue;
     readonly object _pairGate = new();
 
@@ -28,12 +29,12 @@ public sealed class CompanionServer : IAsyncDisposable
     public Pairing Pairing => _pairing;
     public int Port { get; }
 
-    CompanionServer(WebApplication app, ICompanionBackend backend, Pairing pairing, LiveHub hub, int port)
+    CompanionServer(WebApplication app, ICompanionBackend backend, Pairing pairing, LiveHub hub, Uploads uploads, int port)
     {
-        _app = app; _backend = backend; _pairing = pairing; _hub = hub; Port = port;
+        _app = app; _backend = backend; _pairing = pairing; _hub = hub; _uploads = uploads; Port = port;
     }
 
-    public static async Task<CompanionServer> Start(int port, ICompanionBackend backend, Pairing pairing, LiveHub hub, bool loopbackOnly = false)
+    public static async Task<CompanionServer> Start(int port, ICompanionBackend backend, Pairing pairing, LiveHub hub, Uploads uploads, bool loopbackOnly = false)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -50,7 +51,7 @@ public sealed class CompanionServer : IAsyncDisposable
             o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
         });
         var app = builder.Build();
-        var server = new CompanionServer(app, backend, pairing, hub, port);
+        var server = new CompanionServer(app, backend, pairing, hub, uploads, port);
         server.Map();
         await app.StartAsync();
         Log.Info($"companion listening on port {port}{(loopbackOnly ? " (this PC only)" : "")}");
@@ -196,6 +197,8 @@ public sealed class CompanionServer : IAsyncDisposable
             return Results.Json(new { ok = true });
         });
 
+        MapFiles(app);
+
         app.Map("/api/live", async (HttpContext ctx) =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
@@ -216,6 +219,84 @@ public sealed class CompanionServer : IAsyncDisposable
             await ctx.Response.Body.WriteAsync(bytes);
         });
     }
+
+    // ------------------------------------------------------------------ uploads, game setup, files, archive (milestone 5)
+
+    void MapFiles(WebApplication app)
+    {
+        app.MapGet("/api/uploads", () => Results.Json(_uploads.All()));
+        app.MapPost("/api/uploads", async (HttpContext ctx, CancellationToken _) =>
+        {
+            var body = await Body<NewUpload>(ctx);
+            if (body == null) return Results.BadRequest();
+            try
+            {
+                var u = _uploads.Create(body.Name, body.Size, Me(ctx).Name);
+                _hub.Changed("uploads");
+                return Results.Json(u);
+            }
+            catch (InvalidOperationException e) { return Results.Json(new { error = e.Message }, statusCode: 400); }
+        });
+        app.MapGet("/api/uploads/{id}", (string id) => _uploads.Get(id) is { } u ? Results.Json(u) : Results.NotFound());
+        app.MapPut("/api/uploads/{id}", async (HttpContext ctx, string id, long offset) =>
+        {
+            var limit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = Uploads.MaxChunk + 4096;
+            try
+            {
+                var received = await _uploads.WriteChunk(id, offset, ctx.Request.Body, ctx.Request.Headers["X-Chunk-Sha256"].FirstOrDefault(), ctx.RequestAborted);
+                _hub.Changed("uploads");
+                return Results.Json(new { received });
+            }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (Exception e) when (e is InvalidOperationException or InvalidDataException)
+            {
+                var u = _uploads.Get(id);
+                return Results.Json(new { error = e.Message, received = u?.Received ?? 0 }, statusCode: 409);
+            }
+        });
+        app.MapPost("/api/uploads/{id}/complete", async (HttpContext ctx, string id) =>
+        {
+            var body = await Body<CompleteUpload>(ctx);
+            try
+            {
+                var u = await _uploads.Complete(id, body?.Sha256 ?? "");
+                _hub.Changed("uploads");
+                return u.State == "ready" ? Results.Json(u) : Results.Json(new { error = u.Error }, statusCode: 400);
+            }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException e) { return Results.Json(new { error = e.Message }, statusCode: 409); }
+        });
+        app.MapDelete("/api/uploads/{id}", (string id) => { _uploads.Delete(id); _hub.Changed("uploads"); return Results.Json(new { ok = true }); });
+
+        app.MapPost("/api/setup/plan", async (HttpContext ctx, CancellationToken _) => Results.Json(await _backend.Plan(await Body<PlanRequest>(ctx) ?? new())));
+        app.MapPost("/api/setup/commit", async (HttpContext ctx, CancellationToken _) =>
+        {
+            var r = await _backend.Commit(await Body<PlanRequest>(ctx) ?? new());
+            if (r.Error != null) return Results.Json(r, statusCode: 400);
+            _hub.Changed("library"); _hub.Changed("uploads"); _hub.Changed("status");
+            return Results.Json(r);
+        });
+        app.MapPost("/api/lists/{id}/rules", async (HttpContext ctx, string id) =>
+            Done(await _backend.AddRule(id, await Body<PlacementRuleDto>(ctx) ?? new("", "")), "library"));
+        app.MapDelete("/api/lists/{id}/rules/{index:int}", async (string id, int index) => Done(await _backend.DeleteRule(id, index), "library"));
+
+        app.MapGet("/api/games/{id}/files", async (string id) => await _backend.GameFiles(id) is { } f ? Results.Json(f) : Results.NotFound());
+        app.MapGet("/api/games/{id}/download", async (string id, string path) =>
+            await _backend.GameFilePath(id, path) is { } p && File.Exists(p)
+                ? Results.File(p, "application/octet-stream", Path.GetFileName(p), enableRangeProcessing: true)
+                : Results.NotFound());
+        app.MapDelete("/api/games/{id}/files", async (string id, string path) => Done(await _backend.RemoveGameFile(id, path), "library", "archive"));
+        app.MapDelete("/api/games/{id}", async (string id) => Done(await _backend.RemoveGame(id), "library", "archive"));
+        app.MapPost("/api/games/{id}/test", async (string id) => Done(await _backend.TestLaunch(id), "status"));
+
+        app.MapGet("/api/archive", async () => Results.Json(await _backend.Archive()));
+        app.MapPost("/api/archive/{id}/restore", async (string id) => Done(await _backend.RestoreArchive(id), "archive", "library"));
+        app.MapDelete("/api/archive/{id}", async (string id) => Done(await _backend.DeleteArchive(id), "archive"));
+    }
+
+    sealed record NewUpload(string Name, long Size);
+    sealed record CompleteUpload(string Sha256);
 
     IResult Done(string? error, params string[] changed)
     {

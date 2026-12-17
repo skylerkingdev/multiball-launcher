@@ -73,6 +73,20 @@ public sealed class GameList
     /// <summary>Seconds after the game window appears before the first capture frame.</summary>
     public int CaptureDelay { get; set; } = 12;
     public bool Hidden { get; set; }
+    /// <summary>Where uploaded files go, by name pattern (R-REM-8); first match wins. Unmatched files are asked about once.</summary>
+    public List<PlacementRule> Placement { get; set; } = new();
+    /// <summary>Starting rules were added once (so rules the user deletes stay deleted).</summary>
+    public bool PlacementSeeded { get; set; }
+}
+
+/// <summary>
+/// A file placement rule: files matching Pattern ("*.zip", several separated by ';') go to Target, a folder that may
+/// use {GameFolder} (the game's own folder), {Rom}, {Name} and the game's values. An empty Target means "skip".
+/// </summary>
+public sealed class PlacementRule
+{
+    public string Pattern { get; set; } = "";
+    public string Target { get; set; } = "";
 }
 
 public sealed class MediaRule
@@ -111,6 +125,8 @@ public sealed class Game
     public bool Missing { get; set; }
     /// <summary>Never capture stills for this game.</summary>
     public bool NoCapture { get; set; }
+    /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>
+    public List<string> Files { get; set; } = new();
 }
 
 public sealed class Playlist

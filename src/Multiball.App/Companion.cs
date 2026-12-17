@@ -35,7 +35,7 @@ unsafe static partial class Program
         try
         {
             var pairing = new Pairing(Path.Combine(_folder.Root, "devices.json"));
-            _companion = CompanionServer.Start(_settings.CompanionPort, new Backend(), pairing, new LiveHub()).GetAwaiter().GetResult();
+            _companion = CompanionServer.Start(_settings.CompanionPort, new Backend(), pairing, new LiveHub(), _uploads).GetAwaiter().GetResult();
             Log.Info($"companion: {CompanionAddress()} ({pairing.Devices().Count} paired devices)");
         }
         catch (Exception e)
@@ -183,12 +183,14 @@ unsafe static partial class Program
             return new StatusDto(
                 typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?", Environment.MachineName, CompanionAddress(), _startedAt,
                 state, game, game != null ? _gameSince : null, _pendingAction,
-                _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower, null);
+                _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower, null,
+                _jobs.ToList(), _trial);
         });
 
         public Task<LibraryDto> Library() => _main.Run(() =>
         {
-            var lists = _lib.Data.Lists.Select(l => new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture)).ToList();
+            var lists = _lib.Data.Lists.Select(l => new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture,
+                l.Sources.Count > 0, l.Placement.Select(p => new PlacementRuleDto(p.Pattern, p.Target)).ToList())).ToList();
             var games = _lib.Data.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(g =>
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
@@ -315,6 +317,24 @@ unsafe static partial class Program
         public Task<string?> Action(string name) => _main.Run(() => DoAction(name));
 
         public void ShowPairingCode(string code, DateTime expiresUtc) => _main.Run(() => ShowPairing(code, expiresUtc));
+
+        public Task<PlanDto> Plan(PlanRequest r) => PlanAsync(r);
+        public Task<CommitResult> Commit(PlanRequest r) => CommitAsync(r);
+        public Task<string?> AddRule(string listId, PlacementRuleDto rule) => _main.Run(() => Program.AddRule(listId, rule));
+        public Task<string?> DeleteRule(string listId, int index) => _main.Run(() => Program.DeleteRule(listId, index));
+        public Task<GameFilesDto?> GameFiles(string gameId) => _main.Run(() => Program.GameFiles(gameId));
+        public Task<string?> GameFilePath(string gameId, string path) => _main.Run(() => OwnedPath(gameId, path));
+        public Task<string?> RemoveGameFile(string gameId, string path) => _main.Run(() => Program.RemoveGameFile(gameId, path));
+        public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
+        public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
+        public Task<List<ArchiveEntryDto>> Archive() => Task.Run(() => _archive.Entries()
+            .Select(e => new ArchiveEntryDto(e.Id, e.At, e.Reason, e.Size, e.Files.Select(f => f.Original).ToList())).ToList());
+        public Task<string?> RestoreArchive(string id) => _main.Run(() => Program.RestoreArchive(id));
+        public Task<string?> DeleteArchive(string id) => Task.Run<string?>(() =>
+        {
+            try { _archive.Delete(id); return null; }
+            catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException) { return e.Message; }
+        });
     }
 }
 
