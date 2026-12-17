@@ -13,11 +13,14 @@ const icons = {
 };
 
 const S = {
-  tab: location.hash.slice(1) || 'games',
+  tab: /^#pair=/.test(location.hash) ? 'games' : location.hash.slice(1) || 'games',
   me: null, status: null, library: null, problems: null, devices: null,
   list: localStorage.getItem('mb.list') || '', search: '', filter: 'all', openPlaylist: null,
   add: null, files: null, archive: null,
+  // The cabinet's QR code links here with the pairing code: pair at once, then drop it from the address.
+  pairCode: location.hash.match(/^#pair=(\d{6})$/)?.[1] ?? null,
 };
+if (/^#pair=/.test(location.hash)) history.replaceState(null, '', location.pathname);
 
 // ---------------------------------------------------------------- server
 
@@ -100,7 +103,7 @@ function guessName() {
   return 'Browser';
 }
 
-function renderPair() {
+function renderPair(code = '') {
   $('#tabs').hidden = true;
   main.innerHTML = `
   <div class="pair card">
@@ -110,7 +113,7 @@ function renderPair() {
     <button class="btn" id="req">Show a code on the cabinet</button>
     <p>2. Type the code shown on the cabinet:</p>
     <form id="pairform">
-      <input class="codein" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" required>
+      <input class="codein" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" value="${esc(code)}" required>
       <label class="field"><span>Name for this device</span><input type="text" id="devname" value="${esc(guessName())}" maxlength="60"></label>
       <button class="btn primary" style="width:100%">Pair</button>
     </form>
@@ -907,7 +910,11 @@ if (!viewNeeds[S.tab]) S.tab = 'games';
 async function start() {
   try { S.me = await (await fetch('/api/me', { credentials: 'same-origin' })).json(); }
   catch { main.innerHTML = '<p class="muted center">The cabinet is not answering. Is it on?</p>'; setTimeout(start, 5000); return; }
-  if (!S.me.paired) return renderPair();
+  const code = S.pairCode;
+  S.pairCode = null;
+  if (!S.me.paired && code && await attempt(() => api('POST', '/api/pair', { code, name: guessName() }), 'Paired'))
+    S.me = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
+  if (!S.me.paired) return renderPair(code);
   render();
   connect();
 }

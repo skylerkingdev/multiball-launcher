@@ -13,6 +13,8 @@ sealed class Menu
     public int Selected { get; set; }
     /// <summary>Optional lines shown above the items (status, a question).</summary>
     public List<string> Lines { get; } = new();
+    /// <summary>Optional QR code drawn under the lines (true = dark module, quiet zone included).</summary>
+    public bool[,]? Qr { get; set; }
 
     public Menu(string title, IEnumerable<MenuItem> items, int selected = 0)
     {

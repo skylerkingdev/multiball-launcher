@@ -112,13 +112,31 @@ unsafe static partial class Program
         if (string.IsNullOrEmpty(code)) return;
         if (_view == View.Attract) LeaveAttract();
         var m = new Menu("Pair a phone or computer", new[] { new MenuItem("Done", () => { _companion?.Pairing.CancelCode(); _menus.Clear(); _pairMenu = null; }) });
-        m.Lines.Add("On a phone or computer on the home network, open");
-        m.Lines.Add($"    {CompanionAddress()}");
+        var address = CompanionAddress();
+        m.Lines.Add("Scan this with a phone on the home network, or open");
+        m.Lines.Add($"    {address}");
         m.Lines.Add($"and enter the code    {code[..3]} {code[3..]}");
         m.Lines.Add($"The code works once, until {expiresUtc.ToLocalTime():HH:mm}.");
+        m.Qr = QrModules($"{address}/#pair={code}");
         _menus.Add(m);
         _pairMenu = m;
         _input.Reset(Now);
+    }
+
+    /// <summary>The QR code's modules for a link, quiet zone included; null if it cannot be made.</summary>
+    static bool[,]? QrModules(string text)
+    {
+        try
+        {
+            using var gen = new QRCoder.QRCodeGenerator();
+            using var data = gen.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M);
+            var rows = data.ModuleMatrix;
+            var m = new bool[rows.Count, rows.Count];
+            for (int r = 0; r < rows.Count; r++)
+                for (int c = 0; c < rows.Count; c++) m[r, c] = rows[r][c];
+            return m;
+        }
+        catch (Exception e) { Log.Warn($"pairing QR code: {e.Message}"); return null; }
     }
 
     static void PairFromWheel()

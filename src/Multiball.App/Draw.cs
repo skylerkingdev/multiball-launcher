@@ -170,7 +170,8 @@ static partial class Program
     {
         float w = s.CanvasW, h = s.CanvasH;
         float pad = w * 0.05f, rowH = h * 0.045f, lineH = h * 0.026f, titleH = h * 0.06f;
-        float pw = w * 0.84f, ph = titleH + m.Lines.Count * lineH + m.Items.Count * rowH + pad * 1.6f;
+        float qrSize = m.Qr == null ? 0 : w * 0.42f, qrGap = m.Qr == null ? 0 : pad * 0.5f;
+        float pw = w * 0.84f, ph = titleH + m.Lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Count * rowH + pad * 1.6f;
         float px = (w - pw) / 2, py = (h - ph) / 2;
         s.Fill(0, 0, w, h, 0, 0, 0, 150);
         s.Fill(px, py, pw, ph, 20, 20, 28, 245);
@@ -183,6 +184,23 @@ static partial class Program
             y += lineH;
         }
         if (m.Lines.Count > 0) y += pad * 0.3f;
+        if (m.Qr is { } qr)
+        {
+            y += qrGap;
+            int n = qr.GetLength(0);
+            float cell = MathF.Floor(qrSize / n), size = cell * n, qx = MathF.Round((w - size) / 2), qy = MathF.Round(y + (qrSize - size) / 2);
+            s.Fill(qx, qy, size, size, 255, 255, 255, 255);
+            for (int r = 0; r < n; r++)
+                for (int c = 0; c < n; c++)
+                {
+                    if (!qr[r, c]) continue;
+                    int run = 1;
+                    while (c + run < n && qr[r, c + run]) run++;
+                    s.Fill(qx + c * cell, qy + r * cell, run * cell, cell, 0, 0, 0, 255);
+                    c += run - 1;
+                }
+            y += qrSize + qrGap;
+        }
         for (int i = 0; i < m.Items.Count; i++)
         {
             var item = m.Items[i];
