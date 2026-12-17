@@ -14,5 +14,8 @@ foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
     & $dotnet publish (Join-Path $root $project) -c $Configuration -r win-x64 --self-contained true -o $out -nologo -v quiet -p:DebugType=none
     if ($LASTEXITCODE -ne 0) { throw "publish of $project failed" }
 }
+# The profiles as they are in the repo, built in: a cabinet has them before it ever downloads newer ones.
+& $dotnet run --project (Join-Path $root 'tools\Multiball.Sign') -c $Configuration -- profiles (Join-Path $root 'profiles') (Join-Path $out 'profiles\multiball-profiles.json')
+if ($LASTEXITCODE -ne 0) { throw 'building the profiles failed' }
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("published to {0} ({1:0} MB)" -f $out, $size)

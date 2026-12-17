@@ -1,0 +1,66 @@
+[
+    {
+        "code":  "191",
+        "name":  "Camp Bloodbrook",
+        "manufacturer":  "Zen Studio",
+        "year":  2024
+    },
+    {
+        "code":  "171",
+        "name":  "Chucky's Killer Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2023
+    },
+    {
+        "code":  "174",
+        "name":  "Dead By Daylight Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2023
+    },
+    {
+        "code":  "92",
+        "name":  "Doom",
+        "year":  2026
+    },
+    {
+        "code":  "176",
+        "name":  "Duke Nukem's Big Shot Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2023
+    },
+    {
+        "code":  "90",
+        "name":  "Fallout",
+        "manufacturer":  "Zen Studios",
+        "year":  2026
+    },
+    {
+        "code":  "183",
+        "name":  "System Shock Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2024
+    },
+    {
+        "code":  "180",
+        "name":  "Texas Chainsaw Massacre Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2024
+    },
+    {
+        "code":  "91",
+        "name":  "The Elder Scrolls V Skyrim",
+        "year":  2026
+    },
+    {
+        "code":  "175",
+        "name":  "The Thing Pinball",
+        "manufacturer":  "Zen Studio",
+        "year":  2023
+    },
+    {
+        "code":  "147",
+        "name":  "Wrath of The Elder Gods: Directors Cut",
+        "manufacturer":  "Zen Studio",
+        "year":  2023
+    }
+]

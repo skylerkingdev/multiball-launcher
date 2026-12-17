@@ -14,6 +14,7 @@ Status: **milestone 6** (self-updates) done: version 1 is feature complete and r
 - `tests/`: xunit tests and a fake game used by the launcher tests
 - `tools/Publish.ps1`: self-contained build of app + supervisor into `publish\multiball`
 - `tools/Release.ps1`, `tools/Multiball.Sign`: zip, sign and publish a release (see Updates and releases)
+- `profiles/`, `tools/Release-Profiles.ps1`: game profiles and their publishing (see Game profiles)
 - `keys/update-signing.pub`: the release key's public half (the private half is never committed)
 - `tools/New-CabinetLibrary.ps1`: developer seed for the author's cabinet (not a product importer)
 - `prototype/`: milestone 0, the throwaway SDL3 prototype
@@ -81,6 +82,30 @@ release key `keys\update-signing.pem`, which is not in the repository: **keep a 
 cabinet accepts another update until each gets one manual install of a build with a new key. Delete a bad release on
 GitHub within 2 days and stable cabinets never see it. `-Feed <folder>` writes a test feed instead (`updateFeed`
 in `settings.json`).
+
+## Game profiles
+
+`profiles/` holds a ready-made setup for each well-known game: `profile.json` (how to start it, with fields such as
+the program's path filled in when it is added, and where its tables come from) and, for games whose tables are codes
+rather than files (the Pinball FX family), `tables.json`. A game added from a profile in the companion (Games → Add a
+game), or an existing one set to follow it (its Profile button), then keeps up with the profile:
+
+- tables the profile gains are added (shown, or hidden until turned on: the game's choice) and marked new for 30
+  days; tables it loses stay; changes made to a table on the cabinet are never touched;
+- its launch setup follows the profile as long as it was not changed on the cabinet; after that the companion only
+  offers the profile's.
+
+Each release has the profiles of its day built in. To send profile changes to cabinets without a release: commit and
+push them, then
+
+```powershell
+tools\Release-Profiles.ps1 -GitHub
+```
+
+It builds `multiball-profiles.json`, signs it with the release key and puts it on the `profiles` pre-release
+(replaced each time). Cabinets check it with their update check. `-Feed <folder>` writes a test feed
+(`profilesFeed` in `settings.json`).
+
 | Button (default keys) | Wheel | Lists and playlists | Menus |
 | --- | --- | --- | --- |
 | Flippers (Shift) | previous / next game, held repeats | move | move |

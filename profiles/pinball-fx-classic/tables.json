@@ -1,0 +1,596 @@
+[
+    {
+        "code":  "Amusement_Park",
+        "name":  "Adventure Land",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "Alien_Isolation",
+        "name":  "Alien Isolation Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "Alien_vs_Predator",
+        "name":  "Alien vs Predator Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "Aliens",
+        "name":  "Aliens Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "AmericanDad",
+        "name":  "American Dad! Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "Archer",
+        "name":  "Archer Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "BALLY_Attack_from_Mars",
+        "name":  "Attack from Mars",
+        "manufacturer":  "Bally",
+        "year":  1995
+    },
+    {
+        "code":  "UNIVERSAL_BTTF",
+        "name":  "Back to the Future Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "BioLab",
+        "name":  "Biolab",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BALLY_BlackRose",
+        "name":  "Black Rose",
+        "manufacturer":  "Bally",
+        "year":  1992
+    },
+    {
+        "code":  "MARVEL_Blade",
+        "name":  "Blade",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BobsBurgers",
+        "name":  "Bob's Burgers Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "MARVEL_CaptainAmerica",
+        "name":  "Captain America",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "CastleStorm",
+        "name":  "Castle Storm",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "BALLY_Cirqus_Voltaire",
+        "name":  "Cirqus Voltaire",
+        "manufacturer":  "Bally",
+        "year":  1997
+    },
+    {
+        "code":  "MARVEL_CivilWar",
+        "name":  "Civil War",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BALLY_Creature_from_the_Black_Lagoon",
+        "name":  "Creature from the Black Lagoon",
+        "manufacturer":  "Bally",
+        "year":  1992
+    },
+    {
+        "code":  "MARVEL_Deadpool",
+        "name":  "Deadpool",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "MARVEL_DrStrange",
+        "name":  "Doctor Strange",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BETHESDA_Doom",
+        "name":  "Doom Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "BALLY_Dr_Dude",
+        "name":  "Dr. Dude And His Excellent Ray",
+        "manufacturer":  "Bally",
+        "year":  1990
+    },
+    {
+        "code":  "UNIVERSAL_ET",
+        "name":  "E.T. Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "EarthDefense",
+        "name":  "Earth Defense",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Eldorado",
+        "name":  "El Dorado",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Looter",
+        "name":  "Epic Quest",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Excalibur",
+        "name":  "Excalibur",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BETHESDA_Fallout",
+        "name":  "Fallout Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "FamilyGuy",
+        "name":  "Family Guy Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "MARVEL_FantasticFour",
+        "name":  "Fantastic Four",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "MARVEL_FearItSelf",
+        "name":  "Fear Itself",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "WMS_Fish_Tales",
+        "name":  "Fish Tales",
+        "manufacturer":  "Williams",
+        "year":  1992
+    },
+    {
+        "code":  "WMS_Funhouse",
+        "name":  "Funhouse",
+        "manufacturer":  "Williams",
+        "year":  1990
+    },
+    {
+        "code":  "MARVEL_GhostRider",
+        "name":  "Ghost Rider",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "MARVEL_Guardians",
+        "name":  "Guardians of the Galaxy",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "WMS_Hurricane",
+        "name":  "Hurricane",
+        "manufacturer":  "Williams",
+        "year":  1991
+    },
+    {
+        "code":  "MARVEL_IronMan",
+        "name":  "Iron Man",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "UNIVERSAL_Jaws",
+        "name":  "Jaws Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "WMS_Junkyard",
+        "name":  "Junk Yard",
+        "manufacturer":  "Williams",
+        "year":  1996
+    },
+    {
+        "code":  "UNIVERSAL_Jurassic_Park",
+        "name":  "Jurassic Park Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "UNIVERSAL_Jurassic_Theme_Park",
+        "name":  "Jurassic Park Pinball Mayhem",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "UNIVERSAL_Jurassic_World",
+        "name":  "Jurassic World Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "Mars",
+        "name":  "Mars",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "MARVEL_Ant-Man",
+        "name":  "Marvel's Ant-Man",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "MARVEL_Age_of_Ultron",
+        "name":  "Marvel's Avengers Age of Ultron",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "MARVEL_Avengers",
+        "name":  "Marvel's The Avengers",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "MARVEL_MsMarvel",
+        "name":  "Marvel's Women of Power A-Force",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "MARVEL_WOP_TheNextGeneration",
+        "name":  "Marvel's Women of Power Champions",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "WMS_Medieval_Madness",
+        "name":  "Medieval Madness",
+        "manufacturer":  "Williams",
+        "year":  1997
+    },
+    {
+        "code":  "WMS_Monster_Bash",
+        "name":  "Monster Bash",
+        "manufacturer":  "Williams",
+        "year":  1998
+    },
+    {
+        "code":  "MARVEL_MoonKnight",
+        "name":  "Moon Knight",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "WMS_No_Good_Gofers",
+        "name":  "No Good Gofers",
+        "manufacturer":  "Williams",
+        "year":  1997
+    },
+    {
+        "code":  "Paranormal",
+        "name":  "Paranormal",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Pasha",
+        "name":  "Pasha",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Portal",
+        "name":  "Portal",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "WMS_Roadshow",
+        "name":  "Red & Ted's Road Show",
+        "manufacturer":  "Williams",
+        "year":  1994
+    },
+    {
+        "code":  "Rome",
+        "name":  "Rome",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BALLY_Safe_Cracker",
+        "name":  "Safe Cracker",
+        "manufacturer":  "Bally",
+        "year":  1996
+    },
+    {
+        "code":  "Atlantis",
+        "name":  "Secrets of the Deep",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Shaman",
+        "name":  "Shaman",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "Hercules",
+        "name":  "Son of Zeus",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "Citadel",
+        "name":  "Sorcerer's Lair",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "WMS_Space_Station",
+        "name":  "Space Station",
+        "manufacturer":  "Williams",
+        "year":  1987
+    },
+    {
+        "code":  "MARVEL_SpiderMan",
+        "name":  "Spider-Man",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "SpaceBear2",
+        "name":  "Star Wars Pinball - Ahch-To Island",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "RedCup3",
+        "name":  "Star Wars Pinball - Battle of Mimban War",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "STARWARS_Boba_Fett",
+        "name":  "Star Wars Pinball - Boba Fett",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "RedCup2",
+        "name":  "Star Wars Pinball - Calrissian Chronicles",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "STARWARS_Darth_Vader",
+        "name":  "Star Wars Pinball - Darth Vader",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "STARWARS_Droids",
+        "name":  "Star Wars Pinball - Droids",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "STARWARS_Episode_4",
+        "name":  "Star Wars Pinball - Episode IV A New Hope",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "STARWARS_Episode_5",
+        "name":  "Star Wars Pinball - Episode V The Empire Strikes Back",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "STARWARS_Episode_6",
+        "name":  "Star Wars Pinball - Episode VI Return of the Jedi",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "STARWARS_Han_Solo",
+        "name":  "Star Wars Pinball - Han Solo",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "STARWARS_Light_VS_Dark",
+        "name":  "Star Wars Pinball - Masters of the Force",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "STARWARS_AVCO2",
+        "name":  "Star Wars Pinball - Might of the First Order",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "STARWARS_Rebels",
+        "name":  "Star Wars Pinball - Rebels",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "STARWARS_LAPB",
+        "name":  "Star Wars Pinball - Rogue One",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "RedCup1",
+        "name":  "Star Wars Pinball - Solo",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "STARWARS_SFA",
+        "name":  "Star Wars Pinball - Starfighter Assault",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "STARWARS_CloneWars",
+        "name":  "Star Wars Pinball - The Clone Wars",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "SpaceBear1",
+        "name":  "Star Wars Pinball - The Last Jedi",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "STARWARS_Episode7",
+        "name":  "Star Wars Pinball - VII The Force Awakens",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "WMS_Tales_of_the_Arabian_Nights",
+        "name":  "Tales of the Arabian Nights",
+        "manufacturer":  "Williams",
+        "year":  1996
+    },
+    {
+        "code":  "Tesla",
+        "name":  "Tesla",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "BALLY_Champion_Pub",
+        "name":  "The Champion Pub",
+        "manufacturer":  "Bally",
+        "year":  1998
+    },
+    {
+        "code":  "BETHESDA_Skyrim",
+        "name":  "The Elder Scrolls V Skyrim Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2016
+    },
+    {
+        "code":  "WMS_Getaway",
+        "name":  "The Getaway High Speed II",
+        "manufacturer":  "Williams",
+        "year":  1992
+    },
+    {
+        "code":  "MARVEL_InfinityGauntlet",
+        "name":  "The Infinity Gauntlet",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "BALLY_Party_Zone",
+        "name":  "The Party Zone",
+        "manufacturer":  "Bally",
+        "year":  1991
+    },
+    {
+        "code":  "TheWalkingDead",
+        "name":  "The Walking Dead",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "BALLY_TheatreOfMagic",
+        "name":  "Theatre Of Magic",
+        "manufacturer":  "Bally",
+        "year":  1995
+    },
+    {
+        "code":  "MARVEL_Thor",
+        "name":  "Thor",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "V12",
+        "name":  "V12",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "MARVEL_Venom",
+        "name":  "Venom",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "WMS_White_Water",
+        "name":  "White Water",
+        "manufacturer":  "Williams",
+        "year":  1993
+    },
+    {
+        "code":  "Western",
+        "name":  "Wild West Rampage",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "MARVEL_Wolverine",
+        "name":  "Wolverine",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "MARVEL_WWH",
+        "name":  "World War Hulk",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "MARVEL_XMen",
+        "name":  "X-men",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    }
+]

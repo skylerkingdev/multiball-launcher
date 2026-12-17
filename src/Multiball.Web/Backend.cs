@@ -53,6 +53,15 @@ public interface ICompanionBackend
     Task<string?> StartPictures(string scopeId, bool all);
     Task<string?> StopPictures();
 
+    // Game profiles
+    Task<List<ProfileDto>> Profiles();
+    /// <summary>A new game (list) from a profile: Profile, optional Name and Fields.</summary>
+    Task<string?> AddFromProfile(ProfileUse use);
+    /// <summary>An existing game follows a profile (Profile null: stops following).</summary>
+    Task<string?> LinkProfile(string listId, ProfileUse use);
+    /// <summary>The game takes its profile's current launch setup.</summary>
+    Task<string?> UseProfileSetup(string listId);
+
     // Updates (milestone 6)
     Task<UpdateDto> Update();
     /// <summary>"stable", "early" or "off".</summary>
@@ -124,13 +133,26 @@ public sealed class UpdateRingDto { public string? Ring { get; set; } }
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 
-public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement, List<Helper> Helpers, bool InAttract);
+/// <param name="Profile">the profile it follows (id), null: none</param>
+/// <param name="ProfileName">that profile's name, or null when this cabinet does not have it</param>
+/// <param name="NewTables">"show" or "hide": tables a profile update brings</param>
+/// <param name="ProfileDiffers">its launch setup is not the profile's current one (offer it)</param>
+public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement, List<Helper> Helpers, bool InAttract,
+    string? Profile = null, string? ProfileName = null, string NewTables = "show", bool ProfileDiffers = false, Dictionary<string, string>? ProfileFields = null);
+
+/// <param name="Found">the game looks installed here</param>
+/// <param name="UsedBy">names of the games (lists) that follow it</param>
+public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<ProfileField> Fields, List<string> UsedBy);
+
+public sealed record ProfileUse(string? Profile, string? Name, Dictionary<string, string>? Fields);
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
     bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File, bool PlaylistsOnly, int? CaptureDelay, int ListCaptureDelay,
     /// <summary>The game's own helper programs; null: it uses its list's.</summary>
-    List<Helper>? Helpers);
+    List<Helper>? Helpers,
+    /// <summary>A profile update brought it lately.</summary>
+    bool New = false);
 
 public sealed class PlaylistDto
 {
@@ -171,6 +193,8 @@ public sealed class ListPatch
     public bool? InAttract { get; set; }
     /// <summary>Programs to run alongside every game of the list.</summary>
     public List<Helper>? Helpers { get; set; }
+    /// <summary>"show" or "hide": tables a profile update brings.</summary>
+    public string? NewTables { get; set; }
 }
 
 public sealed record ProblemDto(string Key, string Kind, string Title, string Detail, DateTime? At, bool Seen, string? GameId);

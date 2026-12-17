@@ -1,0 +1,73 @@
+{
+    "id":  "pinball-fx-classic",
+    "name":  "Pinball FX Classic",
+    "description":  "Pinball FX Classic (formerly Pinball FX3) on Steam. Tables are started by their code.",
+    "fields":  [
+                   {
+                       "id":  "Steam",
+                       "label":  "Steam program",
+                       "default":  "C:/Program Files (x86)/Steam/steam.exe",
+                       "kind":  "file"
+                   },
+                   {
+                       "id":  "SteamGames",
+                       "label":  "Steam games folder (steamapps\\common)",
+                       "default":  "C:\\Program Files (x86)\\Steam\\steamapps\\common",
+                       "kind":  "folder"
+                   }
+               ],
+    "recipe":  {
+                   "target":  "%Steam%",
+                   "arguments":  "-applaunch 442120 {Mode} -table_{Code}",
+                   "watchProcess":  "Pinball FX Classic.exe",
+                   "startTimeout":  120,
+                   "closeTimeout":  4,
+                   "hangTimeout":  30,
+                   "minRunTime":  5,
+                   "options":  [
+                                   {
+                                       "id":  "classic",
+                                       "name":  "Classic",
+                                       "values":  {
+                                                      "Mode":  "-class"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "hotseat2",
+                                       "name":  "2 players",
+                                       "values":  {
+                                                      "Mode":  "-hotseat_2"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "hotseat3",
+                                       "name":  "3 players",
+                                       "values":  {
+                                                      "Mode":  "-hotseat_3"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "hotseat4",
+                                       "name":  "4 players",
+                                       "values":  {
+                                                      "Mode":  "-hotseat_4"
+                                                  }
+                                   }
+                               ],
+                   "defaults":  {
+                                    "Mode":  ""
+                                },
+                   "protectedFiles":  [
+                                          "%SteamGames%\\Pinball FX Classic\\graphics.cfg"
+                                      ]
+               },
+    "list":  {
+                 "capture":  false,
+                 "captureDelay":  12,
+                 "inAttract":  true
+             },
+    "detect":  [
+                   "%SteamGames%\\Pinball FX Classic"
+               ],
+    "tableValue":  "Code"
+}

@@ -149,6 +149,12 @@ key down in Windows; the app now ignores a key already down at start.
   check and the games hidden after failures; "Utilities" (0.9.10) with the picture tools and Make a report; and
   "Power" with Restart, Shut down and Exit Multiball; each power action asks first; the upkeep item shows what needs a
   look). `--no-power` and the `PowerActions` setting turn the power actions into a message, for testing.
+- Game profiles (0.9.11, Core `Profiles.cs`, App `ProfileUpdates.cs`; see the README): still no game in the code. A
+  profile is data (recipe with %Field% values, list defaults, detect paths, optional code-table list). A list follows
+  one by `profile`; `ProfileSync` adds missing tables by code (never removes or edits), and replaces the recipe only
+  while its hash equals `profileRecipeHash` (what the profile last gave). Bundles: built in (`profiles\` next to the
+  exe), or downloaded from the `profiles` pre-release, signed with the release key and accepted only with a higher
+  serial; checked with the update check, applied on the wheel.
 - Picture runs (0.9.10, System → Utilities, or the companion's Cabinet page for any game or playlist): for the wheel
   that is open, "Take missing pictures" or "Retake all pictures" starts each table in turn, takes its frames as an
   automatic capture would (whether or not the list has capture on; tables set to plain pictures are left out), closes

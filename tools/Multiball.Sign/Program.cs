@@ -6,6 +6,9 @@ using Multiball.Core;
 //                                                       (unless --existing: then a missing key is an error)
 //   multiball-sign sign DIR ZIP VERSION OUT.json [NOTES.txt]
 //                                                       sign ZIP as VERSION with DIR's private key
+//   multiball-sign profiles SRC OUT.json                build the profiles bundle from the repo's profiles\ folder
+//   multiball-sign sign-profiles DIR BUNDLE OUT.sig.json
+//                                                       sign a profiles bundle with DIR's private key
 // The private key (keys\update-signing.pem) is never committed. Without it no further update can be signed, and every
 // cabinet needs one manual install of a build carrying a new key: keep a backup of it somewhere safe.
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -44,7 +47,27 @@ switch (args)
         File.WriteAllText(output, JsonSerializer.Serialize(manifest, json));
         return 0;
     }
+    case ["profiles", var src, var output]:
+    {
+        // The repo's profiles\ folder as one bundle; the serial is the time of the build (UTC), so it always grows.
+        var serial = long.Parse(DateTime.UtcNow.ToString("yyyyMMddHHmm"));
+        var bundle = ProfileBundle.FromFolder(src, serial);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        File.WriteAllText(output, bundle.ToJson());
+        Console.Error.WriteLine($"profiles {serial}: {string.Join(", ", bundle.Profiles.Select(p => $"{p.Id} ({p.Tables.Count} tables)"))}");
+        return 0;
+    }
+    case ["sign-profiles", var dir, var bundlePath, var output]:
+    {
+        var serial = ProfileBundle.Parse(File.ReadAllText(bundlePath)).Serial;
+        var manifest = ProfileSigning.Sign(File.ReadAllText(Path.Combine(dir, "update-signing.pem")), serial, bundlePath);
+        if (!ProfileSigning.Verify(manifest, File.ReadAllBytes(bundlePath)))
+            throw new InvalidOperationException("signature does not verify with the public key built into Multiball (UpdateSigning.PublicKey)");
+        File.WriteAllText(output, JsonSerializer.Serialize(manifest, json));
+        return 0;
+    }
     default:
-        Console.Error.WriteLine("usage: multiball-sign key DIR [--existing] | sign DIR ZIP VERSION OUT.json [NOTES.txt]");
+        Console.Error.WriteLine("usage: multiball-sign key DIR [--existing] | sign DIR ZIP VERSION OUT.json [NOTES.txt]"
+            + " | profiles SRC OUT.json | sign-profiles DIR BUNDLE OUT.sig.json");
         return 1;
 }

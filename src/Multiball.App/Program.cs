@@ -45,6 +45,8 @@ sealed class AppSettings
     public string UpdateRing { get; set; } = "stable";
     /// <summary>Where releases are listed: the project's GitHub Releases, or a folder (tests).</summary>
     public string UpdateFeed { get; set; } = Updater.GitHubFeed;
+    /// <summary>Where the signed game profiles are published: a URL folder (the "profiles" GitHub release), or a folder (tests).</summary>
+    public string ProfilesFeed { get; set; } = ProfileUpdates.GitHubFeed;
     /// <summary>The monitors of each screen role, recorded at the first start (R-SCR-1). Empty: record now.</summary>
     public List<ScreenRecord> Screens { get; set; } = new();
     /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
@@ -168,6 +170,7 @@ unsafe static partial class Program
         if (args.Contains("--desktop")) _settings.Desktop = true;
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
         Updater.Init(_folder, _settings);
+        ProfileUpdates.Init(_folder, _settings);
         int ti = Array.IndexOf(args, "--test");
         if (ti >= 0 && ti + 1 < args.Length)
         {
@@ -178,6 +181,7 @@ unsafe static partial class Program
         _lib = _folder.Load();
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
+        SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
         _folder.Save(_lib);
         _collections = _lib.Collections();
         if (_collections.Count == 0) { Log.Error($"no games: add lists and recipes to {_folder.LibraryStore.Path}"); return ExitCodes.Setup; }
@@ -254,6 +258,12 @@ unsafe static partial class Program
                 break;
             }
             if (Updater.Unhealthy) { _exitCode = ExitCodes.UpdateFailed; break; } // the supervisor rolls the update back
+            if (_test == null && ProfileUpdates.Tick(Now) is { } profiles && SyncProfiles(profiles, toast: true))
+            {
+                _folder.Save(_lib);
+                Refresh();
+                Changed("library");
+            }
             _images.Pump(_screens);
             _pos += (_sel - _pos) * Math.Min(1f, dt * 14f);
             if (Math.Abs(_sel - _pos) < 0.001f) _pos = _sel;
@@ -662,7 +672,7 @@ unsafe static partial class Program
             new MenuItem(() => Updater.Ready is { } v ? $"Install {v} now" : Updater.Checking ? "Checking…" : "Check now", () =>
             {
                 if (Updater.Ready != null) { Updater.InstallNow = true; _menus.Clear(); }
-                else if (!Updater.Checking) Updater.CheckSoon(Now);
+                else if (!Updater.Checking) { Updater.CheckSoon(Now); ProfileUpdates.CheckSoon(Now); }
             }, can),
             new MenuItem("Back", null),
         });
@@ -920,6 +930,17 @@ unsafe static partial class Program
         _launcher.State == LaunchState.Idle && !_hidden && _menus.Count == 0 && _pendingAction == null
         && Now - _input.LastInput >= seconds && _waiting.Count == 0 && _capture is null or { Done: true }
         && _trial is null or { Phase: "done" } && _batch == null;
+
+    /// <summary>Games that follow a profile take its new tables (and its launch setup while theirs is unchanged). True: something changed.</summary>
+    static bool SyncProfiles(ProfileBundle bundle, bool toast)
+    {
+        var results = ProfileSync.SyncAll(_lib.Data, bundle, DateTime.UtcNow);
+        foreach (var r in results)
+            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}");
+        if (toast && results.Where(r => r.Added.Count > 0).ToList() is { Count: > 0 } added)
+            Toast(string.Join("; ", added.Select(r => r.Added.Count == 1 ? $"{r.List}: new table {r.Added[0]}" : $"{r.List}: {r.Added.Count} new tables")), error: false);
+        return results.Count > 0;
+    }
 
     static void TestFaults()
     {

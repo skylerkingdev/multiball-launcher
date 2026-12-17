@@ -1,0 +1,795 @@
+[
+    {
+        "code":  "181",
+        "name":  "A Charlie Brown Christmas Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "165",
+        "name":  "A Samurai's Vengeance",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "29",
+        "name":  "Adventure Land",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "104",
+        "name":  "Ahch-To Island",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "119",
+        "name":  "Attack from Mars",
+        "manufacturer":  "Bally",
+        "year":  1995
+    },
+    {
+        "code":  "97",
+        "name":  "Back to the Future Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "188",
+        "name":  "Banzai Run",
+        "manufacturer":  "Williams",
+        "year":  2024
+    },
+    {
+        "code":  "107",
+        "name":  "Battle of Mimban",
+        "manufacturer":  "Zen Studios",
+        "year":  2018
+    },
+    {
+        "code":  "170",
+        "name":  "Battlestar Galactica",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "27",
+        "name":  "Biolab",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "190",
+        "name":  "Black Knight 2000",
+        "manufacturer":  "Williams",
+        "year":  2024
+    },
+    {
+        "code":  "118",
+        "name":  "Black Rose",
+        "manufacturer":  "Bally",
+        "year":  1992
+    },
+    {
+        "code":  "45",
+        "name":  "Blade",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "53",
+        "name":  "Boba Fett",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "152",
+        "name":  "Borderlands: Vault Hunter Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "151",
+        "name":  "Brothers in Arms: Win the War Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "55",
+        "name":  "Butters' Very Own Pinball Game",
+        "manufacturer":  "Zen Studios",
+        "year":  2014
+    },
+    {
+        "code":  "106",
+        "name":  "Calrissian Chronicles",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "48",
+        "name":  "Captain America",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "40",
+        "name":  "Castle Storm",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "127",
+        "name":  "Cirqus Voltaire",
+        "manufacturer":  "Williams",
+        "year":  1997
+    },
+    {
+        "code":  "1",
+        "name":  "Civil War",
+        "manufacturer":  "Zen Studios",
+        "year":  2011
+    },
+    {
+        "code":  "137",
+        "name":  "Classic Collectibles",
+        "manufacturer":  "Zen Studios",
+        "year":  2021
+    },
+    {
+        "code":  "199",
+        "name":  "Comet",
+        "manufacturer":  "Williams",
+        "year":  2026
+    },
+    {
+        "code":  "131",
+        "name":  "Creature from the Black Lagoon",
+        "manufacturer":  "Zen Studios",
+        "year":  1992
+    },
+    {
+        "code":  "161",
+        "name":  "Crypt of the NecroDancer Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "112",
+        "name":  "Curse of the Mummy",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "28",
+        "name":  "Darth Vader",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "22",
+        "name":  "Deadpool",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "1201",
+        "name":  "Diner",
+        "manufacturer":  "Williams",
+        "year":  2026
+    },
+    {
+        "code":  "30",
+        "name":  "Doctor Strange",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "135",
+        "name":  "Dr. Dude and his Excellent Ray (FX)",
+        "manufacturer":  "Bally",
+        "year":  1990
+    },
+    {
+        "code":  "58",
+        "name":  "Droids",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "96",
+        "name":  "E.T. Pinball",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "189",
+        "name":  "Earthshaker",
+        "manufacturer":  "Williams",
+        "year":  2024
+    },
+    {
+        "code":  "198",
+        "name":  "Elvira and the Party Monsters",
+        "manufacturer":  "Williams",
+        "year":  2025
+    },
+    {
+        "code":  "67",
+        "name":  "Epic Quest",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "12",
+        "name":  "Episode IV A New Hope",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "43",
+        "name":  "Episode V The Empire Strikes Back",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "24",
+        "name":  "Episode VI Return of the Jedi",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "20",
+        "name":  "Excalibur",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "178",
+        "name":  "Exploding Kittens: A Pinball Cat-astrophe",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "38",
+        "name":  "Fantastic Four",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "5",
+        "name":  "Fear Itself",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "200",
+        "name":  "Fire",
+        "manufacturer":  "Williams",
+        "year":  2026
+    },
+    {
+        "code":  "108",
+        "name":  "Fish Tales",
+        "manufacturer":  "Williams",
+        "year":  1992
+    },
+    {
+        "code":  "36",
+        "name":  "Football Super League",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "134",
+        "name":  "FunHouse",
+        "manufacturer":  "williams",
+        "year":  1990
+    },
+    {
+        "code":  "145",
+        "name":  "Garfield Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "21",
+        "name":  "Ghost Rider",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "179",
+        "name":  "Gloomhaven Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "187",
+        "name":  "Goat Simulator Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "158",
+        "name":  "Godzilla Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "160",
+        "name":  "Godzilla vs Kong Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "155",
+        "name":  "Grimm Tales",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "10",
+        "name":  "Han Solo",
+        "manufacturer":  "Williams"
+    },
+    {
+        "code":  "138",
+        "name":  "Hasbro's MY LITTLE PONY",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "150",
+        "name":  "Homeworld Journey to Hiigara",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "141",
+        "name":  "How to Train Your Dragon Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "126",
+        "name":  "Hurricane",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "133",
+        "name":  "Indiana Jones: The Pinball Adventure",
+        "manufacturer":  "Williams",
+        "year":  1993
+    },
+    {
+        "code":  "65",
+        "name":  "Iron Man",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "95",
+        "name":  "Jaws Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2017
+    },
+    {
+        "code":  "110",
+        "name":  "JunkYard",
+        "manufacturer":  "Williams",
+        "year":  1996
+    },
+    {
+        "code":  "100",
+        "name":  "Jurassic Park Pinball",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "102",
+        "name":  "Jurassic Park Pinball Mayhem",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "101",
+        "name":  "Jurassic World Pinball",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "177",
+        "name":  "Knight Rider Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "153",
+        "name":  "Kong Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "139",
+        "name":  "Kung Fu Panda Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "79",
+        "name":  "Marvel's Ant-Man",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "78",
+        "name":  "Marvel's Avengers: Age of Ultron",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "50",
+        "name":  "Marvel's Guardians of the Galaxy",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "17",
+        "name":  "Marvel's The Avengers",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "93",
+        "name":  "Marvel's Women of Power: A-Force",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "94",
+        "name":  "Marvel's Women of Power: Champions",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "2",
+        "name":  "Masters of the Force",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "109",
+        "name":  "Medieval Madness",
+        "manufacturer":  "Zen Studios",
+        "year":  1997
+    },
+    {
+        "code":  "89",
+        "name":  "Might of the First Order",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "130",
+        "name":  "Monster Bash",
+        "manufacturer":  "Zen Studios",
+        "year":  1998
+    },
+    {
+        "code":  "49",
+        "name":  "Moon Knight",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "128",
+        "name":  "No Good Gofers",
+        "manufacturer":  "Zen Studios",
+        "year":  1997
+    },
+    {
+        "code":  "186",
+        "name":  "Pacific Rim Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "23",
+        "name":  "Pasha",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "146",
+        "name":  "Peanuts' Snoopy Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "194",
+        "name":  "PIN·BOT",
+        "manufacturer":  "Williams",
+        "year":  2025
+    },
+    {
+        "code":  "123",
+        "name":  "Pinball Noir",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "125",
+        "name":  "Red and Ted's Road Show",
+        "manufacturer":  "Zen Studios",
+        "year":  1194
+    },
+    {
+        "code":  "98",
+        "name":  "Rogue One",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "31",
+        "name":  "Rome",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "122",
+        "name":  "Safe Cracker",
+        "manufacturer":  "Zen Studios",
+        "year":  1196
+    },
+    {
+        "code":  "197",
+        "name":  "Scared Stiff",
+        "manufacturer":  "Williams",
+        "year":  2025
+    },
+    {
+        "code":  "66",
+        "name":  "Secrets of the Deep",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "113",
+        "name":  "Sky Pirates:Treasures of the Clouds",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "105",
+        "name":  "Solo",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "80",
+        "name":  "Son of Zeus",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "33",
+        "name":  "Sorcerer's Lair",
+        "manufacturer":  "Zen Studios",
+        "year":  2013
+    },
+    {
+        "code":  "4",
+        "name":  "South Park Pinball",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "129",
+        "name":  "Space Station",
+        "manufacturer":  "Zen Studios",
+        "year":  1987
+    },
+    {
+        "code":  "46",
+        "name":  "Spider-Man",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "172",
+        "name":  "Star Trek Pinball: Deep Space Nine",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "166",
+        "name":  "Star Trek Pinball: Kelvin Timeline",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "169",
+        "name":  "Star Trek Pinball: Pinball Discovery",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "163",
+        "name":  "Star Trek TNG",
+        "manufacturer":  "Zen Studios",
+        "year":  1993
+    },
+    {
+        "code":  "77",
+        "name":  "Star Wars Rebels",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "6",
+        "name":  "Starfighter Assault",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "149",
+        "name":  "Swords of Fury",
+        "manufacturer":  "Zen Studios",
+        "year":  1988
+    },
+    {
+        "code":  "132",
+        "name":  "Tales of the Arabian Nights",
+        "manufacturer":  "Zen Studios",
+        "year":  1996
+    },
+    {
+        "code":  "196",
+        "name":  "TAXI",
+        "manufacturer":  "Williams",
+        "year":  2025
+    },
+    {
+        "code":  "173",
+        "name":  "Terraforming Mars Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "156",
+        "name":  "The Addams Family",
+        "manufacturer":  "Williams",
+        "year":  1992
+    },
+    {
+        "code":  "121",
+        "name":  "The Champion Pub",
+        "manufacturer":  "Zen Studios",
+        "year":  1998
+    },
+    {
+        "code":  "47",
+        "name":  "The Clone Wars",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "88",
+        "name":  "The Force Awakens",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "111",
+        "name":  "The Getaway: High Speed II",
+        "manufacturer":  "Zen Studios",
+        "year":  1992
+    },
+    {
+        "code":  "60",
+        "name":  "The Infinity Gauntlet",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "103",
+        "name":  "The Last Jedi",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "148",
+        "name":  "The Machine : Bride of Pin-Bot",
+        "manufacturer":  "Zen Studios",
+        "year":  1991
+    },
+    {
+        "code":  "136",
+        "name":  "The Mandalorian",
+        "manufacturer":  "Zen Studios",
+        "year":  2021
+    },
+    {
+        "code":  "120",
+        "name":  "The Party Zone",
+        "manufacturer":  "Zen Studios",
+        "year":  1991
+    },
+    {
+        "code":  "184",
+        "name":  "The Princess Bride Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "117",
+        "name":  "Theatre of Magic",
+        "manufacturer":  "Zen Studios",
+        "year":  1995
+    },
+    {
+        "code":  "7",
+        "name":  "Thor",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "182",
+        "name":  "Tomb Raider Pinball: Adventures of Lara Croft",
+        "manufacturer":  "Zen Studios",
+        "year":  2025
+    },
+    {
+        "code":  "192",
+        "name":  "Tomb Raider Pinball: Secrets of Croft Manor",
+        "manufacturer":  "Zen Studios",
+        "year":  2025
+    },
+    {
+        "code":  "140",
+        "name":  "Trolls Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "162",
+        "name":  "Twilight Zone",
+        "manufacturer":  "Zen Studios",
+        "year":  1193
+    },
+    {
+        "code":  "73",
+        "name":  "Venom",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "164",
+        "name":  "Vern's Mysterious Island",
+        "manufacturer":  "Zen Studios",
+        "year":  2023
+    },
+    {
+        "code":  "168",
+        "name":  "Whirlwind",
+        "manufacturer":  "Zen Studios",
+        "year":  1990
+    },
+    {
+        "code":  "124",
+        "name":  "White Water",
+        "manufacturer":  "Zen Studios",
+        "year":  1993
+    },
+    {
+        "code":  "195",
+        "name":  "WHO dunnit",
+        "manufacturer":  "Williams",
+        "year":  2025
+    },
+    {
+        "code":  "75",
+        "name":  "Wild West Rampage",
+        "manufacturer":  "Zen Studios",
+        "year":  2015
+    },
+    {
+        "code":  "71",
+        "name":  "Wolverine",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "157",
+        "name":  "World Cup Soccer",
+        "manufacturer":  "Williams",
+        "year":  1994
+    },
+    {
+        "code":  "56",
+        "name":  "World War Hulk",
+        "manufacturer":  "Zen Studios"
+    },
+    {
+        "code":  "154",
+        "name":  "World War Z Pinball",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "147",
+        "name":  "Wrath of the Elder Gods",
+        "manufacturer":  "Zen Studios",
+        "year":  2022
+    },
+    {
+        "code":  "167",
+        "name":  "Xena Princess Warrior",
+        "manufacturer":  "Zen Studios",
+        "year":  2024
+    },
+    {
+        "code":  "59",
+        "name":  "X-Men",
+        "manufacturer":  "Zen Studios",
+        "year":  2011
+    }
+]

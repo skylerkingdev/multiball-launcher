@@ -96,6 +96,15 @@ public sealed class GameList
     public List<PlacementRule> Placement { get; set; } = new();
     /// <summary>Its games cycle in attract mode, unless a playlist they are in says otherwise.</summary>
     public bool InAttract { get; set; } = true;
+    /// <summary>The profile this game follows (see Profiles.cs): its table list keeps this list's tables up to date,
+    /// and its launch setup replaces the recipe while the user has not changed it. Null: none.</summary>
+    public string? Profile { get; set; }
+    /// <summary>The values filled in for the profile's fields (program and tables folders...).</summary>
+    public Dictionary<string, string> ProfileFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Hash of the profile's launch setup last taken; the recipe is still the user's own while it matches.</summary>
+    public string? ProfileRecipeHash { get; set; }
+    /// <summary>Tables a profile update brings: "show" on the wheel, or "hide" until turned on.</summary>
+    public string NewTables { get; set; } = "show";
 }
 
 /// <summary>
@@ -141,6 +150,8 @@ public sealed class Game
     public bool PlaylistsOnly { get; set; }
     /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>
     public List<string> Files { get; set; } = new();
+    /// <summary>When a profile update brought this table (shown as new for a while); null: it was there before.</summary>
+    public DateTime? Added { get; set; }
 }
 
 public sealed class Playlist

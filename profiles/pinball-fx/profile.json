@@ -1,0 +1,87 @@
+{
+    "id":  "pinball-fx",
+    "name":  "Pinball FX",
+    "description":  "Pinball FX on Steam (2023 and later). Tables are started by number; a table you do not own will not start.",
+    "fields":  [
+                   {
+                       "id":  "Steam",
+                       "label":  "Steam program",
+                       "default":  "C:/Program Files (x86)/Steam/steam.exe",
+                       "kind":  "file"
+                   },
+                   {
+                       "id":  "SteamGames",
+                       "label":  "Steam games folder (steamapps\\common)",
+                       "default":  "C:\\Program Files (x86)\\Steam\\steamapps\\common",
+                       "kind":  "folder"
+                   }
+               ],
+    "recipe":  {
+                   "target":  "%Steam%",
+                   "arguments":  "-applaunch 2328760 -Table {Table} -GameMode {Mode}",
+                   "watchProcess":  "PinballFX-Win64-Shipping.exe",
+                   "startTimeout":  120,
+                   "closeTimeout":  4,
+                   "hangTimeout":  30,
+                   "minRunTime":  5,
+                   "options":  [
+                                   {
+                                       "id":  "Classic",
+                                       "name":  "Classic",
+                                       "values":  {
+                                                      "Mode":  "Classic"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "Pro",
+                                       "name":  "Pro",
+                                       "values":  {
+                                                      "Mode":  "Pro"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "Practice",
+                                       "name":  "Practice",
+                                       "values":  {
+                                                      "Mode":  "Practice"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "Hotseat2",
+                                       "name":  "2 players",
+                                       "values":  {
+                                                      "Mode":  "Hotseat_2"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "Hotseat3",
+                                       "name":  "3 players",
+                                       "values":  {
+                                                      "Mode":  "Hotseat_3"
+                                                  }
+                                   },
+                                   {
+                                       "id":  "Hotseat4",
+                                       "name":  "4 players",
+                                       "values":  {
+                                                      "Mode":  "Hotseat_4"
+                                                  }
+                                   }
+                               ],
+                   "defaults":  {
+                                    "Mode":  ""
+                                },
+                   "protectedFiles":  [
+                                          "%SteamGames%\\Pinball FX\\PinballFX\\Mods\\Cabinet\\Settings.ini"
+                                      ]
+               },
+    "list":  {
+                 "capture":  false,
+                 "captureDelay":  12,
+                 "inAttract":  true
+             },
+    "detect":  [
+                   "%SteamGames%\\Pinball FX"
+               ],
+    "tableValue":  "Table"
+}

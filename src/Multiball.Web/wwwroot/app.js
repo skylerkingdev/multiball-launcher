@@ -180,7 +180,7 @@ function renderGames() {
         <div class="grow">
           <div class="name">${esc(g.name)}</div>
           <div class="sub">${[g.manufacturer, g.year, S.list ? null : listName(g.list), g.plays ? `${g.plays} play${g.plays === 1 ? '' : 's'}` : null].filter(Boolean).map(esc).join(' · ')}</div>
-          <div>${g.autoHidden ? '<span class="tag bad">hidden after failing</span>' : ''}${g.hidden ? '<span class="tag">hidden</span>' : ''}${g.missing ? '<span class="tag warn">file missing</span>' : ''}</div>
+          <div>${g.new ? '<span class="tag ok">new</span>' : ''}${g.autoHidden ? '<span class="tag bad">hidden after failing</span>' : ''}${g.hidden ? '<span class="tag">hidden</span>' : ''}${g.missing ? '<span class="tag warn">file missing</span>' : ''}</div>
         </div>
         <button class="icon-btn ${g.favorite ? 'on' : ''}" data-fav="${esc(g.id)}" title="Favorite" aria-label="Favorite">${icons.star}</button>
         <button class="icon-btn" data-hide="${esc(g.id)}" title="${g.hidden ? 'Show on the wheel' : 'Hide from the wheel'}" aria-label="Hide">${g.hidden ? icons.eyeOff : icons.eye}</button>
@@ -368,11 +368,21 @@ function renderLists() {
         <label class="switch"><span>In attract mode</span><input type="checkbox" data-listattract="${esc(l.id)}" ${l.inAttract ? 'checked' : ''}></label>
         <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
           <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
+        <div class="row"><div class="grow muted small">${l.profile
+            ? `Follows the ${esc(l.profileName ?? l.profile)} profile${l.profileName ? '' : ' (not on this cabinet)'}: new tables arrive by themselves`
+            : 'Follows no profile'}</div>
+          <button class="btn small" data-action="linkProfile" data-id="${esc(l.id)}">Profile</button></div>
+        ${l.profile ? `<label class="field"><span>Tables a profile update brings</span><select data-listnew="${esc(l.id)}">
+            <option value="show" ${l.newTables !== 'hide' ? 'selected' : ''}>Show them on the wheel</option>
+            <option value="hide" ${l.newTables === 'hide' ? 'selected' : ''}>Hide them until I turn them on</option></select></label>` : ''}
+        ${l.profileDiffers ? `<div class="row"><div class="grow muted small">Its launch setup is not the profile's current one (changed here, or the profile changed since).</div>
+          <button class="btn small" data-action="useProfileSetup" data-id="${esc(l.id)}">Use the profile's</button></div>` : ''}
         ${l.canAdd ? `<details><summary class="muted small">Where added files go (${l.placement.length} rule${l.placement.length === 1 ? '' : 's'})</summary>
           ${l.placement.map((r, i) => `<div class="row rule"><code class="grow">${esc(r.pattern)}</code><span class="muted small grow">${r.target ? esc(placeName(r.target)) : 'left out'}</span>
             <button class="icon-btn" data-action="deleteRule" data-list="${esc(l.id)}" data-i="${i}" aria-label="Remove rule">×</button></div>`).join('')}
           <button class="btn small" data-action="addRule" data-list="${esc(l.id)}">Add a rule</button></details>` : ''}
       </div>`).join('')}
+    <button class="btn" data-action="addFromProfile">Add a game</button>
     <h2>Playlists</h2>
     ${lib.playlists.length ? '' : '<p class="muted">No playlists yet.</p>'}
     ${[...lib.lists.map(l => l.id), null].map(listId => {
@@ -399,6 +409,8 @@ function renderLists() {
   };
   for (const box of main.querySelectorAll('[data-listattract]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listattract)}`, { inAttract: box.checked }), 'The cabinet is updated');
+  for (const sel of main.querySelectorAll('[data-listnew]'))
+    sel.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(sel.dataset.listnew)}`, { newTables: sel.value }), 'Saved');
   for (const box of main.querySelectorAll('[data-listcapture]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listcapture)}`, { capture: box.checked }));
 }
@@ -495,6 +507,62 @@ const actions = {
     confirmDialog(all ? 'Retake all pictures?' : 'Take missing pictures?',
       `${p.name}: ${n} tables, about ${Math.max(1, Math.round(n * 45 / 60))} minutes. Each table starts on the cabinet, its pictures are taken, and it closes again.${all ? ' Old pictures are replaced as each table comes up.' : ''}`,
       'Start', () => attempt(() => api('POST', '/api/pictures/run', { scope: p.id, all }), 'Picture run started'));
+  },
+  addFromProfile: async () => {
+    let profiles;
+    try { profiles = await api('GET', '/api/profiles'); } catch (e) { toast(e.message, true); return; }
+    const pick = profiles.find(p => p.found && !p.usedBy.length) ?? profiles[0];
+    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}</span><input type="text" name="f:${esc(f.id)}" value="${esc(f.default)}"></label>`).join('');
+    const about = p => p ? `${esc(p.description)}${p.tables ? ` ${p.tables} tables.` : ''}${p.found ? ' Found on this cabinet.' : ' Not found on this cabinet (check the paths below).'}${p.usedBy.length ? ` Already used by ${p.usedBy.map(esc).join(', ')}.` : ''}` : '';
+    openDialog(`<h2>Add a game</h2>
+      <label class="field"><span>Profile</span><select name="profile">
+        ${profiles.map(p => `<option value="${esc(p.id)}" ${p === pick ? 'selected' : ''}>${esc(p.name)}${p.found ? '' : ' (not found here)'}</option>`).join('')}
+        <option value="">Something else (set it up by hand)</option></select></label>
+      <p class="muted small" id="profile-about">${about(pick)}</p>
+      <label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(pick?.name)}" maxlength="60"></label>
+      <div id="profile-fields">${fieldsHtml(pick)}</div>
+      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="add">Add</button></div>`,
+      async () => {
+        const f = $('#dialog-body');
+        if (!f.profile.value) { toast('Games without a profile are set up in library.json for now (a form for them comes later).', true); return false; }
+        const fields = {};
+        for (const i of f.querySelectorAll('input[name^="f:"]')) fields[i.name.slice(2)] = i.value;
+        return attempt(() => api('POST', '/api/profiles/add', { profile: f.profile.value, name: f.name.value, fields }), 'Added: it is on the cabinet now');
+      });
+    const f = $('#dialog-body');
+    f.profile.onchange = () => {
+      const p = profiles.find(x => x.id === f.profile.value);
+      $('#profile-about').innerHTML = p ? about(p) : 'Any program or emulator: a launch command, and its tables or entries.';
+      $('#profile-fields').innerHTML = fieldsHtml(p);
+      f.name.value = p?.name ?? '';
+    };
+  },
+  linkProfile: async t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    let profiles;
+    try { profiles = await api('GET', '/api/profiles'); } catch (e) { toast(e.message, true); return; }
+    const current = profiles.find(p => p.id === l.profile);
+    const value = (p, f) => p === current && l.profileFields && f.id in l.profileFields ? l.profileFields[f.id] : f.default;
+    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}</span><input type="text" name="f:${esc(f.id)}" value="${esc(value(p, f))}"></label>`).join('');
+    openDialog(`<h2>${esc(l.name)}: profile</h2>
+      <p class="muted small">A game that follows a profile gets the tables added to it when the profile is updated, and its launch setup too as long as you have not changed it here. Your own changes to tables are never touched.</p>
+      <label class="field"><span>Profile</span><select name="profile"><option value="">None</option>
+        ${profiles.map(p => `<option value="${esc(p.id)}" ${p === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <div id="profile-fields">${fieldsHtml(current)}</div>
+      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+      () => {
+        const f = $('#dialog-body');
+        const fields = {};
+        for (const i of f.querySelectorAll('input[name^="f:"]')) fields[i.name.slice(2)] = i.value;
+        return attempt(() => api('POST', `/api/lists/${encodeURIComponent(l.id)}/profile`, { profile: f.profile.value || null, fields }), 'Saved');
+      });
+    const f = $('#dialog-body');
+    f.profile.onchange = () => { $('#profile-fields').innerHTML = fieldsHtml(profiles.find(x => x.id === f.profile.value)); };
+  },
+  useProfileSetup: t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    confirmDialog(`Use the ${l.profileName}'s launch setup?`, `${l.name} starts its tables the way the profile says from now on, and follows the profile's later changes. Any change you made to how it starts is replaced.`,
+      'Use it', () => attempt(() => api('POST', `/api/lists/${encodeURIComponent(l.id)}/profile/setup`), 'Saved'));
   },
   pictureStop: () => attempt(() => api('POST', '/api/pictures/stop'), 'Stopping after this table'),
   restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',

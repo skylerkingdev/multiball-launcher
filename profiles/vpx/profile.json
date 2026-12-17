@@ -1,0 +1,88 @@
+{
+    "id":  "vpx",
+    "name":  "Visual Pinball X",
+    "description":  "Visual Pinball X 10.8 and later. Every .vpx file in the tables folder is a table; tables in their own folders work as they are.",
+    "fields":  [
+                   {
+                       "id":  "Program",
+                       "label":  "VPX program",
+                       "default":  "C:\\vPinball\\VisualPinball\\VPinballX64.exe",
+                       "kind":  "file"
+                   },
+                   {
+                       "id":  "Tables",
+                       "label":  "Tables folder",
+                       "default":  "C:\\vPinball\\VisualPinball\\Tables",
+                       "kind":  "folder"
+                   },
+                   {
+                       "id":  "VPinMAME",
+                       "label":  "VPinMAME folder (ROMs, colors, saves)",
+                       "default":  "C:\\vPinball\\VPinMAME",
+                       "kind":  "folder"
+                   },
+                   {
+                       "id":  "ExtraArguments",
+                       "label":  "Extra arguments (e.g. -PrefPath \"...\")",
+                       "default":  "",
+                       "kind":  "text"
+                   }
+               ],
+    "recipe":  {
+                   "target":  "%Program%",
+                   "arguments":  "%ExtraArguments% -Play \"{File}\"",
+                   "startTimeout":  60,
+                   "closeTimeout":  4,
+                   "hangTimeout":  30,
+                   "minRunTime":  5,
+                   "options":  [
+
+                               ],
+                   "defaults":  {
+
+                                },
+                   "protectedFiles":  [
+
+                                      ]
+               },
+    "list":  {
+                 "capture":  true,
+                 "captureDelay":  12,
+                 "inAttract":  true,
+                 "sources":  [
+                                 {
+                                     "folder":  "%Tables%",
+                                     "pattern":  "*.vpx",
+                                     "exclude":  [
+                                                     "medias",
+                                                     "medias-off"
+                                                 ]
+                                 }
+                             ],
+                 "placement":  [
+                                   {
+                                       "pattern":  "*.directb2s;*.vbs;*.ini;*.txt;*.pdf;*.md;*.xml",
+                                       "target":  "{GameFolder}"
+                                   },
+                                   {
+                                       "pattern":  "*.bak;*.log;*.dmp;Thumbs.db;desktop.ini",
+                                       "target":  ""
+                                   },
+                                   {
+                                       "pattern":  "*.zip",
+                                       "target":  "%VPinMAME%\\roms"
+                                   },
+                                   {
+                                       "pattern":  "*.cRZ;*.cROM;*.pal;*.pac;*.vni",
+                                       "target":  "%VPinMAME%\\altcolor\\{Rom}"
+                                   },
+                                   {
+                                       "pattern":  "*.nv",
+                                       "target":  "%VPinMAME%\\nvram"
+                                   }
+                               ]
+             },
+    "detect":  [
+                   "%Program%"
+               ]
+}

@@ -212,13 +212,21 @@ unsafe static partial class Program
 
         public Task<LibraryDto> Library() => _main.Run(() =>
         {
-            var lists = _lib.Data.Lists.Select(l => new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture,
-                l.Sources.Count > 0, l.Placement.Select(p => new PlacementRuleDto(p.Pattern, p.Target)).ToList(), l.Helpers, l.InAttract)).ToList();
+            var bundle = ProfileUpdates.Current;
+            var lists = _lib.Data.Lists.Select(l =>
+            {
+                var p = bundle.Get(l.Profile);
+                return new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture,
+                    l.Sources.Count > 0, l.Placement.Select(r => new PlacementRuleDto(r.Pattern, r.Target)).ToList(), l.Helpers, l.InAttract,
+                    l.Profile, p?.Name, l.NewTables, p != null && ProfileSync.RecipeDiffers(_lib.Data, l, p), l.ProfileFields);
+            }).ToList();
+            var newSince = DateTime.UtcNow - ProfileSync.NewFor;
             var games = _lib.Data.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(g =>
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers,
+                    g.Added is { } a && a > newSince);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -310,6 +318,11 @@ unsafe static partial class Program
             if (!string.IsNullOrWhiteSpace(p.Name)) l.Name = p.Name.Trim();
             if (p.Capture != null) l.Capture = p.Capture.Value;
             if (p.InAttract != null) l.InAttract = p.InAttract.Value;
+            if (p.NewTables != null)
+            {
+                if (p.NewTables is not ("show" or "hide")) return "New tables are show or hide.";
+                l.NewTables = p.NewTables;
+            }
             if (p.Helpers != null)
             {
                 if (CheckHelpers(p.Helpers) is { } bad) return bad;
@@ -428,6 +441,53 @@ unsafe static partial class Program
         public Task<string?> RemoveGameFile(string gameId, string path) => _main.Run(() => Program.RemoveGameFile(gameId, path));
         public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
+        public Task<List<ProfileDto>> Profiles() => _main.Run(() => ProfileUpdates.Current.Profiles.Select(p =>
+            new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, p.Fields,
+                _lib.Data.Lists.Where(l => p.Id.Equals(l.Profile, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).ToList())).ToList());
+
+        public Task<string?> AddFromProfile(ProfileUse u) => _main.Run<string?>(() =>
+        {
+            if (ProfileUpdates.Current.Get(u.Profile) is not { } p) return "No such profile.";
+            var list = ProfileSync.Create(_lib.Data, p, u.Fields, u.Name);
+            var (added, _) = _lib.Scan(); // a game whose tables are files finds them now
+            _folder.Save(_lib);
+            Log.Info($"companion: {list.Name} added from the {p.Id} profile ({_lib.Data.Games.Count(g => g.List == list.Id)} tables, {added} found in folders)");
+            Refresh();
+            return null;
+        });
+
+        public Task<string?> LinkProfile(string listId, ProfileUse u) => _main.Run<string?>(() =>
+        {
+            if (_lib.GetList(listId) is not { } list) return "No such game.";
+            if (string.IsNullOrEmpty(u.Profile))
+            {
+                list.Profile = null;
+                list.ProfileRecipeHash = null;
+                list.ProfileFields.Clear();
+                Log.Info($"companion: {list.Name} follows no profile now");
+            }
+            else
+            {
+                if (ProfileUpdates.Current.Get(u.Profile) is not { } p) return "No such profile.";
+                ProfileSync.Link(_lib.Data, list, p, u.Fields);
+                var r = ProfileSync.Sync(_lib.Data, list, p, DateTime.UtcNow);
+                Log.Info($"companion: {list.Name} follows the {p.Id} profile ({r.Added.Count} tables added)");
+            }
+            _folder.Save(_lib);
+            Refresh();
+            return null;
+        });
+
+        public Task<string?> UseProfileSetup(string listId) => _main.Run<string?>(() =>
+        {
+            if (_lib.GetList(listId) is not { } list) return "No such game.";
+            if (ProfileUpdates.Current.Get(list.Profile) is not { } p) return "It follows no profile this cabinet has.";
+            ProfileSync.UseProfileRecipe(_lib.Data, list, p);
+            _folder.Save(_lib);
+            Log.Info($"companion: {list.Name} takes the {p.Id} profile's launch setup");
+            return null;
+        });
+
         public Task<List<PictureScopeDto>> PictureScopes() => _main.Run(Program.PictureScopes);
         public Task<string?> StartPictures(string scopeId, bool all) => _main.Run(() => Program.StartPictures(scopeId, all));
         public Task<string?> StopPictures() => _main.Run<string?>(() =>
@@ -452,6 +512,7 @@ unsafe static partial class Program
         public Task<UpdateDto> CheckUpdates() => _main.Run(() =>
         {
             Updater.CheckSoon(Now);
+            ProfileUpdates.CheckSoon(Now);
             return UpdateInfo() with { Checking = Updater.Installed && Updater.Ring() != "off" };
         });
 
