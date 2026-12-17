@@ -442,7 +442,7 @@ unsafe static partial class Program
         public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
         public Task<List<ProfileDto>> Profiles() => _main.Run(() => ProfileUpdates.Current.Profiles.Select(p =>
-            new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, p.Fields,
+            new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, ProfileSync.FieldsHere(p),
                 _lib.Data.Lists.Where(l => p.Id.Equals(l.Profile, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).ToList())).ToList());
 
         public Task<string?> AddFromProfile(ProfileUse u) => _main.Run<string?>(() =>

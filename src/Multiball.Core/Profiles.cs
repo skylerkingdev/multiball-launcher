@@ -140,13 +140,30 @@ public static class ProfileSync
         return s;
     }
 
-    /// <summary>The field values to use: the given ones, else the profile's defaults.</summary>
-    public static Dictionary<string, string> FieldsFor(Profile p, IReadOnlyDictionary<string, string>? given)
+    /// <summary>The field values to use: the given ones, else the defaults for this PC (<see cref="DefaultHere"/>).</summary>
+    public static Dictionary<string, string> FieldsFor(Profile p, IReadOnlyDictionary<string, string>? given, Func<string, bool>? exists = null)
     {
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in p.Fields) d[f.Id] = given != null && given.TryGetValue(f.Id, out var v) ? v.Trim() : f.Default;
+        foreach (var f in p.Fields) d[f.Id] = given != null && given.TryGetValue(f.Id, out var v) ? v.Trim() : DefaultHere(p, f, exists);
         return d;
     }
+
+    /// <summary>
+    /// A field's default on this PC. A file field the profile detects the game by ("%Program%" in Detect) whose default
+    /// is not here takes the first other detect path that is (e.g. another build of the same program); otherwise the
+    /// profile's default.
+    /// </summary>
+    public static string DefaultHere(Profile p, ProfileField f, Func<string, bool>? exists = null)
+    {
+        exists ??= File.Exists;
+        if (f.Kind != "file" || !p.Detect.Any(d => d.Equals($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))) return f.Default;
+        if (exists(Environment.ExpandEnvironmentVariables(f.Default))) return f.Default;
+        return p.Detect.Where(d => !d.Contains('%')).FirstOrDefault(d => exists(Environment.ExpandEnvironmentVariables(d))) ?? f.Default;
+    }
+
+    /// <summary>The profile's fields with their defaults for this PC, for the companion's form.</summary>
+    public static List<ProfileField> FieldsHere(Profile p) =>
+        p.Fields.Select(f => new ProfileField { Id = f.Id, Label = f.Label, Kind = f.Kind, Default = DefaultHere(p, f) }).ToList();
 
     /// <summary>The profile's launch setup with the fields filled in (a copy).</summary>
     public static Recipe RecipeFor(Profile p, IReadOnlyDictionary<string, string> fields)

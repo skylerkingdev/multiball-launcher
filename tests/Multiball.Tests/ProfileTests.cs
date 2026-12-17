@@ -26,6 +26,22 @@ public class ProfileTests
     }
 
     [Fact]
+    public void A_detected_program_field_defaults_to_the_build_found_here()
+    {
+        var p = new Profile
+        {
+            Id = "vpx",
+            Fields = { new ProfileField { Id = "Program", Kind = "file", Default = "C:/v/X64.exe" }, new ProfileField { Id = "Tables", Kind = "folder", Default = "C:/v/Tables" } },
+            Detect = { "%Program%", "C:/v/BGFX64.exe", "C:/v/GL64.exe" },
+        };
+        Assert.Equal("C:/v/GL64.exe", ProfileSync.FieldsFor(p, null, path => path == "C:/v/GL64.exe")["Program"]);
+        Assert.Equal("C:/v/X64.exe", ProfileSync.FieldsFor(p, null, path => path is "C:/v/X64.exe" or "C:/v/GL64.exe")["Program"]); // the default when it is here
+        Assert.Equal("C:/v/X64.exe", ProfileSync.FieldsFor(p, null, _ => false)["Program"]); // nothing here: the default
+        Assert.Equal("C:/v/Tables", ProfileSync.FieldsFor(p, null, _ => false)["Tables"]);
+        Assert.Equal("D:/mine.exe", ProfileSync.FieldsFor(p, new Dictionary<string, string> { ["Program"] = "D:/mine.exe" }, _ => true)["Program"]);
+    }
+
+    [Fact]
     public void A_profile_update_adds_new_tables_and_leaves_the_users_alone()
     {
         var lib = new LibraryData();
