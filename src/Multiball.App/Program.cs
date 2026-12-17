@@ -497,6 +497,16 @@ unsafe static partial class Program
             _menus.Clear();
             Refresh();
         }));
+        // Captured stills can catch a flipper up or a ball in play: delete them so they are taken again next play.
+        if (MediaTypes.Screens.Any(t => _lib.FindCapture(game, t) != null))
+            items.Add(new("Retake pictures", () => _menus.Add(Menu.Confirm("Take this game's pictures again the next time it is played?", "Yes, retake them", () =>
+            {
+                foreach (var t in MediaTypes.Screens) _lib.DeleteCapture(game, t);
+                Log.Info($"{game.Name}: pictures deleted from the menu, taken again next play");
+                Toast($"{game.Name}: pictures will be taken again next play", error: false);
+                _menus.Clear();
+                Refresh();
+            }))));
         items.Add(new("Back", null));
         _menus.Add(new Menu(game.Name, items));
     }

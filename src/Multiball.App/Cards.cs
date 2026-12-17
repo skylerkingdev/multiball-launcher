@@ -26,17 +26,11 @@ static class Cards
     }
 
     /// <summary>
-    /// One color per kind of game, so the generated look stays calm and consistent: the era tag of a VPX table
-    /// (EM, SS, DMD), else the list. Unknown kinds get a neutral rose.
+    /// One color per kind of game (its list), so the generated look stays calm and consistent. Unknown kinds get a
+    /// neutral rose.
     /// </summary>
-    public static SKColor KindColor(string list, IEnumerable<string> tags)
+    public static SKColor KindColor(string list)
     {
-        foreach (var t in tags)
-        {
-            if (t.Equals("EM", StringComparison.OrdinalIgnoreCase)) return new SKColor(214, 160, 76);
-            if (t.Equals("SS", StringComparison.OrdinalIgnoreCase)) return new SKColor(64, 172, 190);
-            if (t.Equals("DMD", StringComparison.OrdinalIgnoreCase)) return new SKColor(235, 112, 44);
-        }
         return list.ToLowerInvariant() switch
         {
             "pinball-fx" => new SKColor(74, 132, 232),

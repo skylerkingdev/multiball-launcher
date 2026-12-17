@@ -195,9 +195,9 @@ unsafe static partial class Program
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.Override?.Helpers);
             }).ToList();
-            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
         });
 
@@ -243,7 +243,6 @@ unsafe static partial class Program
             if (p.Hidden != null) g.Hidden = p.Hidden.Value;
             if (p.Favorite != null) g.Favorite = p.Favorite.Value;
             if (p.NoCapture != null && g.NoCapture != p.NoCapture.Value) { g.NoCapture = p.NoCapture.Value; _lib.ClearMediaCache(); }
-            if (p.PlaylistsOnly != null) g.PlaylistsOnly = p.PlaylistsOnly.Value;
             if (p.UseListHelpers) { if (g.Override != null) g.Override.Helpers = null; }
             else if (p.Helpers != null)
             {
@@ -316,7 +315,6 @@ unsafe static partial class Program
             p.Name = dto.Name.Trim();
             p.List = dto.List;
             p.Games = games;
-            p.Tag = string.IsNullOrWhiteSpace(dto.Tag) ? null : dto.Tag.Trim();
             _folder.Save(_lib);
             Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games)");
             Refresh();

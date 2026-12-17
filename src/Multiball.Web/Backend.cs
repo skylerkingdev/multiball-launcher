@@ -100,7 +100,7 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
-    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File, bool PlaylistsOnly,
+    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File,
     /// <summary>The game's own helper programs; null: it uses its list's.</summary>
     List<Helper>? Helpers);
 
@@ -110,7 +110,6 @@ public sealed class PlaylistDto
     public string Name { get; set; } = "";
     public string? List { get; set; }
     public List<string> Games { get; set; } = new();
-    public string? Tag { get; set; }
 }
 
 public sealed class GamePatch
@@ -121,7 +120,6 @@ public sealed class GamePatch
     public bool? Hidden { get; set; }
     public bool? Favorite { get; set; }
     public bool? NoCapture { get; set; }
-    public bool? PlaylistsOnly { get; set; }
     /// <summary>The game's own helper programs (an empty list: none). Ignored when UseListHelpers is set.</summary>
     public List<Helper>? Helpers { get; set; }
     /// <summary>Go back to the list's helper programs.</summary>

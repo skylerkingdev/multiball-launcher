@@ -48,7 +48,7 @@ public sealed partial class Library
                     .Where(x => x.s is { Plays: > 0 }).OrderByDescending(x => x.s!.Plays).ThenByDescending(x => x.s!.PlaySeconds)
                     .Take(TopCount).Select(x => x.g).ToList();
             case CollectionKind.List:
-                return Visible(c.ListId).Where(g => !g.PlaylistsOnly).ToList();
+                return Visible(c.ListId);
             default:
                 return Visible(playlist: c.Playlist);
         }

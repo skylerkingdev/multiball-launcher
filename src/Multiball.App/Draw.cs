@@ -29,7 +29,7 @@ static partial class Program
     /// <summary>A game's wheel entry: always the generated badge in its kind's color (no pictures: nothing to misalign).</summary>
     static Tex? Badge(Screen s, Game g, int size)
     {
-        var color = Cards.KindColor(g.List, g.Tags);
+        var color = Cards.KindColor(g.List);
         return _images.Make(s, $"badge|{g.Id}|{size}|{color}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(size, g.Name, Details(g), color));
     }
 
@@ -38,7 +38,7 @@ static partial class Program
     {
         var path = _lib.FindCapture(g, type);
         if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, (360 - s.Rotation % 360) % 360);
-        var color = Cards.KindColor(g.List, g.Tags);
+        var color = Cards.KindColor(g.List);
         // The playfield is the backdrop behind the wheel and the name: a plain backdrop, no text to collide with.
         if (type == MediaTypes.Playfield)
             return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
@@ -202,7 +202,16 @@ static partial class Program
         {
             if (Badge(s, _attractGame, 512) is { } wheel)
                 s.Draw(wheel, w * 0.3f, h * 0.86f - w * 0.42f, w * 0.4f, w * 0.4f, alpha: (byte)(230 * fade));
-            Text(s, _attractGame.Name, h * 0.02f, SKColors.White, w * 0.05f, h * 0.87f, w * 0.9f, h * 0.035f, alpha: (byte)(255 * fade));
+            // The badge already carries the title and maker: under it, the playlist being shown and where in it this game is.
+            if (_collections.Count > 0)
+            {
+                var c = _collections[Math.Clamp(_col, 0, _collections.Count - 1)];
+                var name = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
+                int at = _games.IndexOf(_attractGame);
+                var where = at >= 0 ? $"{at + 1} / {_games.Count}" : $"{_games.Count} games";
+                Text(s, $"{name}  ·  {where}", h * 0.016f, new SKColor(200, 200, 208),
+                    w * 0.05f, h * 0.875f, w * 0.9f, h * 0.03f, alpha: (byte)(255 * fade));
+            }
         }
         byte pulse = (byte)(140 + 100 * Math.Sin(Now * 2.2));
         Text(s, "Press any button", h * 0.016f, SKColors.White, 0, h * 0.94f, w, h * 0.03f, alpha: pulse);

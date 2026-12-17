@@ -67,15 +67,14 @@ $lists = @(
 )
 
 $games = New-Object System.Collections.ArrayList
-# VPX: the folder source finds the files; pre-create the entries to carry title, manufacturer, year and era tags.
+# VPX: the folder source finds the files; pre-create the entries to carry title, manufacturer and year.
 foreach ($vpx in Get-ChildItem -LiteralPath (Join-Path $TablesRoot 'VPX') -Recurse -Filter *.vpx) {
     $info = Read-Info ([IO.Path]::ChangeExtension($vpx.FullName, '.info'))
-    $g = [ordered]@{ id = "vpx:$($vpx.FullName)"; list = 'vpx'; name = $vpx.BaseName; file = $vpx.FullName; tags = @() }
+    $g = [ordered]@{ id = "vpx:$($vpx.FullName)"; list = 'vpx'; name = $vpx.BaseName; file = $vpx.FullName }
     if ($info) {
         if ($info.Info.Title) { $g.name = $info.Info.Title }
         if ($info.Info.Manufacturer) { $g.manufacturer = $info.Info.Manufacturer }
         if ($info.Info.Year) { $g.year = [int]$info.Info.Year }
-        if ($info.User.Tags) { $g.tags = @($info.User.Tags | Where-Object { $_ -ne 'VPX' }) }
     }
     [void]$games.Add($g)
 }
@@ -89,18 +88,15 @@ foreach ($folder in $fxFolders.Keys) {
         if ($info.ExternalApp.Table) { $values.Table = [string]$info.ExternalApp.Table }
         if ($info.ExternalApp.Name) { $values.Code = [string]$info.ExternalApp.Name }
         $key = if ($values.Table) { $values.Table } else { $values.Code }
-        $g = [ordered]@{ id = "$($fxFolders[$folder]):$key"; list = $fxFolders[$folder]; name = $info.Info.Title; values = $values; tags = @() }
+        $g = [ordered]@{ id = "$($fxFolders[$folder]):$key"; list = $fxFolders[$folder]; name = $info.Info.Title; values = $values }
         if ($info.Info.Manufacturer) { $g.manufacturer = $info.Info.Manufacturer }
         if ($info.Info.Year) { $g.year = [int]$info.Info.Year }
         [void]$games.Add($g)
     }
 }
 
-$playlists = @(
-    [ordered]@{ id = 'vpx-dmd'; name = 'DMD era'; list = 'vpx'; tag = 'DMD' }
-    [ordered]@{ id = 'vpx-ss'; name = 'Solid state'; list = 'vpx'; tag = 'SS' }
-    [ordered]@{ id = 'vpx-em'; name = 'Electro-mechanical'; list = 'vpx'; tag = 'EM' }
-)
+# Playlists are made in the companion: each picks games from All games.
+$playlists = @()
 
 $library = [ordered]@{ schemaVersion = 1; recipes = $recipes; lists = $lists; games = $games; playlists = $playlists }
 $path = Join-Path $Out 'library.json'

@@ -253,7 +253,7 @@ function helpersDialog(title, helpers, forGame, save) {
 
 function openGame(g) {
   const lib = S.library;
-  const playlists = lib.playlists.filter(p => !p.tag && (!p.list || p.list === g.list));
+  const playlists = lib.playlists.filter(p => !p.list || p.list === g.list);
   openDialog(`
     <h2>${esc(g.name)}</h2>
     <img class="preview" src="/api/media/${encodeURIComponent(g.id)}/Playfield?w=640" alt="">
@@ -267,7 +267,6 @@ function openGame(g) {
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
       <label class="switch"><span>Pictures from the game (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
-      <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in its playlists)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>
     <div class="pics">${['Playfield', 'Backglass', 'Dmd'].map(t => `
@@ -303,7 +302,7 @@ function openGame(g) {
       const year = f.year.value ? parseInt(f.year.value, 10) : null;
       const ok = await attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, {
         name: f.name.value, manufacturer: f.manufacturer.value, year, clearEmpty: true,
-        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked, playlistsOnly: !f.inAll.checked,
+        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked,
       }));
       if (!ok) return false;
       for (const box of f.querySelectorAll('input[name=pl]')) {
@@ -368,7 +367,7 @@ function renderLists() {
       return `<h3>${listId ? esc(listName(listId)) : 'Across lists'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.tag ? `games tagged “${esc(p.tag)}”` : `${p.games.length} games`}</div></div>
+        <div class="muted small">${p.games.length} games</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -393,7 +392,7 @@ function renderPlaylist(p) {
   main.innerHTML = `
     <button class="btn small" data-action="closePlaylist">‹ Lists</button>
     <h2>${esc(p.name)}</h2>
-    <p class="muted small">${p.list ? esc(listName(p.list)) : 'All lists'} · ${games.length} games. Add games from the game page (Games → a game → Playlists).</p>
+    <p class="muted small">${p.list ? esc(listName(p.list)) : 'All lists'} · ${games.length} games. Picked from All games: add games from the game page (Games → a game → Playlists).</p>
     <div class="row wrap"><button class="btn" data-action="renamePlaylist">Rename</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
     <ul class="games">${games.map(g => `
       <li class="game" data-game="${esc(g.id)}">${thumb(g)}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(listName(g.list))}</div></div>
@@ -407,7 +406,7 @@ function playlistForm(p) {
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60"></label>
     <label class="field"><span>Shown</span><select name="list">
       <option value="">With all lists</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
-    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
+   <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
 
 function moveIn(ids, id, dir) {

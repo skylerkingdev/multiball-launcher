@@ -127,7 +127,6 @@ public sealed class Game
     public string? File { get; set; }
     /// <summary>Placeholder values for the recipe (e.g. Table = 181).</summary>
     public Dictionary<string, string> Values { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public List<string> Tags { get; set; } = new();
     public bool Hidden { get; set; }
     public bool Favorite { get; set; }
     /// <summary>Per-game recipe overrides, e.g. a longer StartTimeout. Unset fields keep the recipe's value.</summary>
@@ -136,8 +135,6 @@ public sealed class Game
     public bool Missing { get; set; }
     /// <summary>Never capture stills for this game.</summary>
     public bool NoCapture { get; set; }
-    /// <summary>Shown only in playlists, not in its list's "All games" (e.g. FX tables that also exist for VPX).</summary>
-    public bool PlaylistsOnly { get; set; }
     /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>
     public List<string> Files { get; set; } = new();
 }
@@ -148,9 +145,8 @@ public sealed class Playlist
     public string Name { get; set; } = "";
     /// <summary>Null: playlist across all lists (e.g. Favorites).</summary>
     public string? List { get; set; }
+    /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
-    /// <summary>Rule instead of a fixed selection: games carrying this tag.</summary>
-    public string? Tag { get; set; }
 }
 
 public sealed class LibraryData

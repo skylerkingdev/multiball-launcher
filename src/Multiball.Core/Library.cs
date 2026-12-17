@@ -40,9 +40,7 @@ public sealed partial class Library
         if (playlist != null)
         {
             if (playlist.List != null) games = games.Where(g => g.List.Equals(playlist.List, StringComparison.OrdinalIgnoreCase));
-            games = playlist.Tag != null
-                ? games.Where(g => g.Tags.Contains(playlist.Tag, StringComparer.OrdinalIgnoreCase))
-                : games.Where(g => playlist.Games.Contains(g.Id));
+            games = games.Where(g => playlist.Games.Contains(g.Id));
         }
         return games.OrderBy(g => SortKey(g.Name), StringComparer.OrdinalIgnoreCase).ToList();
     }

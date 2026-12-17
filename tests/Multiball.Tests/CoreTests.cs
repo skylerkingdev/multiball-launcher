@@ -105,19 +105,21 @@ public class LibraryTests
     }
 
     [Fact]
-    public void Playlists_mix_lists_and_follow_tags()
+    public void Playlists_pick_from_all_games_and_hiding_takes_a_game_out_everywhere()
     {
         using var t = new TempDir();
-        t.File(@"EM\4 Queens\4 Queens.vpx");
+        t.File(@"4 Queens\4 Queens.vpx");
+        t.File(@"AC-DC\AC-DC.vpx");
         var lib = Make(t);
         lib.Scan();
-        var queens = lib.Visible("vpx").Single();
-        queens.Tags.Add("EM");
-        var favorites = new Playlist { Name = "Favorites", Games = { queens.Id, "fx:181" } };
-        Assert.Equal(2, lib.Visible(playlist: favorites).Count);
-        Assert.Single(lib.Visible(playlist: new Playlist { Name = "EM", List = "vpx", Tag = "em" }));
+        Assert.Equal(new[] { "4 Queens", "AC-DC" }, lib.Visible("vpx").Select(g => g.Name)); // All games: every table found
+        var queens = lib.Visible("vpx").Single(g => g.Name == "4 Queens");
+        var mix = new Playlist { Name = "Mix", Games = { queens.Id, "fx:181" } };
+        Assert.Equal(2, lib.Visible(playlist: mix).Count);
+        queens.Hidden = true;
+        Assert.Single(lib.Visible("vpx"));
+        Assert.Single(lib.Visible(playlist: mix));
     }
-
     [Fact]
     public void Three_failures_in_a_row_hide_a_game_and_a_play_resets_the_count()
     {
@@ -190,8 +192,8 @@ public class CollectionTests
     public void Collections_list_builtins_lists_and_playlists_and_skip_empty_ones()
     {
         var lib = Make("One", "Two", "Three");
-        lib.Data.Games.Add(new Game { Id = "b:x", List = "b", Name = "Other", Tags = { "EM" } });
-        lib.Data.Playlists.Add(new Playlist { Id = "em", Name = "EM", List = "b", Tag = "EM" });
+        lib.Data.Games.Add(new Game { Id = "b:x", List = "b", Name = "Other" });
+        lib.Data.Playlists.Add(new Playlist { Id = "em", Name = "EM", List = "b", Games = { "b:x" } });
         lib.Data.Playlists.Add(new Playlist { Id = "mix", Name = "Mix", Games = { "a:One", "b:x" } });
         lib.Data.Playlists.Add(new Playlist { Id = "empty", Name = "Empty", Games = { "nope" } });
         Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
@@ -213,13 +215,6 @@ public class CollectionTests
         // The layout can turn the built-ins off (as a cabinet that only wants its own playlists).
         lib.Data.Wheel.Favorites = lib.Data.Wheel.RecentlyPlayed = lib.Data.Wheel.MostPlayed = false;
         Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
-
-        // A playlists-only game leaves its list's own entry but stays in its playlists.
-        var mix = lib.Collections().First(c => c.Name == "Mix");
-        var one = lib.GetGame("a:One")!;
-        one.PlaylistsOnly = true;
-        Assert.DoesNotContain(one, lib.GamesIn(lib.Collections().First(c => c.Name == "List A")));
-        Assert.Contains(one, lib.GamesIn(mix));
     }
 
     [Fact]
