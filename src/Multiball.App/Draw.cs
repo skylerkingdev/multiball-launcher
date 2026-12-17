@@ -92,7 +92,6 @@ static partial class Program
         }
         var c = _collections[_col];
         var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
-        Text(s, header, h * 0.02f, Dim, 0, h * 0.045f, w, h * 0.035f);
 
         float baseSize = w * 0.28f, cy = h * 0.70f;
         const int span = 5;
@@ -112,9 +111,9 @@ static partial class Program
             byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
             if (Badge(s, g, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
         }
-        Text(s, game.Name, h * 0.024f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.045f);
-        var sub = string.Join("  ·  ", new[] { Details(game), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
-        Text(s, sub, h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
+        // The badge carries the game's name, maker and year: under it, the playlist and where in it this game is.
+        Text(s, header, h * 0.022f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.042f);
+        Text(s, $"{_sel + 1} / {_games.Count}", h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
         if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, Accent, 0, h * 0.89f, w, h * 0.022f);
         // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
         double hint = Now - _hintsAt;
