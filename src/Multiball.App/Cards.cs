@@ -26,11 +26,17 @@ static class Cards
     }
 
     /// <summary>
-    /// One color per kind of game (its list), so the generated look stays calm and consistent. Unknown kinds get a
-    /// neutral rose.
+    /// One color per kind of game, so the generated look stays calm and consistent: a game in a playlist named EM, SS or
+    /// DMD takes that era's color, else its list's. Unknown kinds get a neutral rose.
     /// </summary>
-    public static SKColor KindColor(string list)
+    public static SKColor KindColor(string list, IEnumerable<string> playlists)
     {
+        foreach (var p in playlists)
+        {
+            if (p.Equals("EM", StringComparison.OrdinalIgnoreCase)) return new SKColor(214, 160, 76);
+            if (p.Equals("SS", StringComparison.OrdinalIgnoreCase)) return new SKColor(64, 172, 190);
+            if (p.Equals("DMD", StringComparison.OrdinalIgnoreCase)) return new SKColor(235, 112, 44);
+        }
         return list.ToLowerInvariant() switch
         {
             "pinball-fx" => new SKColor(74, 132, 232),

@@ -29,16 +29,20 @@ static partial class Program
     /// <summary>A game's wheel entry: always the generated badge in its kind's color (no pictures: nothing to misalign).</summary>
     static Tex? Badge(Screen s, Game g, int size)
     {
-        var color = Cards.KindColor(g.List);
+        var color = Color(g);
         return _images.Make(s, $"badge|{g.Id}|{size}|{color}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(size, g.Name, Details(g), color));
     }
+
+    /// <summary>A game's color: its era playlist's (EM, SS, DMD) if it is in one, else its list's.</summary>
+    static SKColor Color(Game g) =>
+        Cards.KindColor(g.List, _lib.Data.Playlists.Where(p => p.Games.Contains(g.Id) && (p.List == null || p.List == g.List)).Select(p => p.Name));
 
     /// <summary>The picture for a game's screen: what Multiball captured from the game, else a generated card.</summary>
     static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
     {
         var path = _lib.FindCapture(g, type);
         if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, (360 - s.Rotation % 360) % 360);
-        var color = Cards.KindColor(g.List);
+        var color = Color(g);
         // The playfield is the backdrop behind the wheel and the name: a plain backdrop, no text to collide with.
         if (type == MediaTypes.Playfield)
             return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
