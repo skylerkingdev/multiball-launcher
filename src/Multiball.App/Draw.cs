@@ -86,16 +86,31 @@ static partial class Program
         if (_settings.ShowFps) Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
     }
 
+    /// <summary>
+    /// How much of the wheel shows, 1 to 0: after WheelFadeSeconds without a button (and no menu open) the wheel, its
+    /// text and the darkening fade away over a second, leaving the playfield picture clear. Any button brings it back.
+    /// </summary>
+    static float WheelShown()
+    {
+        if (_settings.WheelFadeSeconds <= 0 || _menus.Count > 0) return 1;
+        double idle = Now - Math.Max(_input.LastInput, _hintsAt) - _settings.WheelFadeSeconds;
+        return (float)Math.Clamp(1 - idle, 0, 1);
+    }
+
+    static byte Faded(float shown, int alpha) => (byte)Math.Clamp(alpha * shown, 0, 255);
+
     static void DrawWheel(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;
         var game = Current;
         if (game == null) return;
+        float shown = WheelShown();
         if (MediaOrCard(s, game, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } bg)
         {
             s.Draw(bg, 0, 0, w, h, cover: true);
-            s.Fill(0, 0, w, h, 0, 0, 0, 175);
+            if (shown > 0) s.Fill(0, 0, w, h, 0, 0, 0, Faded(shown, 175));
         }
+        if (shown <= 0) return;
         var c = _collections[_col];
         var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
 
@@ -114,18 +129,19 @@ static partial class Program
             var g = _games[((idx % _games.Count) + _games.Count) % _games.Count];
             float size = baseSize * Math.Max(smallest, 1f - shrink * Math.Abs(off));
             float x = w / 2 + Math.Sign(off) * Along(Math.Abs(off)) * baseSize - size / 2;
-            byte alpha = (byte)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255);
+            byte alpha = Faded(shown, (int)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255));
             if (Badge(s, g, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
         }
         // The badge carries the game's name, maker and year: under it, the playlist and where in it this game is.
-        Text(s, header, h * 0.022f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.042f);
-        Text(s, $"{_sel + 1} / {_games.Count}", h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
-        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, AccentText, 0, h * 0.89f, w, h * 0.022f);
+        byte textAlpha = Faded(shown, 255);
+        Text(s, header, h * 0.022f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.042f, alpha: textAlpha);
+        Text(s, $"{_sel + 1} / {_games.Count}", h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f, alpha: textAlpha);
+        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, AccentText, 0, h * 0.89f, w, h * 0.022f, alpha: textAlpha);
         // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
         double hint = Now - _hintsAt;
         if (hint < HintSeconds)
             Text(s, "Start: play   ·   hold Start: options   ·   Exit: playlists   ·   hold Exit: system", h * 0.0105f,
-                new SKColor(130, 130, 140), 0, h * 0.962f, w, h * 0.02f, alpha: (byte)(255 * Math.Clamp((HintSeconds - hint) / 1.5, 0, 1)));
+                new SKColor(130, 130, 140), 0, h * 0.962f, w, h * 0.02f, alpha: Faded(shown, (int)(255 * Math.Clamp((HintSeconds - hint) / 1.5, 0, 1))));
 
         double since = Now - _letterAt;
         if (since < 0.9)

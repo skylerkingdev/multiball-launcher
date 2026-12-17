@@ -149,6 +149,8 @@ key down in Windows; the app now ignores a key already down at start.
   check, the games hidden after failures and Make a report, and "Power" with Restart, Shut down and Exit Multiball;
   each power action asks first; the upkeep item shows what needs a look). `--no-power` and the
   `PowerActions` setting turn the power actions into a message, for testing.
+- After 5 s without a button on the wheel (`wheelFadeSeconds`, 0 = never), the wheel, its text and the darkening fade
+  out over a second so the playfield picture shows clear; any button brings them back (and does its usual job).
 - Attract mode after 180 s idle (setting): a slow fade through the tables of the games (lists) with "In attract mode"
   on, plus playlists that opted in (0.9.5: a playlist only adds, never takes away; with nothing set, the wheel stays),
   dimmed; any button returns to the wheel on the game that was showing, and that press does nothing else.

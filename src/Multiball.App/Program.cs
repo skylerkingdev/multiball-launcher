@@ -30,6 +30,8 @@ sealed class AppSettings
     public bool ShowFps { get; set; }
     /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
     public double ForceCloseSeconds { get; set; } = 3;
+    /// <summary>Idle seconds on the wheel before the wheel and its text fade away to show the playfield; 0 = never.</summary>
+    public double WheelFadeSeconds { get; set; } = 5;
     /// <summary>Idle seconds before attract mode; 0 = never.</summary>
     public int AttractAfterSeconds { get; set; } = 180;
     public int AttractSecondsPerGame { get; set; } = 12;
