@@ -456,6 +456,17 @@ unsafe static partial class Program
             return null;
         });
 
+        public Task<string?> AddCustom(CustomGameSpec s) => _main.Run<string?>(() =>
+        {
+            if (CustomGames.Problem(s) is { } problem) return problem;
+            var list = CustomGames.Create(_lib.Data, s);
+            var (added, _) = _lib.Scan();
+            _folder.Save(_lib);
+            Log.Info($"companion: {list.Name} set up by hand ({_lib.Data.Games.Count(g => g.List == list.Id)} entries, {added} found in folders)");
+            Refresh();
+            return null;
+        });
+
         public Task<string?> LinkProfile(string listId, ProfileUse u) => _main.Run<string?>(() =>
         {
             if (_lib.GetList(listId) is not { } list) return "No such game.";

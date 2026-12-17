@@ -303,6 +303,7 @@ public sealed class CompanionServer : IAsyncDisposable
 
         app.MapGet("/api/profiles", async () => Results.Json(await _backend.Profiles()));
         app.MapPost("/api/profiles/add", async (ProfileUse u) => Done(await _backend.AddFromProfile(u), "library"));
+        app.MapPost("/api/games/custom", async (CustomGameSpec s) => Done(await _backend.AddCustom(s), "library"));
         app.MapPost("/api/lists/{id}/profile", async (string id, ProfileUse u) => Done(await _backend.LinkProfile(id, u), "library"));
         app.MapPost("/api/lists/{id}/profile/setup", async (string id) => Done(await _backend.UseProfileSetup(id), "library"));
 

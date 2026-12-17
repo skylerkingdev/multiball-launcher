@@ -524,7 +524,7 @@ const actions = {
       <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="add">Add</button></div>`,
       async () => {
         const f = $('#dialog-body');
-        if (!f.profile.value) { toast('Games without a profile are set up in library.json for now (a form for them comes later).', true); return false; }
+        if (!f.profile.value) { setTimeout(() => actions.addCustom(f.name.value), 0); return true; }
         const fields = {};
         for (const i of f.querySelectorAll('input[name^="f:"]')) fields[i.name.slice(2)] = i.value;
         return attempt(() => api('POST', '/api/profiles/add', { profile: f.profile.value, name: f.name.value, fields }), 'Added: it is on the cabinet now');
@@ -532,10 +532,54 @@ const actions = {
     const f = $('#dialog-body');
     f.profile.onchange = () => {
       const p = profiles.find(x => x.id === f.profile.value);
-      $('#profile-about').innerHTML = p ? about(p) : 'Any program or emulator: a launch command, and its tables or entries.';
+      $('#profile-about').innerHTML = p ? about(p) : 'Any program or emulator: an arcade frontend, another pinball game, a friend&rsquo;s app. Choose Add to set up how it starts.';
       $('#profile-fields').innerHTML = fieldsHtml(p);
       f.name.value = p?.name ?? '';
     };
+  },
+  addCustom: name => {
+    openDialog(`<h2>Set up a game</h2>
+      <p class="muted small">For anything Multiball Launcher has no profile for. Tip: in File Explorer, Shift + right-click a program and choose Copy as path.</p>
+      <label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(name ?? '')}" maxlength="60" required></label>
+      <label class="field"><span>Program to start</span><input type="text" name="target" placeholder="D:\\Arcade\\Frontend.exe" required></label>
+      <label class="field"><span>Its entries</span><select name="kind">
+        <option value="one">Just the program (one entry on the wheel)</option>
+        <option value="folder">Every file in a folder (ROMs, tables)</option>
+        <option value="list">A list I type in</option></select></label>
+      <div id="custom-folder" hidden>
+        <label class="field"><span>Folder</span><input type="text" name="folder" placeholder="D:\\Roms"></label>
+        <label class="field"><span>Files</span><input type="text" name="pattern" value="*.*" placeholder="*.zip"></label>
+      </div>
+      <div id="custom-list" hidden>
+        <label class="field"><span>Entries, one a line: Name, or Name = value</span><textarea name="entries" rows="5" placeholder="Galaga = galaga&#10;Pac-Man = pacman"></textarea></label>
+      </div>
+      <label class="field"><span>Arguments</span><input type="text" name="arguments" placeholder="leave empty if it needs none"></label>
+      <p class="muted small" id="custom-args"></p>
+      <details><summary class="small">More</summary>
+        <label class="field"><span>Start in folder</span><input type="text" name="workdir" placeholder="the program's folder"></label>
+        <label class="field"><span>Process to watch (when the program hands off to another, as a launcher does)</span><input type="text" name="watch" placeholder="game.exe"></label>
+        <label class="field"><span>Seconds to wait for it to start</span><input type="number" name="timeout" value="60" min="5" max="600"></label>
+        <label class="switch"><span>Take pictures of its screens the first time each entry is played</span><input type="checkbox" name="capture"></label>
+      </details>
+      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="add">Add</button></div>`,
+      () => {
+        const f = $('#dialog-body'), kind = f.kind.value;
+        return attempt(() => api('POST', '/api/games/custom', {
+          name: f.name.value, target: f.target.value, arguments: f.arguments.value, workingDirectory: f.workdir.value,
+          watchProcess: f.watch.value, startTimeout: Number(f.timeout.value) || 60, capture: f.capture.checked,
+          folder: kind === 'folder' ? f.folder.value : null, pattern: kind === 'folder' ? f.pattern.value : null,
+          entries: kind === 'list' ? f.entries.value : null,
+        }), 'Added: it is on the cabinet now');
+      });
+    const f = $('#dialog-body');
+    const hint = { one: 'The arguments start it as it is.', folder: 'Use {File} for the file\u2019s full path, {FileName} for its name without the extension. Example: "{File}"', list: 'Use {Value} for the entry\u2019s value, {Name} for its name. Example: --game {Value}' };
+    const show = () => {
+      $('#custom-folder').hidden = f.kind.value !== 'folder';
+      $('#custom-list').hidden = f.kind.value !== 'list';
+      $('#custom-args').textContent = hint[f.kind.value];
+    };
+    f.kind.onchange = show;
+    show();
   },
   linkProfile: async t => {
     const l = S.library.lists.find(x => x.id === t.dataset.id);

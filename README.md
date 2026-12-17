@@ -94,6 +94,10 @@ in `settings.json`).
 
 ## Game profiles
 
+Anything without a profile (an arcade frontend, another emulator, any program) is added with Add a game → Something
+else: the program, its arguments, and its entries: just the program, every file in a folder (`{File}`), or a typed
+list of `Name = value` lines (`{Value}`).
+
 `profiles/` holds a ready-made setup for each well-known game: `profile.json` (how to start it, with fields such as
 the program's path filled in when it is added, and where its tables come from) and, for games whose tables are codes
 rather than files (the Pinball FX family), `tables.json`. A game added from a profile in the companion (Games → Add a

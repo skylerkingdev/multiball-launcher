@@ -55,8 +55,8 @@ nav#tabs button.active { color: var(--accent); }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn.on { color: var(--accent2); }
 .icon-btn.on svg.fill { fill: currentColor; }
-input[type=text], input[type=search], input[type=number], select {
-  width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input[type=text], input[type=search], input[type=number], select, textarea {
+  width: 100%; color: inherit; font: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 label.field { display: block; margin: 10px 0; }
 label.field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
