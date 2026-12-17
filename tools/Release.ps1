@@ -70,13 +70,14 @@ if ($GitHub) {
     $repo = 'skylerkingdev/multiball-launcher'
     $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'multiball-release' }
     $intro = "**Download ``MultiballLauncher.exe`` below and run it**: no installing needed. To have it start with Windows " +
-             "and update itself, choose System (hold Exit) → Status and upkeep → Updates → Install on this PC. " +
+             "and update itself, choose System (hold Exit) > Status and upkeep > Updates > Install on this PC. " +
              "(The .zip and .json files are what installed copies update from.)`n`nWindows may say it protected your PC " +
-             "the first time (the download is not code-signed): More info → Run anyway.`n`n## What changed`n"
+             "the first time (the download is not code-signed): More info, then Run anyway.`n`n## What changed`n"
     $body = @{ tag_name = "v$version"; target_commitish = $head; name = "Multiball Launcher $version"
                body = $intro + (($Notes | ForEach-Object { "- $_" }) -join "`n"); draft = $false; prerelease = $false } | ConvertTo-Json
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $h -Body $body -ContentType 'application/json'
+    # As UTF-8 bytes: Windows PowerShell would send a string in the system code page.
+    $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
     $single = Join-Path $root 'publish\MultiballLauncher.exe'
     foreach ($file in $single, $zip, $manifest) {
         $name = Split-Path $file -Leaf
