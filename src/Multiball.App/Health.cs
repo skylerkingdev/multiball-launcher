@@ -69,8 +69,8 @@ static class Health
                 : new HealthItem("Startup", HealthStatus.NeedsUser,
                     "auto-logon is off: after a restart Windows waits at the sign-in screen. Turn it on with Sysinternals Autologon or netplwiz (needs your Windows password)"));
             r.Items.Add(File.Exists(Commands.StartupShortcut)
-                ? new HealthItem("Startup", HealthStatus.Ok, "Multiball starts at sign-in")
-                : new HealthItem("Startup", HealthStatus.NeedsUser, "Multiball does not start at sign-in: run 'multiball install'"));
+                ? new HealthItem("Startup", HealthStatus.Ok, "Multiball Launcher starts at sign-in")
+                : new HealthItem("Startup", HealthStatus.NeedsUser, "Multiball Launcher does not start at sign-in: run 'multiball install'"));
         }
         return r;
     }

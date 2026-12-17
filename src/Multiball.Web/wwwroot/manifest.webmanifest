@@ -1,7 +1,7 @@
 {
-  "name": "Multiball",
+  "name": "Multiball Launcher",
   "short_name": "Multiball",
-  "description": "Manage your Multiball cabinet",
+  "description": "Manage your Multiball Launcher cabinet",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#121218",

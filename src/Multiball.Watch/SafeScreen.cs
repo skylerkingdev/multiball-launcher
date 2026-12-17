@@ -29,7 +29,7 @@ sealed class SafeScreen : Form
         float scale = Bounds.Height / 1080f;
         Font F(float size, FontStyle style = FontStyle.Regular) => new("Segoe UI", size * scale, style, GraphicsUnit.Pixel);
 
-        var title = new Label { Text = "Multiball needs a hand", Font = F(64, FontStyle.Bold), AutoSize = true };
+        var title = new Label { Text = "Multiball Launcher needs a hand", Font = F(64, FontStyle.Bold), AutoSize = true };
         var text = new Label
         {
             Text = $"It stopped 3 times in 10 minutes (last: {reason}), so it is not restarting by itself.\n" +

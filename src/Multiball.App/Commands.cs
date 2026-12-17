@@ -52,10 +52,10 @@ static class Commands
 
     public static string AppDir(DataFolder f) => Path.Combine(f.Root, "app");
     public static string CurrentDir(DataFolder f) => Path.Combine(AppDir(f), "current");
-    public static string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Multiball.lnk");
-    public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball.lnk");
+    public static string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Multiball Launcher.lnk");
+    public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher.lnk");
     /// <summary>On the desktop, to start Multiball again after closing it (Exit Multiball in the System menu).</summary>
-    public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Multiball.lnk");
+    public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Multiball Launcher.lnk");
     static string Version => typeof(Commands).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     static int Install(DataFolder f, bool autostart, bool start)
@@ -67,7 +67,7 @@ static class Commands
         bool fromInstalled = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
                              || string.Equals(ResolveJunction(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
 
-        if (!StopAll()) { Log.Error("Multiball is busy (a game is running): try again when it is back on the wheel"); return 1; }
+        if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
         if (!fromInstalled)
         {
             // Copy into a temporary folder first, then move it in place: a half copy never becomes a version.
@@ -80,11 +80,12 @@ static class Commands
         }
         SetJunction(CurrentDir(f), target);
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
-        CreateShortcut(MenuShortcut, watch, "Multiball: pinball cabinet frontend");
-        CreateShortcut(DesktopShortcut, watch, "Start Multiball (the pinball cabinet frontend)");
-        if (autostart) { CreateShortcut(StartupShortcut, watch, "Multiball: starts the cabinet frontend at sign-in"); Log.Info("Multiball starts when Windows signs in (Startup folder)"); }
+        RemoveOldShortcuts();
+        CreateShortcut(MenuShortcut, watch, "Multiball Launcher: pinball cabinet frontend");
+        CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher (the pinball cabinet frontend)");
+        if (autostart) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in"); Log.Info("Multiball Launcher starts when Windows signs in (Startup folder)"); }
         else if (File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
-        Log.Info($"installed Multiball {Version}");
+        Log.Info($"installed Multiball Launcher {Version}");
         if (start)
         {
             Process.Start(new ProcessStartInfo(watch) { UseShellExecute = true, WorkingDirectory = CurrentDir(f) })?.Dispose();
@@ -95,9 +96,10 @@ static class Commands
 
     static int Uninstall(DataFolder f)
     {
-        if (!StopAll()) { Log.Error("Multiball is busy (a game is running): try again when it is back on the wheel"); return 1; }
+        if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
         foreach (var s in new[] { StartupShortcut, MenuShortcut, DesktopShortcut })
             if (File.Exists(s)) { File.Delete(s); Log.Info($"removed {s}"); }
+        RemoveOldShortcuts();
         var running = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (Directory.Exists(AppDir(f)))
         {
@@ -147,7 +149,7 @@ static class Commands
     public static bool StopAll()
     {
         if (!Instance.IsRunning(Instance.AppMutex) && !Instance.IsRunning(Instance.WatchMutex)) return true;
-        Log.Info("stopping the running Multiball");
+        Log.Info("stopping the running Multiball Launcher");
         // The signal stays set until both are gone: the supervisor (also in its safe screen) and the app watch it.
         using var e = Instance.StopSignal();
         e.Set();
@@ -185,6 +187,16 @@ static class Commands
         var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         p.WaitForExit();
         if (p.ExitCode != 0 || !Directory.Exists(link)) throw new IOException($"could not link {link} to {target}");
+    }
+
+    /// <summary>Shortcuts named "Multiball.lnk" by versions before 0.6.4, now "Multiball Launcher.lnk".</summary>
+    static void RemoveOldShortcuts()
+    {
+        foreach (var folder in new[] { Environment.SpecialFolder.Startup, Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory })
+        {
+            var old = Path.Combine(Environment.GetFolderPath(folder), "Multiball.lnk");
+            if (File.Exists(old)) { File.Delete(old); Log.Info($"removed the old shortcut {old}"); }
+        }
     }
 
     static void CreateShortcut(string path, string target, string description)

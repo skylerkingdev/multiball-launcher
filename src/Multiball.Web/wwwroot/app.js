@@ -237,7 +237,7 @@ function openGame(g) {
     <div class="pics">${['Wheel', 'Playfield', 'Backglass', 'Dmd'].map(t => `
       <label class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
         <span>${t === 'Dmd' ? 'DMD' : t}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" data-pic="${t}" hidden></label>`).join('')}</div>
-    <p class="muted small">Tap a picture to replace it. Pictures are kept in Multiball's own media folder.</p>
+    <p class="muted small">Tap a picture to replace it. Pictures are kept in Multiball Launcher's own media folder.</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
@@ -295,7 +295,7 @@ function renderLists() {
     <h2>On the cabinet</h2>
     <div class="card" id="wheelcard">
       <label class="field"><span>Look</span><select name="look">
-        <option value="generated" ${w.look === 'generated' ? 'selected' : ''}>Multiball's look (badges, and each game's own screens once played)</option>
+        <option value="generated" ${w.look === 'generated' ? 'selected' : ''}>Multiball Launcher's look (badges, and each game's own screens once played)</option>
         <option value="art" ${w.look === 'art' ? 'selected' : ''}>My pictures where I have them</option></select></label>
       <label class="field"><span>Menus</span><select name="menus">
         <option value="levels" ${w.menus === 'levels' ? 'selected' : ''}>What to play → its playlists → games</option>
@@ -429,8 +429,8 @@ const actions = {
   showAgain: t => attempt(() => api('POST', `/api/games/${encodeURIComponent(t.dataset.id)}/show-again`), 'Back on the wheel'),
   recheck: async t => { t.disabled = true; t.textContent = 'Checking…'; await attempt(async () => { S.problems = await api('POST', '/api/health'); }, 'Health check done'); render(); },
   closeGame: () => attempt(() => api('POST', '/api/actions/close-game'), 'Asked the game to close'),
-  restartMultiball: () => confirmDialog('Restart Multiball?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball',
-    () => attempt(() => api('POST', '/api/actions/restart-multiball'), 'Multiball is restarting')),
+  restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',
+    () => attempt(() => api('POST', '/api/actions/restart-multiball'), 'Multiball Launcher is restarting')),
   restartPc: () => confirmDialog('Restart the cabinet?', 'A running game is closed first. The companion comes back once the cabinet is up.', 'Restart',
     () => attempt(() => api('POST', '/api/actions/restart'), 'The cabinet is restarting'), true),
   shutdown: () => confirmDialog('Shut down the cabinet?', 'A running game is closed first. You need to turn it on again by hand.', 'Shut down',
@@ -788,7 +788,7 @@ function renderCabinet() {
     </div>
     <div class="actions">
       <button class="btn" data-action="closeGame" ${s.state === 'wheel' ? 'disabled' : ''}>Back to the wheel</button>
-      <button class="btn" data-action="restartMultiball">Restart Multiball</button>
+      <button class="btn" data-action="restartMultiball">Restart Multiball Launcher</button>
       <button class="btn danger" data-action="restartPc" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Restart cabinet</button>
       <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Shut down</button>
     </div>
@@ -796,7 +796,7 @@ function renderCabinet() {
     <h3>About</h3>
     <div class="card"><dl class="kv">
       <dt>Cabinet</dt><dd>${esc(s.cabinet)}</dd>
-      <dt>Multiball</dt><dd>${esc(s.version)}</dd>
+      <dt>Multiball Launcher</dt><dd>${esc(s.version)}</dd>
       <dt>Address</dt><dd>${esc(s.address)}</dd>
       <dt>Running since</dt><dd>${new Date(s.startedAt).toLocaleString()}</dd>
       <dt>Games</dt><dd>${s.games} on the wheel in ${s.lists} lists</dd>

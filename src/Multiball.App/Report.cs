@@ -54,7 +54,7 @@ static class Report
     public static string SystemText(DataFolder f)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Multiball {typeof(Report).Assembly.GetName().Version} ({AppContext.BaseDirectory})");
+        sb.AppendLine($"Multiball Launcher {typeof(Report).Assembly.GetName().Version} ({AppContext.BaseDirectory})");
         sb.AppendLine($"Data {f.Root}");
         sb.AppendLine($"Windows {SystemInfo.WindowsVersion()}");
         sb.AppendLine($".NET {Environment.Version}, {(Environment.Is64BitProcess ? "64" : "32")}-bit");

@@ -137,14 +137,14 @@ unsafe static partial class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"CRASH: {e.ExceptionObject}");
         bool afterCrash = args.Contains("--after-crash");
         using var instance = Instance.Claim(Instance.AppMutex, afterCrash ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
-        if (instance == null) { Log.Warn("Multiball is already running; this copy exits"); return ExitCodes.AlreadyRunning; }
+        if (instance == null) { Log.Warn("Multiball Launcher is already running; this copy exits"); return ExitCodes.AlreadyRunning; }
         using var heartbeat = Instance.Heartbeat.Create();
         using var stop = Instance.StopSignal();
         stop.Reset(); // a stale request from before this start does not count
-        Log.Info($"Multiball {typeof(Program).Assembly.GetName().Version} starting, data {_folder.Root}{(afterCrash ? " (restarted after a problem)" : "")}");
-        if (afterCrash) Toast("Multiball restarted after a problem", error: true);
+        Log.Info($"Multiball Launcher {typeof(Program).Assembly.GetName().Version} starting, data {_folder.Root}{(afterCrash ? " (restarted after a problem)" : "")}");
+        if (afterCrash) Toast("Multiball Launcher restarted after a problem", error: true);
         int code = Run(args, heartbeat, stop);
-        Log.Info($"Multiball exit (code {code})");
+        Log.Info($"Multiball Launcher exit (code {code})");
         return code;
     }
 
@@ -517,7 +517,7 @@ unsafe static partial class Program
             catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
             _menus.Clear();
         }));
-        items.Add(new("Exit Multiball", () => _menus.Add(Menu.Confirm("Exit Multiball?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
+        items.Add(new("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
         items.Add(new("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
         items.Add(new("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
         _menus.Add(new Menu("System", items));
@@ -576,7 +576,7 @@ unsafe static partial class Program
     static Menu StatusMenu()
     {
         var m = new Menu("Status", new[] { new MenuItem("Back", null) });
-        m.Lines.Add($"Multiball {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
+        m.Lines.Add($"Multiball Launcher {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
         m.Lines.Add($"{_lib.Visible().Count} games on the wheel, {_lib.Data.Lists.Count} lists");
         foreach (var list in _lib.Data.Lists) m.Lines.Add($"  {list.Name}: {_lib.Visible(list.Id).Count}");
         var ips = NetworkInterface.GetAllNetworkInterfaces()

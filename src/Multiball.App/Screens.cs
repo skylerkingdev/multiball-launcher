@@ -35,7 +35,7 @@ unsafe sealed class Screen
     {
         var s = new Screen { Role = role, Bounds = bounds, Rotation = rotation, DisplayName = displayName };
         var flags = windowed ? SDL_WindowFlags.SDL_WINDOW_RESIZABLE : SDL_WindowFlags.SDL_WINDOW_BORDERLESS;
-        s.Window = SDL_CreateWindow($"Multiball {role}", bounds.w, bounds.h, flags | SDL_WindowFlags.SDL_WINDOW_HIDDEN);
+        s.Window = SDL_CreateWindow($"Multiball Launcher {role}", bounds.w, bounds.h, flags | SDL_WindowFlags.SDL_WINDOW_HIDDEN);
         if (s.Window == null) throw new Exception("SDL_CreateWindow: " + SDL_GetError());
         SDL_SetWindowPosition(s.Window, bounds.x, bounds.y);
         s.Renderer = SDL_CreateRenderer(s.Window, (Utf8String)null);

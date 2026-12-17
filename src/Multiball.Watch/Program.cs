@@ -112,9 +112,9 @@ static class Program
             ExitCodes.Power => new(Outcome.Done, "restart or shut down chosen"),
             ExitCodes.Stopped => new(Outcome.Done, "stopped for an update or the installer"),
             ExitCodes.Restart => new(Outcome.Restart, "restart asked from the companion"),
-            ExitCodes.AlreadyRunning => new(Outcome.Done, "another Multiball was already running"),
+            ExitCodes.AlreadyRunning => new(Outcome.Done, "another Multiball Launcher was already running"),
             ExitCodes.Setup => new(Outcome.Crashed, "could not start (setup problem, see the log)"),
-            unchecked((int)0xE0434352) => new(Outcome.Crashed, "crashed (an error in Multiball, see the log)"),
+            unchecked((int)0xE0434352) => new(Outcome.Crashed, "crashed (an error in Multiball Launcher, see the log)"),
             unchecked((int)0xC0000005) => new(Outcome.Crashed, "crashed (access violation, often a graphics driver)"),
             _ => new(Outcome.Crashed, $"ended unexpectedly (exit code 0x{code:X8})"),
         };
