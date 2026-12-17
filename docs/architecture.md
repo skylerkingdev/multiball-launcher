@@ -146,9 +146,16 @@ key down in Windows; the app now ignores a key already down at start.
   when held (faster after 1 and 2 s). Each collection remembers its game; returning from a game shows it again.
 - Held buttons (0.8 s): Start opens the game menu (Play, the recipe's launch options, Favorites); Exit opens the
   System menu (since 0.9.4: Volume, Pair a phone or computer, "Status and upkeep" with Status, Updates, Health
-  check, the games hidden after failures and Make a report, and "Power" with Restart, Shut down and Exit Multiball;
-  each power action asks first; the upkeep item shows what needs a look). `--no-power` and the
-  `PowerActions` setting turn the power actions into a message, for testing.
+  check and the games hidden after failures; "Utilities" (0.9.10) with the picture tools and Make a report; and
+  "Power" with Restart, Shut down and Exit Multiball; each power action asks first; the upkeep item shows what needs a
+  look). `--no-power` and the `PowerActions` setting turn the power actions into a message, for testing.
+- Picture runs (0.9.10, System → Utilities, or the companion's Cabinet page for any game or playlist): for the wheel
+  that is open, "Take missing pictures" or "Retake all pictures" starts each table in turn, takes its frames as an
+  automatic capture would (whether or not the list has capture on; tables set to plain pictures are left out), closes
+  it once the frames are taken (2 minutes at most) and goes on. Retaking overwrites a picture only with a good frame.
+  A run is not play: no play counts, and failures are listed at the end instead of counting towards hiding a table.
+  Exit stops it after the running table; updates and attract mode wait. "Reset pictures" removes the pictures of
+  every table on that wheel, after asking.
 - After 5 s without a button on the wheel (`wheelFadeSeconds`, 0 = never), the wheel, its text and the darkening fade
   out over a second so the playfield picture shows clear; any button brings them back (and does its usual job).
 - Attract mode after 180 s idle (setting): a slow fade through the tables of the games (lists) with "In attract mode"

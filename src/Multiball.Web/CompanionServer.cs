@@ -301,6 +301,10 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapDelete("/api/games/{id}", async (string id) => Done(await _backend.RemoveGame(id), "library", "archive"));
         app.MapPost("/api/games/{id}/test", async (string id) => Done(await _backend.TestLaunch(id), "status"));
 
+        app.MapGet("/api/pictures", async () => Results.Json(await _backend.PictureScopes()));
+        app.MapPost("/api/pictures/run", async (PictureRunRequest r) => Done(await _backend.StartPictures(r.Scope ?? "", r.All), "status"));
+        app.MapPost("/api/pictures/stop", async () => Done(await _backend.StopPictures(), "status"));
+
         app.MapGet("/api/archive", async () => Results.Json(await _backend.Archive()));
         app.MapPost("/api/archive/{id}/restore", async (string id) => Done(await _backend.RestoreArchive(id), "archive", "library"));
         app.MapDelete("/api/archive/{id}", async (string id) => Done(await _backend.DeleteArchive(id), "archive"));

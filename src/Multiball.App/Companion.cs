@@ -207,7 +207,7 @@ unsafe static partial class Program
                 typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?", Environment.MachineName, CompanionAddress(), _startedAt,
                 state, game, game != null ? _gameSince : null, _pendingAction,
                 _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower, null,
-                _jobs.ToList(), _trial);
+                _jobs.ToList(), _trial, BatchInfo());
         });
 
         public Task<LibraryDto> Library() => _main.Run(() =>
@@ -428,6 +428,14 @@ unsafe static partial class Program
         public Task<string?> RemoveGameFile(string gameId, string path) => _main.Run(() => Program.RemoveGameFile(gameId, path));
         public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
+        public Task<List<PictureScopeDto>> PictureScopes() => _main.Run(Program.PictureScopes);
+        public Task<string?> StartPictures(string scopeId, bool all) => _main.Run(() => Program.StartPictures(scopeId, all));
+        public Task<string?> StopPictures() => _main.Run<string?>(() =>
+        {
+            if (_batch == null) return "No picture run is going.";
+            StopBatch("stopped from the companion");
+            return null;
+        });
         public Task<UpdateDto> Update() => _main.Run(UpdateInfo);
 
         public Task<string?> SetUpdateRing(string ring) => _main.Run<string?>(() =>

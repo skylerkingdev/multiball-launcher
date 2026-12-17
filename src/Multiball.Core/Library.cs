@@ -201,12 +201,16 @@ public sealed partial class Library
         return $"{tail}-{hash}";
     }
 
-    /// <summary>Screens that should get a captured still the next time this game runs.</summary>
-    public List<string> CaptureNeeded(Game game)
+    /// <summary>
+    /// Screens that should get a captured still the next time this game runs. anyList: also where its list has
+    /// capture off (a batch run the user started); retake: every screen, over the pictures it has (kept if no good
+    /// frame comes). A game that opted out never captures.
+    /// </summary>
+    public List<string> CaptureNeeded(Game game, bool anyList = false, bool retake = false)
     {
         var list = GetList(game.List);
-        if (CaptureFolder == null || list == null || !list.Capture || game.NoCapture) return new();
-        return MediaTypes.Screens.Where(t => FindCapture(game, t) == null).ToList();
+        if (CaptureFolder == null || list == null || (!list.Capture && !anyList) || game.NoCapture) return new();
+        return MediaTypes.Screens.Where(t => retake || FindCapture(game, t) == null).ToList();
     }
 
     /// <summary>

@@ -47,6 +47,12 @@ public interface ICompanionBackend
     Task<string?> TestLaunch(string gameId);
     Task<List<ArchiveEntryDto>> Archive();
 
+    // Picture runs (System → Utilities on the cabinet)
+    /// <summary>The wheels a run can work on, with how many tables miss pictures.</summary>
+    Task<List<PictureScopeDto>> PictureScopes();
+    Task<string?> StartPictures(string scopeId, bool all);
+    Task<string?> StopPictures();
+
     // Updates (milestone 6)
     Task<UpdateDto> Update();
     /// <summary>"stable", "early" or "off".</summary>
@@ -96,7 +102,14 @@ public sealed record StatusDto(
     string Version, string Cabinet, string Address, DateTime StartedAt,
     string State, GameRef? Game, DateTime? GameSince, string? PendingAction,
     int Games, int Lists, int Unseen, int NeedsUser, bool PowerActions, string? Toast,
-    List<JobDto> Jobs, TestDto? Test);
+    List<JobDto> Jobs, TestDto? Test, BatchDto? Pictures = null);
+
+/// <param name="At">1-based number of the table being worked on</param>
+public sealed record BatchDto(string Scope, int At, int Total, string? Current, int WithPictures, int Problems, bool Stopping);
+
+public sealed record PictureRunRequest(string? Scope, bool All);
+
+public sealed record PictureScopeDto(string Id, string Name, int Tables, int Missing);
 
 public sealed record GameRef(string Id, string Name);
 

@@ -220,6 +220,7 @@ unsafe static partial class Program
             _main.Pump();
             RunPendingAction();
             TickTest();
+            TickBatch();
             RunWaitingSetups();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
             {
@@ -451,6 +452,12 @@ unsafe static partial class Program
         _input.Events.Clear();
         foreach (var (act, g) in events)
         {
+            // A picture run owns the cabinet: Exit stops it, other buttons do nothing (they could start a game).
+            if (_batch != null)
+            {
+                if (act == Act.Exit && g is Gesture.Tap or Gesture.Press or Gesture.Hold) StopBatch("Exit pressed");
+                continue;
+            }
             if (_view == View.Attract)
             {
                 if (g == Gesture.Press) { LeaveAttract(); _input.Swallow(); break; }
@@ -547,6 +554,7 @@ unsafe static partial class Program
         };
         items.Add(new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }));
         items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
+        items.Add(new("Utilities", () => _menus.Add(UtilitiesMenu())));
         items.Add(new("Power", () => _menus.Add(PowerMenu())));
         _menus.Add(new Menu("System", items));
     }
@@ -568,12 +576,6 @@ unsafe static partial class Program
         items.Add(new(() => _health.NeedsUser > 0 ? $"Health check  ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
         var problems = ProblemGames();
         if (problems.Count > 0) items.Add(new($"Games hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
-        items.Add(new("Make a report", () =>
-        {
-            try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
-            catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
-            _menus.Clear();
-        }));
         items.Add(new("Back", null));
         return new Menu("Status and upkeep", items);
     }
@@ -708,7 +710,7 @@ unsafe static partial class Program
             if (Now - _attractAt >= _settings.AttractSecondsPerGame) NextAttractGame();
             return;
         }
-        if (_settings.AttractAfterSeconds <= 0 || _menus.Count > 0 || _games.Count == 0) return;
+        if (_settings.AttractAfterSeconds <= 0 || _menus.Count > 0 || _games.Count == 0 || _batch != null) return;
         if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
         var games = AttractGames();
         if (games.Count == 0) return; // nothing is set to show: stay on the wheel
@@ -770,7 +772,7 @@ unsafe static partial class Program
         if (!_settings.Desktop)
         {
             var list = _lib.GetList(game.List);
-            _capture = new CaptureJob(_platform, _lib, game, _screens, game.CaptureDelay ?? list?.CaptureDelay ?? 12);
+            _capture = new CaptureJob(_platform, _lib, game, _screens, game.CaptureDelay ?? list?.CaptureDelay ?? 12, anyList: _batch != null, retake: _batch is { All: true });
             if (_capture.Done) _capture = null;
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
@@ -804,9 +806,10 @@ unsafe static partial class Program
         var id = _lastGameId!;
         StayInBackground(false);
         _helpers.CloseAll();
-        _capture?.Finish();
+        var took = _capture?.Finish() ?? new List<string>();
         _capture = null;
-        bool hid = _lib.Record(id, r);
+        // A batch capture run is not play: no play counts, and its failures never hide a table (they are listed).
+        bool hid = _batch == null && _lib.Record(id, r);
         _folder.SaveStats(_lib);
         var clock = Stopwatch.StartNew();
         LogDisplays();
@@ -822,6 +825,7 @@ unsafe static partial class Program
         _input.Reset(Now);
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
         EndTest(r);
+        if (_batch != null) { BatchTableEnded(id, r, took); Refresh(); return; }
         if (!r.Success)
         {
             var name = _lib.GetGame(id)?.Name ?? id;
@@ -881,6 +885,7 @@ unsafe static partial class Program
         {
             _gameExitHeld.Restart();
             _launcher.RequestClose();
+            if (_batch != null) StopBatch("Exit pressed during a table");
         }
         if (!down) _gameExitHeld.Reset();
         // The capture key: this game's pictures, taken now (the user picks a moment with the lights on and no ball in
@@ -914,7 +919,7 @@ unsafe static partial class Program
     static bool IdleFor(double seconds) =>
         _launcher.State == LaunchState.Idle && !_hidden && _menus.Count == 0 && _pendingAction == null
         && Now - _input.LastInput >= seconds && _waiting.Count == 0 && _capture is null or { Done: true }
-        && _trial is null or { Phase: "done" };
+        && _trial is null or { Phase: "done" } && _batch == null;
 
     static void TestFaults()
     {

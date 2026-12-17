@@ -241,10 +241,17 @@ public class CollectionTests
         lib.ClearMediaCache();
         Assert.Equal(cap, lib.FindCapture(game, MediaTypes.Playfield));
         Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+        // A picture run: retake asks for every screen; anyList works where the list has capture off.
+        Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game, retake: true));
+        lib.Data.Lists[0].Capture = false;
+        Assert.Empty(lib.CaptureNeeded(game));
+        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game, anyList: true));
+        lib.Data.Lists[0].Capture = true;
 
         game.NoCapture = true; // the game's switch hides its captures too
         lib.ClearMediaCache();
         Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
+        Assert.Empty(lib.CaptureNeeded(game, anyList: true, retake: true)); // and is never captured, even by a run
         game.NoCapture = false;
 
         Assert.True(lib.DeleteCapture(game, MediaTypes.Playfield)); // retake

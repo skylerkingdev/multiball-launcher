@@ -54,6 +54,7 @@ const loaders = {
   devices: async () => (S.devices = await api('GET', '/api/devices')),
   archive: async () => (S.archive = await api('GET', '/api/archive')),
   update: async () => (S.update = await api('GET', '/api/update')),
+  pictures: async () => (S.pictures = await api('GET', '/api/pictures')),
 };
 
 async function load(...what) {
@@ -71,6 +72,7 @@ function connect() {
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
+    if (msg.changed.includes('library')) S.pictures = null; // its counts are worked out again when shown
     const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
@@ -486,6 +488,15 @@ const actions = {
   showAgain: t => attempt(() => api('POST', `/api/games/${encodeURIComponent(t.dataset.id)}/show-again`), 'Back on the wheel'),
   recheck: async t => { t.disabled = true; t.textContent = 'Checking…'; await attempt(async () => { S.problems = await api('POST', '/api/health'); }, 'Health check done'); render(); },
   closeGame: () => attempt(() => api('POST', '/api/actions/close-game'), 'Asked the game to close'),
+  pictureRun: t => {
+    const sel = $('#picture-scope'), p = S.pictures?.find(x => x.id === sel?.value);
+    if (!p) return;
+    const all = t.dataset.all === '1', n = all ? p.tables : p.missing;
+    confirmDialog(all ? 'Retake all pictures?' : 'Take missing pictures?',
+      `${p.name}: ${n} tables, about ${Math.max(1, Math.round(n * 45 / 60))} minutes. Each table starts on the cabinet, its pictures are taken, and it closes again.${all ? ' Old pictures are replaced as each table comes up.' : ''}`,
+      'Start', () => attempt(() => api('POST', '/api/pictures/run', { scope: p.id, all }), 'Picture run started'));
+  },
+  pictureStop: () => attempt(() => api('POST', '/api/pictures/stop'), 'Stopping after this table'),
   restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',
     () => attempt(() => api('POST', '/api/actions/restart-multiball'), 'Multiball Launcher is restarting')),
   restartPc: () => confirmDialog('Restart the cabinet?', 'A running game is closed first. The companion comes back once the cabinet is up.', 'Restart',
@@ -806,6 +817,34 @@ function archiveHtml() {
     </div>`).join('');
 }
 
+// A picture run: each table of a game or playlist is started, its pictures taken, and closed (also on the cabinet,
+// System → Utilities).
+function picturesHtml() {
+  const b = S.status.pictures;
+  if (!b && S.pictureRunning) S.pictures = null; // a run just ended: new counts
+  S.pictureRunning = !!b;
+  if (b) return `<div class="row"><div class="grow"><b>${b.stopping ? 'Stopping…' : `Taking pictures: ${b.at} of ${b.total}`}</b>
+      <div class="muted small">${esc(b.scope)}${b.current ? ` · ${esc(b.current)}` : ''} · ${b.withPictures} done${b.problems ? `, ${b.problems} problems` : ''}</div></div>
+      <button class="btn" data-action="pictureStop" ${b.stopping ? 'disabled' : ''}>Stop</button></div>`;
+  if (!S.pictures) { load('pictures').then(render).catch(() => {}); return '<p class="muted">Loading…</p>'; }
+  if (!S.pictures.length) return '<p class="muted">No games or playlists to work on.</p>';
+  const keep = S.pictureScope && S.pictures.some(p => p.id === S.pictureScope) ? S.pictureScope : S.pictures[0].id;
+  const p = S.pictures.find(x => x.id === keep);
+  const idle = S.status.state === 'wheel';
+  return `<p class="muted small">Starts each table on the cabinet, takes its pictures and closes it again. Tables switched to plain pictures are left out.</p>
+    <label class="field"><span>Game or playlist</span><select id="picture-scope">
+      ${S.pictures.map(x => `<option value="${esc(x.id)}" ${x.id === keep ? 'selected' : ''}>${esc(x.name)} (${x.missing} of ${x.tables} missing)</option>`).join('')}
+    </select></label>
+    <div class="actions">
+      <button class="btn primary" data-action="pictureRun" data-all="0" ${idle && p.missing ? '' : 'disabled'}>Take missing (${p.missing})</button>
+      <button class="btn" data-action="pictureRun" data-all="1" ${idle && p.tables ? '' : 'disabled'}>Retake all (${p.tables})</button>
+    </div>`;
+}
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'picture-scope') { S.pictureScope = e.target.value; render(); }
+});
+
 function jobsHtml() {
   const s = S.status;
   const items = [...(s.jobs || [])];
@@ -867,6 +906,8 @@ function renderCabinet() {
       <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Shut down</button>
     </div>
     ${jobsHtml()}
+    <h3>Pictures</h3>
+    <div class="card">${picturesHtml()}</div>
     <h3>Updates</h3>
     <div class="card">${updateHtml()}</div>
     <h3>About</h3>

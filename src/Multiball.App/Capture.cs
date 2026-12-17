@@ -26,12 +26,12 @@ sealed class CaptureJob
     DateTime? _loadingFrom;
     public bool Done { get; private set; }
 
-    public CaptureJob(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, double delay)
+    public CaptureJob(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, double delay, bool anyList = false, bool retake = false)
     {
         _platform = platform;
         _game = game;
         _launchedAt = DateTime.Now.AddSeconds(-2);
-        var needed = lib.CaptureNeeded(game);
+        var needed = lib.CaptureNeeded(game, anyList, retake);
         _targets = screens.Select(s => (Type: TypeOf(s.Role), Screen: s))
             .Where(t => needed.Contains(t.Type))
             .Select(t => (t.Type, t.Screen, lib.CapturePath(game, t.Type)!)).ToList();
@@ -98,17 +98,21 @@ sealed class CaptureJob
         if (++_next >= _times.Length) Finish();
     }
 
-    /// <summary>The game ended (or all frames are taken): save what was good enough, off the UI thread.</summary>
-    public void Finish()
+    /// <summary>
+    /// The game ended (or all frames are taken): save what was good enough, off the UI thread. Returns the screens
+    /// that get a picture (empty if it was finished before).
+    /// </summary>
+    public List<string> Finish()
     {
-        if (Done) return;
+        if (Done) return _saving;
         Done = true;
         foreach (var (type, f) in _fallback)
             if (!_best.ContainsKey(type)) { _best[type] = f; Log.Info($"capture {_game.Name}: {type} uses a darker frame (none passed the usual check)"); }
         var work = _targets.Where(t => _best.ContainsKey(t.Type)).Select(t => (t.Type, t.Screen.Bounds.w, t.Screen.Bounds.h, t.Screen.Rotation, t.Path, _best[t.Type].Pixels)).ToList();
         var missed = _targets.Where(t => !_best.ContainsKey(t.Type)).Select(t => t.Type).ToList();
         if (missed.Count > 0) Log.Info($"capture {_game.Name}: no usable frame for {string.Join(", ", missed)} (black, flat or not reached)");
-        if (work.Count == 0) return;
+        _saving = work.Select(w => w.Type).ToList();
+        if (work.Count == 0) return _saving;
         var name = _game.Name;
         Task.Run(() =>
         {
@@ -123,7 +127,10 @@ sealed class CaptureJob
             }
             CapturesSaved = true;
         });
+        return _saving;
     }
+
+    List<string> _saving = new();
 
     /// <summary>Stops this capture without saving anything (the user took the pictures by hand).</summary>
     public void Cancel()

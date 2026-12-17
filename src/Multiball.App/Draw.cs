@@ -70,6 +70,7 @@ static partial class Program
             case View.Collections or View.Kinds: DrawCollections(s); break;
             default: DrawWheel(s); break;
         }
+        DrawBatch(s);
         if (_menus.Count > 0) DrawMenu(s, _menus[^1]);
         if (_toast != null && Now - _toastAt < 6)
         {
