@@ -230,6 +230,8 @@ public class CollectionTests
         var lib = Make("Game");
         var game = lib.GetGame("a:Game")!;
         lib.CaptureFolder = System.IO.Path.Combine(t.Path, "captures");
+        Assert.Empty(lib.CaptureNeeded(game)); // capturing is off until the user turns it on for the list
+        lib.Data.Lists[0].Capture = true;
         Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game));
         Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
 

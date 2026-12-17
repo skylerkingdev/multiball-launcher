@@ -87,8 +87,8 @@ public sealed class GameList
     /// <summary>Programs to run alongside every game of this list (a game can replace them).</summary>
     public List<Helper> Helpers { get; set; } = new();
     public List<FolderSource> Sources { get; set; } = new();
-    /// <summary>Capture a still for each screen the first time a game without media for it is played.</summary>
-    public bool Capture { get; set; } = true;
+    /// <summary>Capture a still for each screen the first time a game without one is played. Off unless the user turns it on.</summary>
+    public bool Capture { get; set; }
     /// <summary>Seconds after the game window appears before the first capture frame.</summary>
     public int CaptureDelay { get; set; } = 12;
     public bool Hidden { get; set; }
