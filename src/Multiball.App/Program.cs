@@ -673,7 +673,7 @@ unsafe static partial class Program
         if (!_settings.Desktop)
         {
             var list = _lib.GetList(game.List);
-            _capture = new CaptureJob(_platform, _lib, game, _screens, list?.CaptureDelay ?? 12);
+            _capture = new CaptureJob(_platform, _lib, game, _screens, game.CaptureDelay ?? list?.CaptureDelay ?? 12);
             if (_capture.Done) _capture = null;
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts

@@ -135,6 +135,8 @@ public sealed class Game
     public bool Missing { get; set; }
     /// <summary>Never capture stills for this game.</summary>
     public bool NoCapture { get; set; }
+    /// <summary>Seconds after the table has loaded before its pictures are taken; null: the list's CaptureDelay.</summary>
+    public int? CaptureDelay { get; set; }
     /// <summary>Left out of its list's All games but shown in the playlists it is in (e.g. FX tables also played in VPX).</summary>
     public bool PlaylistsOnly { get; set; }
     /// <summary>Files placed for this game outside its own folder (e.g. its ROM), so they can be listed and archived.</summary>

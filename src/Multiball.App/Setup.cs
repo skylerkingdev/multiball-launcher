@@ -428,7 +428,8 @@ static partial class Program
         {
             var after = Math.Round(Now - _launchClock, 1);
             // Long enough for the first capture of games without pictures, then the game is asked to close.
-            var capture = _capture != null ? (_lib.GetList(_lib.GetGame(_trial.GameId)?.List ?? "")?.CaptureDelay ?? 12) + 8 : 8;
+            var tg = _lib.GetGame(_trial.GameId);
+            var capture = _capture != null ? (tg?.CaptureDelay ?? _lib.GetList(tg?.List ?? "")?.CaptureDelay ?? 12) + 8 : 8;
             _testCloseAt = Now + capture;
             _trial = _trial with { Phase = "playing", WindowAfter = after, Message = $"Window up after {after} s; closing it in {capture} s" };
             Changed("status");
