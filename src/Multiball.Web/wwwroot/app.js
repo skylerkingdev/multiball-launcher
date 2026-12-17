@@ -269,12 +269,31 @@ function renderLists() {
   if (!lib) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
   const open = S.openPlaylist && lib.playlists.find(p => p.id === S.openPlaylist);
   if (open) return renderPlaylist(open);
+  const w = lib.wheel;
+  const shown = lib.lists.filter(l => !l.hidden);
   main.innerHTML = `
+    <h2>On the cabinet</h2>
+    <div class="card" id="wheelcard">
+      <label class="field"><span>Menus</span><select name="menus">
+        <option value="levels" ${w.menus === 'levels' ? 'selected' : ''}>What to play → its playlists → games</option>
+        <option value="single" ${w.menus === 'single' ? 'selected' : ''}>One menu with lists and playlists</option></select></label>
+      <label class="field"><span>A list's own entry among its playlists is called</span><input type="text" name="allLabel" value="${esc(w.allLabel)}" maxlength="40"></label>
+      <label class="switch"><span>Favorites in each list</span><input type="checkbox" name="favorites" ${w.favorites ? 'checked' : ''}></label>
+      <label class="switch"><span>Recently played in each list</span><input type="checkbox" name="recentlyPlayed" ${w.recentlyPlayed ? 'checked' : ''}></label>
+      <label class="switch"><span>Most played in each list</span><input type="checkbox" name="mostPlayed" ${w.mostPlayed ? 'checked' : ''}></label>
+      <label class="field"><span>After a restart, start on</span><select name="startOn">
+        <option value="last" ${w.startOn === 'last' ? 'selected' : ''}>The wheel used last</option>
+        <option value="top" ${w.startOn === 'top' ? 'selected' : ''}>The first menu</option></select></label>
+      <p class="muted small" style="margin-bottom:0">A list with nothing but its own entry opens its games directly. Order lists and playlists with the arrows below.</p>
+    </div>
     <h2>Lists</h2>
     <p class="muted small">Each list is a kind of game with its own way to start it. Hidden lists stay here but leave the wheel.</p>
-    ${lib.lists.map(l => `
+    ${lib.lists.map((l, i) => `
       <div class="card">
-        <div class="row"><div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${l.count} games</div></div></div>
+        <div class="row"><div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${l.count} games</div></div>
+          <button class="icon-btn" data-action="moveList" data-id="${esc(l.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+          <button class="icon-btn" data-action="moveList" data-id="${esc(l.id)}" data-dir="1" ${i === lib.lists.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+          <button class="btn small" data-action="renameList" data-id="${esc(l.id)}">Rename</button></div>
         <label class="switch"><span>On the wheel</span><input type="checkbox" data-listhide="${esc(l.id)}" ${l.hidden ? '' : 'checked'}></label>
         <label class="switch"><span>Capture screens of games without pictures</span><input type="checkbox" data-listcapture="${esc(l.id)}" ${l.capture ? 'checked' : ''}></label>
         ${l.canAdd ? `<details><summary class="muted small">Where added files go (${l.placement.length} rule${l.placement.length === 1 ? '' : 's'})</summary>
@@ -284,15 +303,28 @@ function renderLists() {
       </div>`).join('')}
     <h2>Playlists</h2>
     ${lib.playlists.length ? '' : '<p class="muted">No playlists yet.</p>'}
-    ${lib.playlists.map(p => `
+    ${[...lib.lists.map(l => l.id), null].map(listId => {
+      const group = lib.playlists.filter(p => (p.list || null) === listId);
+      if (!group.length) return '';
+      return `<h3>${listId ? esc(listName(listId)) : 'Across lists'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.tag ? `games tagged “${esc(p.tag)}”` : `${p.games.length} games`} · ${p.list ? esc(listName(p.list)) : 'all lists'}</div></div>
-        <span class="muted">›</span>
-      </div>`).join('')}
+        <div class="muted small">${p.tag ? `games tagged “${esc(p.tag)}”` : `${p.games.length} games`}</div></div>
+        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+      </div>`).join('');
+    }).join('')}
     <button class="btn primary" data-action="newPlaylist">New playlist</button>`;
   for (const box of main.querySelectorAll('[data-listhide]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listhide)}`, { hidden: !box.checked })).then(ok => ok || renderLists());
+  const wc = $('#wheelcard');
+  wc.onchange = () => {
+    const v = n => wc.querySelector(`[name=${n}]`);
+    attempt(() => api('PUT', '/api/wheel', {
+      menus: v('menus').value, allLabel: v('allLabel').value, startOn: v('startOn').value,
+      favorites: v('favorites').checked, recentlyPlayed: v('recentlyPlayed').checked, mostPlayed: v('mostPlayed').checked,
+    }), 'The cabinet is updated');
+  };
   for (const box of main.querySelectorAll('[data-listcapture]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listcapture)}`, { capture: box.checked }));
 }
@@ -319,7 +351,30 @@ function playlistForm(p) {
     <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
 
+function moveIn(ids, id, dir) {
+  const i = ids.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return ids;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  return ids;
+}
+
 const actions = {
+  moveList: t => attempt(() => api('POST', '/api/order/lists', moveIn(S.library.lists.map(l => l.id), t.dataset.id, +t.dataset.dir))),
+  movePlaylist: t => {
+    // Moves within the playlists of the same list: swap with the neighbour in that group.
+    const all = S.library.playlists, p = all.find(x => x.id === t.dataset.id);
+    const group = all.filter(x => (x.list || null) === (p.list || null)).map(x => x.id);
+    const moved = moveIn(group.slice(), p.id, +t.dataset.dir);
+    let k = 0;
+    const order = all.map(x => (x.list || null) === (p.list || null) ? moved[k++] : x.id);
+    return attempt(() => api('POST', '/api/order/playlists', order));
+  },
+  renameList: t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    openDialog(`<h2>Rename list</h2><label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(l.name)}" maxlength="60" required></label>
+      <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+      () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(l.id)}`, { name: $('#dialog-body').name.value }), 'Renamed'));
+  },
   openPlaylist: t => { S.openPlaylist = t.dataset.id; renderLists(); },
   closePlaylist: () => { S.openPlaylist = null; renderLists(); },
   newPlaylist: () => openDialog(playlistForm(null), async () => {

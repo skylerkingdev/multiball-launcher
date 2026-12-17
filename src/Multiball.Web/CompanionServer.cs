@@ -150,6 +150,10 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapGet("/api/library", async () => Results.Json(await _backend.Library()));
         app.MapPatch("/api/games/{id}", async (HttpContext ctx, string id) =>
             Done(await _backend.UpdateGame(id, await Body<GamePatch>(ctx) ?? new()), "library"));
+        app.MapPut("/api/wheel", async (HttpContext ctx, CancellationToken _) =>
+            Done(await _backend.SetWheel(await Body<WheelLayout>(ctx) ?? new()), "library"));
+        app.MapPost("/api/order/{what}", async (HttpContext ctx, string what) =>
+            Done(await _backend.Order(what, await Body<List<string>>(ctx) ?? new()), "library"));
         app.MapPatch("/api/lists/{id}", async (HttpContext ctx, string id) =>
             Done(await _backend.UpdateList(id, await Body<ListPatch>(ctx) ?? new()), "library"));
         app.MapPost("/api/playlists", async (HttpContext ctx) =>

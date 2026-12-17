@@ -20,10 +20,11 @@ public sealed partial class Library
         var all = new List<Collection>();
         foreach (var list in Data.Lists.Where(l => !l.Hidden))
         {
+            var w = Data.Wheel;
             all.Add(new($"list:{list.Id}", list.Name, CollectionKind.List, list.Id, null, 0));
-            all.Add(new($"builtin:favorites:{list.Id}", "Favorites", CollectionKind.Favorites, list.Id, null, 1));
-            all.Add(new($"builtin:recent:{list.Id}", "Recently played", CollectionKind.Recent, list.Id, null, 1));
-            all.Add(new($"builtin:most:{list.Id}", "Most played", CollectionKind.MostPlayed, list.Id, null, 1));
+            if (w.Favorites) all.Add(new($"builtin:favorites:{list.Id}", "Favorites", CollectionKind.Favorites, list.Id, null, 1));
+            if (w.RecentlyPlayed) all.Add(new($"builtin:recent:{list.Id}", "Recently played", CollectionKind.Recent, list.Id, null, 1));
+            if (w.MostPlayed) all.Add(new($"builtin:most:{list.Id}", "Most played", CollectionKind.MostPlayed, list.Id, null, 1));
             foreach (var p in Data.Playlists.Where(p => p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)))
                 all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, list.Id, p, 1));
         }

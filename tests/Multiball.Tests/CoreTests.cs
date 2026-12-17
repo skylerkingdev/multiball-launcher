@@ -207,6 +207,10 @@ public class CollectionTests
         Assert.Equal(new[] { "Other" }, lib.GamesIn(cols[5]).Select(g => g.Name));
         Assert.Equal(new[] { 0, 1, 1, 1, 0, 1, 1, 0 }, cols.Select(c => c.Depth));
         Assert.All(cols.Where(c => c.Depth == 1), c => Assert.NotNull(c.ListId));
+
+        // The layout can turn the built-ins off (as a cabinet that only wants its own playlists).
+        lib.Data.Wheel.Favorites = lib.Data.Wheel.RecentlyPlayed = lib.Data.Wheel.MostPlayed = false;
+        Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
     }
 
     [Fact]

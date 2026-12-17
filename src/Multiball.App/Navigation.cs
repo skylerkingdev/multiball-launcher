@@ -25,13 +25,16 @@ static partial class Program
         for (int i = 0; i < _collections.Count; i++)
         {
             var c = _collections[i];
-            bool show = _view == View.Kinds
+            bool show = SingleMenu ? true
+                : _view == View.Kinds
                 ? c.Depth == 0
                 : c.ListId != null && c.ListId.Equals(_kindList, StringComparison.OrdinalIgnoreCase) && (c.Kind == CollectionKind.List || c.Depth == 1);
             if (show) rows.Add(i);
         }
         return rows;
     }
+
+    static bool SingleMenu => _lib.Data.Wheel.Menus == "single";
 
     static int SelRow() => Math.Max(0, MenuEntries().IndexOf(_colSel));
 
@@ -68,7 +71,7 @@ static partial class Program
     {
         if (_collections.Count == 0) return;
         var c = _collections[_col];
-        if (c.ListId == null) OpenKinds(_col);
+        if (c.ListId == null || SingleMenu) OpenKinds(_col);
         else OpenPlaylists(c.ListId, _col);
     }
 
@@ -87,7 +90,7 @@ static partial class Program
             case Act.NextPage when IsMove(g): _colSel = rows[^1]; break;
             case Act.Start when g == Gesture.Tap:
                 var c = _collections[_colSel];
-                if (_view == View.Kinds && c.Kind == CollectionKind.List)
+                if (_view == View.Kinds && c.Kind == CollectionKind.List && !SingleMenu)
                 {
                     // A kind with nothing but "All games" goes straight to its wheel.
                     _kindList = c.ListId;
@@ -146,5 +149,7 @@ static partial class Program
         OpenCollection(idx, game);
         var c = _collections.Count > 0 ? _collections[_col] : null;
         if (c?.ListId != null) _lastColIn[c.ListId] = c.Id;
+        if (_lib.Data.Wheel.StartOn == "top" && c != null)
+            OpenKinds(SingleMenu || c.ListId == null ? _col : Math.Max(0, _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == c.ListId)));
     }
 }

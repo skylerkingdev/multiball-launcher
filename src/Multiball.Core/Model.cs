@@ -148,6 +148,24 @@ public sealed class LibraryData
     public List<GameList> Lists { get; set; } = new();
     public List<Game> Games { get; set; } = new();
     public List<Playlist> Playlists { get; set; } = new();
+    /// <summary>How the cabinet presents lists and playlists (set from the companion).</summary>
+    public WheelLayout Wheel { get; set; } = new();
+}
+
+/// <summary>
+/// The cabinet's menus. The order of lists and playlists is the order in the library; these say what else shows.
+/// </summary>
+public sealed class WheelLayout
+{
+    /// <summary>"levels": what to play → its playlists → games. "single": one menu with lists and playlists together.</summary>
+    public string Menus { get; set; } = "levels";
+    /// <summary>What a list's own entry ("all its games") is called among its playlists.</summary>
+    public string AllLabel { get; set; } = "All games";
+    public bool Favorites { get; set; } = true;
+    public bool RecentlyPlayed { get; set; } = true;
+    public bool MostPlayed { get; set; } = true;
+    /// <summary>"last": reopen the wheel used last. "top": start on the first menu.</summary>
+    public string StartOn { get; set; } = "last";
 }
 
 public sealed class GameStats

@@ -238,6 +238,13 @@ played, then its own playlists; built-ins now count only that kind's games) → 
 level (Exit on the top level returns to the wheel you came from), Start goes down; a kind with nothing but "All
 games" opens its wheel directly; on the playlists level the magna saves switch kind. The wheel last used and its
 game are saved in `wheel.json` and reopened at start.
+All of it is set from the companion (Lists → "On the cabinet", stored as `wheel` in `library.json`): three levels or
+one combined menu, what a list's own entry is called ("All games"), whether Favorites, Recently played and Most
+played appear in each list, and starting on the last wheel or the first menu; lists and playlists are ordered with
+arrows and lists renamed there. On this cabinet it was set up once to match the PinUP Popper menus (levels, "All
+Games", no built-ins, Visual Pinball X → DMD, EM, SS, Originals; Pinball FX, FX Midnight, FX Classic). That was a
+one-off done through the companion, not a Popper importer; Popper's 12 Originals were copied into
+`Tables 10.9\VPX\Originals` (one folder each, with their DMD asset folders) for it.
 
 **Milestone 5 results (2026-12-16):**
 

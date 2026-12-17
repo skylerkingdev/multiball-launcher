@@ -1,3 +1,4 @@
+using Multiball.Core;
 using System.Collections.Concurrent;
 
 namespace Multiball.Web;
@@ -13,6 +14,10 @@ public interface ICompanionBackend
     Task<LibraryDto> Library();
     Task<string?> UpdateGame(string id, GamePatch patch);
     Task<string?> UpdateList(string id, ListPatch patch);
+    /// <summary>How the cabinet presents lists and playlists.</summary>
+    Task<string?> SetWheel(WheelLayout layout);
+    /// <summary>Orders "lists" or "playlists" by id.</summary>
+    Task<string?> Order(string what, List<string> ids);
     Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto playlist);
     Task<string?> DeletePlaylist(string id);
     Task<ProblemsDto> Problems();
@@ -86,7 +91,7 @@ public sealed record StatusDto(
 
 public sealed record GameRef(string Id, string Name);
 
-public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists);
+public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 
 public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement);
 

@@ -36,7 +36,7 @@ lists, games, playlists), `stats.json`, `settings.json` (screens, keys, hold tim
 Open `http://<cabinet address>:8642` on a phone or computer on the home network and pair it with the code the
 cabinet shows (System menu → Pair a phone or computer, or the button on the page). From there: games, lists and
 playlists, problems and the health check, what is running, back to the wheel, restarts, reports and paired devices.
-Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
+Lists → "On the cabinet" sets how the cabinet's menus look (levels or one menu, built-in playlists, names, order). Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
 
 Games → **Add a game**: choose a list, drop the table and its extras (or a zip of them). Big uploads resume after a
 dropped connection and are checked before use. Each list's placement rules (Lists → "Where added files go") say

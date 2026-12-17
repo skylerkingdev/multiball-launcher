@@ -117,9 +117,10 @@ static partial class Program
         float w = s.CanvasW, h = s.CanvasH;
         s.Fill(0, 0, w, h, 8, 8, 12, 255);
         bool kinds = _view == View.Kinds;
-        var title = kinds ? "Choose what to play" : _lib.GetList(_kindList ?? "")?.Name ?? "Playlists";
+        bool single = SingleMenu;
+        var title = single ? "Lists and playlists" : kinds ? "Choose what to play" : _lib.GetList(_kindList ?? "")?.Name ?? "Playlists";
         Text(s, title, h * 0.026f, SKColors.White, 0, h * 0.05f, w, h * 0.045f);
-        if (!kinds) Text(s, "Playlists", h * 0.015f, Dim, 0, h * 0.095f, w, h * 0.025f);
+        if (!kinds && !single) Text(s, "Playlists", h * 0.015f, Dim, 0, h * 0.095f, w, h * 0.025f);
         var rows = MenuEntries();
         float rowH = h * 0.058f, cy = h * 0.5f;
         s.Fill(w * 0.05f, cy - rowH / 2, w * 0.9f, rowH, Accent.Red, Accent.Green, Accent.Blue, 200);
@@ -129,11 +130,12 @@ static partial class Program
             if (y < h * 0.13f || y > h * 0.9f) continue;
             var c = _collections[rows[r]];
             bool sel = rows[r] == _colSel;
-            var name = !kinds && c.Kind == CollectionKind.List ? "All games" : c.Name;
-            Text(s, name, h * 0.021f, sel ? SKColors.White : new SKColor(225, 225, 230), w * 0.09f, y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
+            bool sub = single && c.Depth > 0;
+            var name = !kinds && !single && c.Kind == CollectionKind.List ? _lib.Data.Wheel.AllLabel : sub ? "›  " + c.Name : c.Name;
+            Text(s, name, h * (sub ? 0.018f : 0.021f), sel ? SKColors.White : sub ? Dim : new SKColor(225, 225, 230), w * (sub ? 0.16f : 0.09f), y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
             Text(s, _lib.GamesIn(c).Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
         }
-        Text(s, kinds ? "Flippers: move   ·   Start: open   ·   Exit: back to the games"
+        Text(s, kinds || single ? "Flippers: move   ·   Start: open   ·   Exit: back to the games"
                       : "Flippers: move   ·   magna saves: other kind   ·   Start: open   ·   Exit: up", h * 0.0105f,
             new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
     }

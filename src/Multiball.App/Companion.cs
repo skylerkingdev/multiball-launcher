@@ -198,7 +198,34 @@ unsafe static partial class Program
                     g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
-            return new LibraryDto(lists, games, playlists);
+            return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
+        });
+
+        public Task<string?> SetWheel(WheelLayout w) => _main.Run<string?>(() =>
+        {
+            if (w.Menus is not ("levels" or "single")) return "Menus is levels or single.";
+            if (w.StartOn is not ("last" or "top")) return "Start on is last or top.";
+            if (string.IsNullOrWhiteSpace(w.AllLabel)) w.AllLabel = "All games";
+            w.AllLabel = w.AllLabel.Trim();
+            _lib.Data.Wheel = w;
+            _folder.Save(_lib);
+            Log.Info($"companion: wheel layout {w.Menus}, all = {w.AllLabel}, built-ins {w.Favorites}/{w.RecentlyPlayed}/{w.MostPlayed}, start on {w.StartOn}");
+            _view = View.Wheel; // the menus may have changed shape under the cabinet
+            Refresh();
+            return null;
+        });
+
+        /// <summary>Puts lists (or playlists) in the order given; ids not named keep their place after them.</summary>
+        public Task<string?> Order(string what, List<string> ids) => _main.Run<string?>(() =>
+        {
+            static List<T> Sort<T>(List<T> items, Func<T, string> id, List<string> order) =>
+                items.OrderBy(x => { int i = order.FindIndex(o => o.Equals(id(x), StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; }).ToList();
+            if (what == "lists") _lib.Data.Lists = Sort(_lib.Data.Lists, l => l.Id, ids);
+            else if (what == "playlists") _lib.Data.Playlists = Sort(_lib.Data.Playlists, p => p.Id, ids);
+            else return "Order lists or playlists.";
+            _folder.Save(_lib);
+            Refresh();
+            return null;
         });
 
         public Task<string?> UpdateGame(string id, GamePatch p) => _main.Run<string?>(() =>
