@@ -31,12 +31,12 @@ static partial class Program
     /// <summary>A game's wheel entry: always the generated badge in its kind's color (no pictures: nothing to misalign).</summary>
     static Tex? Badge(Screen s, Game g, int size)
     {
-        var color = Color(g);
+        var color = BadgeColor();
         return _images.Make(s, $"badge|{g.Id}|{size}|{color}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(size, g.Name, Details(g), color));
     }
 
     /// <summary>The look's color follows what is shown: the playlist's own color, else near black (All games and every list).</summary>
-    static SKColor Color(Game g) =>
+    static SKColor BadgeColor() =>
         Cards.ThemeColor(_collections.Count > 0 ? _collections[Math.Clamp(_col, 0, _collections.Count - 1)].Playlist?.Color : null);
 
     /// <summary>The picture for a game's screen: what Multiball captured from the game, else a generated card.</summary>
@@ -83,7 +83,7 @@ static partial class Program
             s.Fill(w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f, Accent.Red, Accent.Green, Accent.Blue, 230);
             Text(s, $"! {_problemCount}", h * 0.02f, SKColors.White, w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f);
         }
-        Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
+        if (_settings.ShowFps) Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
     }
 
     static void DrawWheel(Screen s)

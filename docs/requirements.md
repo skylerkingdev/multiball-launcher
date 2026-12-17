@@ -106,8 +106,8 @@ A **recipe** is pure data. Example fields:
 | ID | P | Requirement |
 | --- | --- | --- |
 | R-LIB-1 | M | Adding games is mostly automatic, by generic rules on a list: "every file matching `*.vpx` under these folders is a game" (one folder per file or several per folder), "every installed Steam app" (from Steam's library files), or "added by hand". New and removed files are noticed by file watching. |
-| R-LIB-2 | M | **No import tooling for other frontends** (no Popper importer). Existing collections come in through the generic rules: folder rules find the games, and a list's media folder can point at any existing media folder (e.g. Popper's), matched by game name. Playlists are made in the companion. |
-| R-LIB-3 | M | Media per game: wheel image, and one image per configured screen (playfield, backglass, DMD, any other screen set up), plus optional audio. **Still images by default**; video only if the user adds it. Found by name in a media folder, imported, or uploaded from the companion. |
+| R-LIB-2 | M | **No import tooling for other frontends** (no Popper importer). Existing collections come in through the generic rules: folder rules find the games, Playlists are made in the companion. (Media folders matched by name were built and then dropped in 0.7.0: pictures come only from captures.) |
+| R-LIB-3 | M | Media per game: one still per configured screen (playfield, backglass, DMD), **captured from the game itself** (automatically on a play where the list has capture on, or with the capture key), else a generated card. Decided 2026-12-17: no wheel images or user picture art (wheels are generated badges); video and audio not planned. |
 | R-LIB-4 | M | **Automatic capture** for every configured screen, generic for any game: the first time a game is played (or on request from the companion), each screen is captured after a set delay once the game is up, and the best frame (not black, not a loading screen) is kept as that screen's still. Captured stills never replace media the user added or imported. Capture can be redone or turned off per game. |
 | R-LIB-7 | M | **Presentable without media**: a game with no media still looks finished. Each screen gets a generated card in the built-in look (title, manufacturer, year, list) sized for that screen, and the wheel gets a generated title image, so a new game is wheel-ready before it is ever played. |
 | R-LIB-5 | M | Media never slows the wheel: pre-scaled per screen, decoded off the UI thread. |
@@ -222,7 +222,7 @@ Not designed yet; the core should only avoid making it hard (clear events: game 
 | Failing games | Hide after 3 failures in a row; shown on the companion's Problems page |
 | Idle | Keep running in attract mode; no screen-off hooks; dimming setting maybe later |
 | Update ring | Stable by default, early as an opt-in setting |
-| Media capture | Automatic on first play when a game has no media for a screen |
+| Media capture | Per list, off by default; automatic on a play when a game has no capture for a screen; the capture key any time; Retake from the Start-hold menu or the companion |
 | Desktop mode | Everything in one window (wheel, backglass and DMD panels) |
 | Problems on the wheel | A small icon when something needs attention |
 | Companion access | Home network only in version 1; each device paired with a code |

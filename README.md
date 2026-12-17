@@ -4,7 +4,7 @@ A hands-off, self-repairing game launcher and frontend for pinball cabinets and 
 (VPX tables, Pinball FX, Steam games, any program) from data-only recipes, comes back to the wheel every time,
 updates and recovers itself, and is managed from a phone or desktop through a built-in web companion.
 
-Status: **milestone 5** (game setup and file transfer) done; see the results in the architecture doc. Private.
+Status: **milestone 6** (self-updates) done: version 1 is feature complete and runs on the author's cabinet; see the results in the architecture doc. Releases: [GitHub Releases](https://github.com/skylerkingdev/multiball-launcher/releases).
 
 - [docs/requirements.md](docs/requirements.md): what it must do, and the decisions made so far
 - [docs/architecture.md](docs/architecture.md): how it is built, the version 1 milestones and their results
@@ -13,6 +13,8 @@ Status: **milestone 5** (game setup and file transfer) done; see the results in 
   Multiball.Web (the companion server and page)
 - `tests/`: xunit tests and a fake game used by the launcher tests
 - `tools/Publish.ps1`: self-contained build of app + supervisor into `publish\multiball`
+- `tools/Release.ps1`, `tools/Multiball.Sign`: zip, sign and publish a release (see Updates and releases)
+- `keys/update-signing.pub`: the release key's public half (the private half is never committed)
 - `tools/New-CabinetLibrary.ps1`: developer seed for the author's cabinet (not a product importer)
 - `prototype/`: milestone 0, the throwaway SDL3 prototype
 
@@ -29,19 +31,20 @@ dotnet test tests/Multiball.Tests -c Release
 
 `multiball.exe` keeps its data in `%LOCALAPPDATA%\Multiball` (or `MULTIBALL_HOME`): `library.json` (recipes,
 lists, games, playlists), `stats.json`, `settings.json` (screens, keys, hold times, attract mode), `captures\`,
-`protected\`, `logs\`, `health.json`, `reports\`, `uploads\` (unplaced uploads), `archive\` (replaced and removed files) and, once installed, `app\<version>` with the `app\current` junction.
+`protected\`, `logs\`, `health.json`, `reports\`, `uploads\` (unplaced uploads), `archive\` (replaced and removed files), `updates\` (update state) and, once installed, `app\<version>` with the `app\current` junction.
 
 ## Companion
 
 Open `http://<cabinet address>:8642` on a phone or computer on the home network and pair it with the code the
-cabinet shows (System menu → Pair a phone or computer, or the button on the page). From there: games, lists and
-playlists, problems and the health check, what is running, back to the wheel, restarts, reports and paired devices.
-Lists → "On the cabinet" sets how the cabinet's menus look (levels or one menu, built-in playlists, names, order). Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
+cabinet shows (System menu → Pair a phone or computer, or the button on the page). The page says **Games** for what
+the code calls lists (Visual Pinball X, Pinball FX…) and **Tables** for games. From there: tables, games and
+playlists, problems and the health check, what is running, back to the wheel, restarts, updates, reports and paired
+devices. Games → "On the cabinet" sets how the cabinet's menus look (levels or one menu, built-in playlists, names, order). Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
 
-Games → **Add a game**: choose a list, drop the table and its extras (or a zip of them). Big uploads resume after a
-dropped connection and are checked before use. Each list's placement rules (Lists → "Where added files go") say
+Tables → **Add a table**: choose a game, drop the table and its extras (or a zip of them). Big uploads resume after a
+dropped connection and are checked before use. Each game's placement rules (Games → "Where added files go") say
 where each kind of file goes; a file no rule covers is asked about once. Nothing is overwritten or deleted: replaced
-and removed files go to the archive (Cabinet → Archive) and can be put back. A game's page has its Files, Add files,
+and removed files go to the archive (Cabinet → Archive) and can be put back. A table's page has its Files, Add files,
 Test launch and Remove game.
 
 ## Install

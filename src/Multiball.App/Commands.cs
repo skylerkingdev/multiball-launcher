@@ -132,7 +132,7 @@ static class Commands
     {
         var lib = f.Load();
         var settings = AppSettingsStore.Load(f);
-        var result = Health.Run(lib, settings, PlatformFactory.Create(), repair: false);
+        var result = Health.Run(lib, settings);
         Health.Save(f, result);
         foreach (var item in result.Items) Console.WriteLine($"{item.Status,-9} {item.Area,-10} {item.Message}");
         return result.Items.Any(i => i.Status == HealthStatus.NeedsUser) ? 2 : 0;

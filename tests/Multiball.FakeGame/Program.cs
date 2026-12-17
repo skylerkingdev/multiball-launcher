@@ -1,5 +1,3 @@
-﻿using System.Windows.Forms;
-
 // A stand-in game for launcher tests. Usage: fakegame <mode> [seconds]
 //   play [s]        window; closes on a close request, or exits by itself after s seconds (default: never)
 //   ignore-close    window; ignores close requests (the launcher must force it)

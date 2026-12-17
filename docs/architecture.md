@@ -65,7 +65,7 @@ and verification, below-normal background priority.
 | Companion UI | Plain web components or a small framework compiled to static files (proposed: Svelte) | Small, fast on phones, no server rendering |
 | Security | Per-device pairing tokens; HTTPS with a self-signed cabinet certificate pinned at pairing; LAN only in v1 | Phones on the home network can't be trusted blindly |
 | State | JSON files with a schema version (like PinBot, plus migrations); media and archives as plain files | Easy to inspect, back up and repair |
-| Distribution | GitHub releases (private repo at first), signed with an ECDSA key as in PinBot | Same proven model |
+| Distribution | GitHub releases (the repo is public since 2026-12-17), signed with an ECDSA key as in PinBot | Same proven model |
 
 ## 4. How the hard parts work
 
@@ -109,7 +109,7 @@ Each milestone ends with something usable on the cabinet.
 | --- | --- | --- |
 | 0 | **Prototype** (throwaway): SDL3 windows on all three screens, rotated wheel of 200 still images at 120 Hz, launch FX and VPX and come back with focus | Proves the UI toolkit and the focus/curtain approach on this cabinet |
 | 1 | **Core + launcher**: library model, recipes, folder rules, launch/watch/close/return, curtain, failure hiding, logs | The cabinet can replace the VPX wheel for VPX and FX games, configured by a JSON file |
-| 2 | **Cabinet UI**: lists → playlists → games, held-button menus (System, launch options), attract mode, generated cards, auto capture on first play | Looks finished with no media; Popper's media folders used through media rules |
+| 2 | **Cabinet UI**: lists → playlists → games, held-button menus (System, launch options), attract mode, generated cards, auto capture on first play | Looks finished with no media (media rules for existing folders came with it and were dropped in 0.7.0, see Pictures) |
 | 3 | **Reliability**: supervisor, self-install, autostart + auto-logon, screen restore, protected files, USB device check, health check, report | Survives reboots, crashes and the known breakages without anyone touching it |
 | 4 | **Companion**: pairing, library and playlists, hide/unhide, status, Problems page, actions (restart, shut down), live updates across devices | Managed from desktop and phone |
 | 5 | **Game setup and file transfer**: new game from files, placement rules, browse/replace/archive, resumable uploads, test launch | A new VPX table goes from the desktop to the wheel without touching the cabinet |
@@ -325,15 +325,18 @@ Popper stays installed until milestone 3 has run on the cabinet for a while; the
 
 | Question | Decision |
 | --- | --- |
-| Repository | New private GitHub repo `multiball-launcher`; the VPX plugins repo stays as it is |
+| Repository | GitHub repo `multiball-launcher`, private at first, **public since 2026-12-17**; the old VPX plugins repo was deleted on GitHub and its local folder archived (`C:\dev\_archive\vpx-cabinet-plugins-20261217.zip`) |
 | Prototype | Milestone 0 prototype first, before committing to SDL3 |
 | Build machine | Build and test on the cabinet (.NET SDK 10 already installed for PinBot) |
 | Server and bot | Multiball gets **its own** server and Discord bot, independent of PinBot (same design, PinBot's code reused) |
 | All games and playlists (2026-12-17, 0.7.1) | **All games is every table found** in the list's folder (as VPX 10.9's own frontend); hiding a game takes it out everywhere, and a game's "In All games" switch (off: only in the playlists it is in) keeps it out of All games only, as for the FX Williams tables also played in VPX. **Playlists are picked by hand** in the companion from All games: they add views, never take games away. Gone: tag playlists and game tags. The look is one dark theme everywhere (grey on near black, cabinet and companion); a playlist can have its own color (companion: Name and color), shown only on its wheel badges while it is open; All games and every list stay near black. Attract mode: each list has "In attract mode" (on by default); a playlist can follow it, always show its games or never show them (never wins). Adding files from the companion knows no game type: a zip is a bundle when it holds a list's game file or a file its rules place, and each list's rules (written by the library setup for VPX) say where files go; a new game's folder goes in the list's folder or a grouping folder, never in another game's. While a game runs Multiball stays in the background (below-normal priority, a 50 ms loop, memory given back once; measured ~0.2% of one core during play). A capture key (default the media "next track" key) takes the running table's pictures at a moment the player picks. The companion says Games for what the code calls lists (VPX, Pinball FX…) and Tables for games. Captures keep a darker frame (color ≥ 25) only when no frame passes the usual check, for dark, muted tables. On the cabinet the VPX tables were flattened from `VPX\<era>\<table>\` to `VPX\<table>\` (one folder per table) by a one-off script that kept ids, stats, playlists and captures; the era playlists became picked playlists. The Start-hold menu has "Retake pictures" for a capture that caught a flipper up or a ball |
-| Look (2026-12-17) | Generated look by default: badge wheels in a color per kind, the game's own captures on the other screens, a text-free playfield backdrop; the user's pictures only with Look = "art". Capturing is a per-list setting, off by default (any kind of game; a game can opt out or set its own delay) |
+| Look (2026-12-17) | Generated look: badge wheels (near black, or the open playlist's color), the game's own captures on the other screens, a text-free playfield backdrop (the Look switch of 0.6 is gone, see Pictures). Capturing is a per-list setting, off by default (any kind of game; a game can opt out or set its own delay); the capture key takes pictures at any moment. Pinball FX captures keep FX's own on-screen button hints: accepted, no extra work |
 | Pictures (2026-12-17, 0.7.0) | **No picture art at all.** Wheels are always the plain generated badge (no wheel images, no playfield crop: a crop looked off on tables laid out differently, a point of failure for little gain). The other screens show only what Multiball captured from the game, else the generated card or backdrop. Gone: the Look switch, wheel/media uploads, the media folder, list media rules (tables' `medias`, Popper's POPMedia). The companion shows the captures with a Retake button that deletes one so it is captured again next play |
 
 ## 7. Ideas for later
+
+Dropped (user, 2026-12-17): a per-game capture offset (no picture art left to align) and extra work on Pinball FX
+captures.
 
 - **Controls remap from the settings.** Choose which key or joystick button is each wheel action (flippers, magnas,
   Start, Exit, Launch) from the cabinet's settings menu ("press the button for Left flipper") and the companion,

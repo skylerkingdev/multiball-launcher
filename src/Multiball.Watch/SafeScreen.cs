@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Multiball.Core;
 
 namespace Multiball.Watch;
 
@@ -13,12 +12,10 @@ sealed class SafeScreen : Form
 {
     SafeChoice _choice = SafeChoice.Desktop;
     readonly List<Button> _buttons = new();
-    readonly DataFolder _folder;
     readonly Label _status;
 
-    SafeScreen(DataFolder folder, string reason)
+    SafeScreen(string reason)
     {
-        _folder = folder;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Bounds = Program.SafeScreenBounds();
@@ -99,10 +96,10 @@ sealed class SafeScreen : Form
     // WM_KEYDOWN for Shift carries the scan code in bits 16-23: 0x2A is the left Shift, 0x36 the right one.
     static bool IsLeft(Message msg) => (((long)msg.LParam >> 16) & 0xFF) == 0x2A;
 
-    public static SafeChoice Show(DataFolder folder, string reason, WaitHandle stop)
+    public static SafeChoice Show(string reason, WaitHandle stop)
     {
         Application.EnableVisualStyles();
-        using var form = new SafeScreen(folder, reason);
+        using var form = new SafeScreen(reason);
         using var timer = new System.Windows.Forms.Timer { Interval = 500 };
         timer.Tick += (_, _) => { if (stop.WaitOne(0)) { form._choice = SafeChoice.Stopped; form.Close(); } };
         timer.Start();

@@ -53,7 +53,7 @@ static class Program
                     if (recent >= CrashLimit)
                     {
                         Log.Error($"{CrashLimit} problems in {CrashWindow.TotalMinutes:0} minutes: not restarting; showing the safe screen");
-                        var choice = SafeScreen.Show(_folder, outcome.Text, stop);
+                        var choice = SafeScreen.Show(outcome.Text, stop);
                         Log.Info($"safe screen: {choice}");
                         switch (choice)
                         {

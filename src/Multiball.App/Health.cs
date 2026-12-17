@@ -22,7 +22,7 @@ sealed class HealthResult
 /// </summary>
 static class Health
 {
-    public static HealthResult Run(Library lib, AppSettings settings, IPlatform platform, bool repair,
+    public static HealthResult Run(Library lib, AppSettings settings,
         IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
     {
         var r = new HealthResult();

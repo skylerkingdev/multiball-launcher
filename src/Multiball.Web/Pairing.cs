@@ -41,7 +41,7 @@ public sealed class Pairing
 
     public Pairing(string path, Func<DateTime>? now = null)
     {
-        _store = new JsonStore<DevicesData>(path, 1, d => d.SchemaVersion);
+        _store = new JsonStore<DevicesData>(path, 1);
         _data = _store.Load();
         _now = now ?? (() => DateTime.UtcNow);
     }

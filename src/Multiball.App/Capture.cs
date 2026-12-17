@@ -99,7 +99,7 @@ sealed class CaptureJob
     }
 
     /// <summary>The game ended (or all frames are taken): save what was good enough, off the UI thread.</summary>
-    public void Finish(Action? saved = null)
+    public void Finish()
     {
         if (Done) return;
         Done = true;

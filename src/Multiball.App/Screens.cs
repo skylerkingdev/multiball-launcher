@@ -183,11 +183,11 @@ unsafe sealed class ImageLoader : IDisposable
         s.TextureBytes = 0;
     }
 
-    // Returns the texture if ready; otherwise queues it (once) and returns null.
     /// <summary>
     /// A media file scaled to fit. With turn (degrees), an image whose shape does not match the box (landscape on a
     /// portrait canvas or the other way) is turned first: such images were saved the way the rotated screen shows
-    /// them (e.g. Popper's playfield stills), while the canvas is drawn upright.
+    /// them (playfield captures are), while the canvas is drawn upright. Returns the texture if ready; otherwise
+    /// queues it (once) and returns null.
     /// </summary>
     public Tex? Get(Screen screen, string path, int maxW, int maxH, int turn = 0) =>
         Make(screen, $"{path}|{maxW}x{maxH}|{turn}", () => DecodeScaled(path, maxW, maxH, turn));

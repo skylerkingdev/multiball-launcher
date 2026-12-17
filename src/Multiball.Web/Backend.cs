@@ -16,7 +16,6 @@ public interface ICompanionBackend
     Task<string?> UpdateList(string id, ListPatch patch);
     /// <summary>How the cabinet presents lists and playlists.</summary>
     Task<string?> SetWheel(WheelLayout layout);
-    /// <summary>Sets (bytes) or removes (null) a game's own picture of a type (Wheel, Playfield, Backglass, Dmd).</summary>
     /// <summary>Deletes a captured still so it is taken again on the next play.</summary>
     Task<string?> Retake(string id, string type);
     /// <summary>Orders "lists" or "playlists" by id.</summary>

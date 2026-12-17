@@ -202,12 +202,12 @@ static partial class Program
                 Log.Info($"setup of {plan.Dto.Name} waits for the game to end");
                 return new CommitResult(null, true, null, 0, 0);
             }
-            return Place(plan, staged, r);
+            return Place(plan, r);
         });
     }
 
     /// <summary>Moves the files into place (main thread, no game running). Replaced files go to the archive first.</summary>
-    static CommitResult Place(Planned plan, List<Staged> staged, PlanRequest r)
+    static CommitResult Place(Planned plan, PlanRequest r)
     {
         var dto = plan.Dto;
         var moves = plan.Moves.Where(m => m.Destination != null).ToList();

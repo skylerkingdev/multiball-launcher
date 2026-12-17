@@ -12,8 +12,8 @@ public sealed class DataFolder
     {
         Root = root;
         Directory.CreateDirectory(root);
-        LibraryStore = new JsonStore<LibraryData>(Path.Combine(root, "library.json"), LibraryData.CurrentSchema, d => d.SchemaVersion);
-        StatsStore = new JsonStore<StatsData>(Path.Combine(root, "stats.json"), 1, d => d.SchemaVersion);
+        LibraryStore = new JsonStore<LibraryData>(Path.Combine(root, "library.json"), LibraryData.CurrentSchema);
+        StatsStore = new JsonStore<StatsData>(Path.Combine(root, "stats.json"), 1);
     }
 
     /// <summary>%LOCALAPPDATA%\Multiball unless MULTIBALL_HOME is set (tests, portable installs).</summary>

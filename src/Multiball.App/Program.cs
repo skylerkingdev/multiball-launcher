@@ -5,7 +5,6 @@ using Multiball.Core;
 using Multiball.Launch;
 using Multiball.Platform;
 using SDL;
-using SkiaSharp;
 using static SDL.SDL3;
 
 namespace Multiball.App;
@@ -27,6 +26,8 @@ sealed class AppSettings
     public int CaptureVirtualKey { get; set; } = 0xB0;
     /// <summary>Seconds Start or Exit must be held to open the options or the System menu.</summary>
     public double HoldSeconds { get; set; } = 0.8;
+    /// <summary>Show frames per second in the playfield's corner (for checking performance).</summary>
+    public bool ShowFps { get; set; }
     /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
     public double ForceCloseSeconds { get; set; } = 3;
     /// <summary>Idle seconds before attract mode; 0 = never.</summary>
@@ -79,7 +80,7 @@ sealed class DeviceRecord
 
 static class AppSettingsStore
 {
-    public static JsonStore<AppSettings> Store(DataFolder f) => new(Path.Combine(f.Root, "settings.json"), 1, s => s.SchemaVersion);
+    public static JsonStore<AppSettings> Store(DataFolder f) => new(Path.Combine(f.Root, "settings.json"), 1);
     public static AppSettings Load(DataFolder f) => Store(f).Load();
     public static void Save(DataFolder f, AppSettings s) => Store(f).Save(s);
 }
@@ -851,7 +852,7 @@ unsafe static partial class Program
 
     static void RunHealth(IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
     {
-        _health = Health.Run(_lib, _settings, _platform, repair: true,
+        _health = Health.Run(_lib, _settings,
             screens ?? ScreenCheck.Check(_settings, repair: true).Items, devices ?? DeviceCheck.Check(_settings, repair: true));
         Health.Save(_folder, _health);
         Changed("problems", "status");

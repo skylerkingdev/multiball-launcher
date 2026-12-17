@@ -57,15 +57,14 @@ public sealed class JsonStore<T> where T : class, new()
 {
     readonly string _path;
     readonly int _current;
-    readonly Func<T, int> _version;
     readonly Dictionary<int, Func<JsonDocument, string>> _migrations;
 
     public string Path => _path;
     public List<string> Problems { get; } = new();
 
-    public JsonStore(string path, int currentVersion, Func<T, int> version, Dictionary<int, Func<JsonDocument, string>>? migrations = null)
+    public JsonStore(string path, int currentVersion, Dictionary<int, Func<JsonDocument, string>>? migrations = null)
     {
-        _path = path; _current = currentVersion; _version = version; _migrations = migrations ?? new();
+        _path = path; _current = currentVersion; _migrations = migrations ?? new();
     }
 
     public T Load()
