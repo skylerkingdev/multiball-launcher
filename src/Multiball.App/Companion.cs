@@ -195,7 +195,7 @@ unsafe static partial class Program
             {
                 var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
-                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.Override?.Helpers);
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
             }).ToList();
             var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
@@ -249,6 +249,7 @@ unsafe static partial class Program
                 if (CheckHelpers(p.Helpers) is { } bad) return bad;
                 (g.Override ??= new RecipeOverride()).Helpers = p.Helpers;
             }
+            if (p.PlaylistsOnly != null) g.PlaylistsOnly = p.PlaylistsOnly.Value;
             _folder.Save(_lib);
             Log.Info($"companion: {g.Name} changed");
             Refresh();

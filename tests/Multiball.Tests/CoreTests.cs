@@ -215,6 +215,12 @@ public class CollectionTests
         // The layout can turn the built-ins off (as a cabinet that only wants its own playlists).
         lib.Data.Wheel.Favorites = lib.Data.Wheel.RecentlyPlayed = lib.Data.Wheel.MostPlayed = false;
         Assert.Equal(new[] { "List A", "List B", "EM", "Mix" }, lib.Collections().Select(c => c.Name));
+
+        // A playlists-only game leaves its list's All games but stays in its playlists.
+        var one = lib.GetGame("a:One")!;
+        one.PlaylistsOnly = true;
+        Assert.DoesNotContain(one, lib.GamesIn(lib.Collections().First(c => c.Name == "List A")));
+        Assert.Contains(one, lib.GamesIn(lib.Collections().First(c => c.Name == "Mix")));
     }
 
     [Fact]

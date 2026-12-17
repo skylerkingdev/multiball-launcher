@@ -267,6 +267,7 @@ function openGame(g) {
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
       <label class="switch"><span>Pictures from the game (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
+      <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>
     <div class="pics">${['Playfield', 'Backglass', 'Dmd'].map(t => `
@@ -302,7 +303,7 @@ function openGame(g) {
       const year = f.year.value ? parseInt(f.year.value, 10) : null;
       const ok = await attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, {
         name: f.name.value, manufacturer: f.manufacturer.value, year, clearEmpty: true,
-        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked,
+        hidden: !f.shown.checked, favorite: f.favorite.checked, noCapture: !f.capture.checked, playlistsOnly: !f.inAll.checked,
       }));
       if (!ok) return false;
       for (const box of f.querySelectorAll('input[name=pl]')) {
