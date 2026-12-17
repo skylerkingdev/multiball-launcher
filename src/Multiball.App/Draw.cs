@@ -198,23 +198,7 @@ static partial class Program
         if (_attractGame != null && MediaOrCard(s, _attractGame, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } cur)
             s.Draw(cur, 0, 0, w, h, cover: true, alpha: (byte)(255 * fade));
         s.Fill(0, 0, w, h, 0, 0, 0, (byte)Math.Clamp(_settings.AttractDim, 0, 230));
-        if (_attractGame != null)
-        {
-            if (Badge(s, _attractGame, 512) is { } wheel)
-                s.Draw(wheel, w * 0.3f, h * 0.86f - w * 0.42f, w * 0.4f, w * 0.4f, alpha: (byte)(230 * fade));
-            // The badge already carries the title and maker: under it, the playlist being shown and where in it this game is.
-            if (_collections.Count > 0)
-            {
-                var c = _collections[Math.Clamp(_col, 0, _collections.Count - 1)];
-                var name = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
-                int at = _games.IndexOf(_attractGame);
-                var where = at >= 0 ? $"{at + 1} / {_games.Count}" : $"{_games.Count} games";
-                Text(s, $"{name}  ·  {where}", h * 0.016f, new SKColor(200, 200, 208),
-                    w * 0.05f, h * 0.875f, w * 0.9f, h * 0.03f, alpha: (byte)(255 * fade));
-            }
-        }
-        byte pulse = (byte)(140 + 100 * Math.Sin(Now * 2.2));
-        Text(s, "Press any button", h * 0.016f, SKColors.White, 0, h * 0.94f, w, h * 0.03f, alpha: pulse);
+        // Nothing on top: just each game's playfield, fading from one to the next.
     }
 
     static void DrawSide(Screen s)

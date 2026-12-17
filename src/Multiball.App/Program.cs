@@ -638,7 +638,10 @@ unsafe static partial class Program
     static void NextAttractGame()
     {
         _attractPrev = _attractGame;
-        var pool = _games.Count > 1 ? _games.Where(g => g != _attractGame).ToList() : _games;
+        // Attract mode shows only playfields: prefer games with a captured one (else every game's plain backdrop looks alike).
+        var shown = _games.Where(g => _lib.FindCapture(g, MediaTypes.Playfield) != null).ToList();
+        if (shown.Count == 0) shown = _games;
+        var pool = shown.Count > 1 ? shown.Where(g => g != _attractGame).ToList() : shown;
         _attractGame = pool[_random.Next(pool.Count)];
         _attractAt = Now;
     }
