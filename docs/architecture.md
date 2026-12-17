@@ -107,6 +107,21 @@ Each milestone ends with something usable on the cabinet.
 | 6 | **Updates**: signed releases, stable/early rings, idle install, rollback, schema migrations, self-test | Updates itself safely; ready for friends to install |
 | 7 | **Desktop mode**, first-run setup for other people's machines, and **Discord**: install and pairing from Discord, `#multiball-info` release news, problem alerts | Installable by anyone the PinBot way |
 
+**Milestone 0 results (2026-12-16, on the cabinet):** the SDL3 prototype (`prototype/`) reads the existing
+`Tables 10.9` library (282 games), picks the screens by size, and runs the rotated wheel at 120 fps on the playfield
+with backglass and DMD art (only the playfield renderer uses vsync; vsync on the 60 Hz screens held the loop at
+60). Automatic round trips (`--test`), each ending with a synthetic Right Shift that must move the wheel:
+
+| Game | Game window | Close | Back on the wheel | Focus | Input after return |
+| --- | --- | --- | --- | --- | --- |
+| VPX 10.9 `-Play` 4 Queens (EM) | 2.1 s | forced (test) | 0.1 s | 1st attempt | passed |
+| Pinball FX, A Charlie Brown Christmas | 2.2 s | Esc → WM_CLOSE to its windows, ended in 2 s | 2.4 s | 6th attempt (0.5 s) | passed |
+
+Lessons: a synthetic Esc alone does not close Pinball FX (it ignored it for 15 s); the frontend must turn the Exit
+press into WM_CLOSE to the game's windows (as the old ExternalApps plugin did), then force after a timeout. FX keeps
+the foreground for ~0.5 s after exiting, so the focus retry loop is needed. FX cabinet mode stayed on.
+Not yet tested: physical buttons, several rounds in a row, Steam cold start, a game that hangs.
+
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 
 ## 6. Decisions (user, 2026-12-16)
