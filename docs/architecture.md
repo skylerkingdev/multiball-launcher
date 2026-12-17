@@ -191,7 +191,14 @@ key down in Windows; the app now ignores a key already down at start.
   the app's private copy, and process starts through the junction fail there. Tests use `MULTIBALL_HOME`
   outside AppData; the real install must run from a normal shell or Explorer.
 
-Not yet done on the cabinet: autostart (needs the user's OK) and auto-logon (needs the user's Windows password,
+- The supervisor waits (up to 25 minutes) until every recorded screen is on the desktop before starting the app, so
+  a TV still waking up at sign-in does not put the wheel on the wrong screens.
+- **On this cabinet:** installed with autostart (2026-12-16). At logon the "LGTV Backup Power On" task still runs
+  `C:\vPinball\LGTV-Backup\wake.ps1` to wake the playfield TV; that script now skips starting the VPX 10.9
+  frontend (the "VPX 10.9 Frontend" task) while Multiball's Startup shortcut exists, and starts it again if the
+  shortcut is removed (backup `wake.ps1.bak-20261216`).
+
+Not yet done on the cabinet: auto-logon (needs the user's Windows password,
 set by the user), a real reboot, a real screen drift.
 
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).

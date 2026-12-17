@@ -31,6 +31,7 @@ static class Program
         using var stop = Instance.StopSignal();
         var extraArgs = string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
 
+        WaitForScreens(stop);
         bool afterCrash = false;
         while (true)
         {
@@ -132,6 +133,56 @@ static class Program
     static void ClearCrashes()
     {
         try { File.Delete(CrashFile); } catch (IOException) { }
+    }
+
+    /// <summary>
+    /// At sign-in a cabinet TV may still be waking up (e.g. by Wake-on-LAN). Starting before it is on the desktop puts
+    /// the wheel on the wrong screens, so wait (up to 25 minutes, like the cabinet's wake script) until every recorded
+    /// screen is there; then start anyway with what there is.
+    /// </summary>
+    static void WaitForScreens(WaitHandle stop)
+    {
+        var wanted = RecordedScreens();
+        if (wanted.Count == 0) return;
+        var clock = Stopwatch.StartNew();
+        bool told = false;
+        while (clock.Elapsed < TimeSpan.FromMinutes(25))
+        {
+            var current = Displays.Current();
+            var present = current.Select(d => d.DevicePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missing = wanted.Where(w => !present.Contains(w.Path)).ToList();
+            // As many screens as recorded also counts (a driver update can change the device paths).
+            if (missing.Count == 0 || current.Count >= wanted.Count)
+            {
+                if (told) { Log.Info($"all {wanted.Count} screens there after {clock.Elapsed.TotalSeconds:0} s"); Thread.Sleep(3000); }
+                return;
+            }
+            if (!told && clock.Elapsed.TotalSeconds >= 5)
+            {
+                Log.Info($"waiting for {string.Join(", ", missing.Select(m => m.Name))} before starting");
+                told = true;
+            }
+            if (stop.WaitOne(1000)) return;
+        }
+        Log.Warn("gave up waiting for the missing screens; starting with what there is");
+    }
+
+    static List<(string Name, string Path)> RecordedScreens()
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            var path = Path.Combine(_folder.Root, "settings.json");
+            if (!File.Exists(path)) return list;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty("desktop", out var desk) && desk.ValueKind == JsonValueKind.True) return list;
+            if (doc.RootElement.TryGetProperty("screens", out var screens))
+                foreach (var s in screens.EnumerateArray())
+                    if (s.TryGetProperty("devicePath", out var p) && p.GetString() is { Length: > 0 } dp)
+                        list.Add(($"{s.GetProperty("role").GetString()} ({s.GetProperty("name").GetString()})", dp));
+        }
+        catch (Exception e) when (e is JsonException or IOException or KeyNotFoundException or InvalidOperationException) { }
+        return list;
     }
 
     /// <summary>The backglass screen from the app's settings (upright on a cabinet), else the primary screen.</summary>
