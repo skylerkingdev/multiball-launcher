@@ -48,7 +48,7 @@ static partial class Program
         switch (_view)
         {
             case View.Attract: DrawAttract(s); return;
-            case View.Collections: DrawCollections(s); break;
+            case View.Collections or View.Kinds: DrawCollections(s); break;
             default: DrawWheel(s); break;
         }
         if (_menus.Count > 0) DrawMenu(s, _menus[^1]);
@@ -98,7 +98,7 @@ static partial class Program
         var sub = string.Join("  ·  ", new[] { Details(game), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
         Text(s, sub, h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
         if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, Accent, 0, h * 0.89f, w, h * 0.022f);
-        Text(s, "Start: play   ·   hold Start: options   ·   Exit: lists   ·   hold Exit: system", h * 0.0105f,
+        Text(s, "Start: play   ·   hold Start: options   ·   Exit: playlists   ·   hold Exit: system", h * 0.0105f,
             new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
 
         double since = Now - _letterAt;
@@ -111,25 +111,30 @@ static partial class Program
         }
     }
 
+    // The two menu levels above the wheel: kinds of game, then the chosen kind's playlists.
     static void DrawCollections(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;
         s.Fill(0, 0, w, h, 8, 8, 12, 255);
-        Text(s, "Lists and playlists", h * 0.026f, SKColors.White, 0, h * 0.05f, w, h * 0.045f);
-        float rowH = h * 0.052f, cy = h * 0.5f;
+        bool kinds = _view == View.Kinds;
+        var title = kinds ? "Choose what to play" : _lib.GetList(_kindList ?? "")?.Name ?? "Playlists";
+        Text(s, title, h * 0.026f, SKColors.White, 0, h * 0.05f, w, h * 0.045f);
+        if (!kinds) Text(s, "Playlists", h * 0.015f, Dim, 0, h * 0.095f, w, h * 0.025f);
+        var rows = MenuEntries();
+        float rowH = h * 0.058f, cy = h * 0.5f;
         s.Fill(w * 0.05f, cy - rowH / 2, w * 0.9f, rowH, Accent.Red, Accent.Green, Accent.Blue, 200);
-        for (int i = 0; i < _collections.Count; i++)
+        for (int r = 0; r < rows.Count; r++)
         {
-            float y = cy + (i - _colPos) * rowH - rowH / 2;
-            if (y < h * 0.12f || y > h * 0.9f) continue;
-            var c = _collections[i];
-            bool sel = i == _colSel;
-            var color = sel ? SKColors.White : c.Depth == 0 ? new SKColor(225, 225, 230) : Dim;
-            float indent = w * (0.09f + 0.07f * c.Depth);
-            Text(s, (c.Depth > 0 ? "›  " : "") + c.Name, h * (c.Depth == 0 ? 0.021f : 0.018f), color, indent, y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
+            float y = cy + (r - _colPos) * rowH - rowH / 2;
+            if (y < h * 0.13f || y > h * 0.9f) continue;
+            var c = _collections[rows[r]];
+            bool sel = rows[r] == _colSel;
+            var name = !kinds && c.Kind == CollectionKind.List ? "All games" : c.Name;
+            Text(s, name, h * 0.021f, sel ? SKColors.White : new SKColor(225, 225, 230), w * 0.09f, y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
             Text(s, _lib.GamesIn(c).Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
         }
-        Text(s, "Flippers: move   ·   magna saves: next list   ·   Start: open   ·   Exit: back", h * 0.0105f,
+        Text(s, kinds ? "Flippers: move   ·   Start: open   ·   Exit: back to the games"
+                      : "Flippers: move   ·   magna saves: other kind   ·   Start: open   ·   Exit: up", h * 0.0105f,
             new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
     }
 
@@ -183,7 +188,7 @@ static partial class Program
     static void DrawSide(Screen s)
     {
         string type = s.Role == Role.Backglass ? MediaTypes.Backglass : MediaTypes.Dmd;
-        Game? game = _view switch { View.Attract => _attractGame, View.Collections => null, _ => Current };
+        Game? game = _view switch { View.Attract => _attractGame, View.Collections or View.Kinds => null, _ => Current };
         Tex? t;
         if (game != null) t = MediaOrCard(s, game, type, s.CanvasW, s.CanvasH);
         else

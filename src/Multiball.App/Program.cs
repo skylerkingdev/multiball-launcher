@@ -75,7 +75,7 @@ static class AppSettingsStore
     public static void Save(DataFolder f, AppSettings s) => Store(f).Save(s);
 }
 
-enum View { Wheel, Collections, Attract }
+enum View { Wheel, Collections, Kinds, Attract }
 
 /// <summary>
 /// The cabinet UI: collections (lists, their playlists, built-ins) → games on a wheel, held-button menus, attract
@@ -190,7 +190,7 @@ unsafe static partial class Program
         CreateScreens();
         _images = new ImageLoader();
         // Open on the first list (not a built-in collection), as the wheel did before.
-        OpenCollection(Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List)));
+        OpenStartWheel();
         _problemCount = UnseenProblems();
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
@@ -230,12 +230,13 @@ unsafe static partial class Program
             _images.Pump(_screens);
             _pos += (_sel - _pos) * Math.Min(1f, dt * 14f);
             if (Math.Abs(_sel - _pos) < 0.001f) _pos = _sel;
-            _colPos += (_colSel - _colPos) * Math.Min(1f, dt * 14f);
+            if (_view is View.Collections or View.Kinds) _colPos += (SelRow() - _colPos) * Math.Min(1f, dt * 14f);
             if (_launcher.State == LaunchState.Idle) Draw(); else foreach (var s in _screens) s.Black();
             _frames++;
             if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
         }
         _folder.SaveStats(_lib);
+        SaveWheelState();
         StopCompanion();
         _images.Dispose();
         SDL_Quit();
@@ -346,6 +347,7 @@ unsafe static partial class Program
     static void Refresh()
     {
         var colId = _collections.Count > 0 ? _collections[_col].Id : null;
+        var menuId = _view is View.Collections or View.Kinds && _colSel < _collections.Count ? _collections[_colSel].Id : null;
         var gameId = Current?.Id;
         _collections = _lib.Collections();
         _problemCount = UnseenProblems();
@@ -355,6 +357,7 @@ unsafe static partial class Program
         float keepPos = _pos - _sel;
         OpenCollection(idx, gameId);
         _pos = _sel + keepPos;
+        if (menuId != null) _colSel = Math.Max(0, _collections.FindIndex(c => c.Id == menuId));
     }
 
     static void Move(int d)
@@ -400,7 +403,7 @@ unsafe static partial class Program
                 continue;
             }
             if (_menus.Count > 0) MenuInput(_menus[^1], act, g);
-            else if (_view == View.Collections) CollectionsInput(act, g);
+            else if (_view is View.Collections or View.Kinds) MenuLevelInput(act, g);
             else WheelInput(act, g);
         }
     }
@@ -417,42 +420,8 @@ unsafe static partial class Program
             case Act.NextPage when IsMove(g): JumpLetter(1); break;
             case Act.Start when g == Gesture.Tap: if (Current is { } game) Launch(game, null); break;
             case Act.Start when g == Gesture.Hold: if (Current is { } og) OpenGameMenu(og); break;
-            case Act.Exit when g == Gesture.Tap:
-                _view = View.Collections;
-                _colSel = _col; _colPos = _col;
-                break;
+            case Act.Exit when g == Gesture.Tap: WheelUp(); break;
         }
-    }
-
-    static void CollectionsInput(Act act, Gesture g)
-    {
-        int n = _collections.Count;
-        switch (act)
-        {
-            case Act.Left when IsMove(g): _colSel = (_colSel - 1 + n) % n; break;
-            case Act.Right when IsMove(g): _colSel = (_colSel + 1) % n; break;
-            case Act.PrevPage when IsMove(g): _colSel = NextTopLevel(_colSel, -1); break;
-            case Act.NextPage when IsMove(g): _colSel = NextTopLevel(_colSel, 1); break;
-            case Act.Start when g == Gesture.Tap:
-                OpenCollection(_colSel);
-                _view = View.Wheel;
-                break;
-            case Act.Exit when g == Gesture.Tap:
-                _view = View.Wheel;
-                break;
-        }
-    }
-
-    // Magna saves in the collection menu jump between top-level entries (lists, built-ins), skipping playlists.
-    static int NextTopLevel(int from, int dir)
-    {
-        int n = _collections.Count;
-        for (int k = 1; k <= n; k++)
-        {
-            int i = ((from + dir * k) % n + n) % n;
-            if (_collections[i].Depth == 0) return i;
-        }
-        return from;
     }
 
     static void MenuInput(Menu m, Act act, Gesture g)
@@ -661,6 +630,7 @@ unsafe static partial class Program
         foreach (var s in _screens) s.Black(); // curtain while the game starts
         _gameSince = DateTime.Now;
         _launchClock = Now;
+        SaveWheelState();
         _launcher.Start(spec);
         Changed("status");
     }

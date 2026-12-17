@@ -11,20 +11,19 @@ public sealed partial class Library
     public int TopCount { get; set; } = 25;
 
     /// <summary>
-    /// What the collection menu shows, in order: the built-in collections (only when they have games), then each list
-    /// followed by its own playlists, then playlists across lists. Empty collections are left out.
+    /// Everything the wheel can show, as two levels: each list (a kind of game: depth 0, its "All games") followed by
+    /// its own collections (depth 1: Favorites, Recently played, Most played, then its playlists), then playlists
+    /// across lists (depth 0, opened directly). Empty collections are left out.
     /// </summary>
     public List<Collection> Collections()
     {
-        var all = new List<Collection>
-        {
-            new("builtin:favorites", "Favorites", CollectionKind.Favorites, null, null, 0),
-            new("builtin:recent", "Recently played", CollectionKind.Recent, null, null, 0),
-            new("builtin:most", "Most played", CollectionKind.MostPlayed, null, null, 0),
-        };
+        var all = new List<Collection>();
         foreach (var list in Data.Lists.Where(l => !l.Hidden))
         {
             all.Add(new($"list:{list.Id}", list.Name, CollectionKind.List, list.Id, null, 0));
+            all.Add(new($"builtin:favorites:{list.Id}", "Favorites", CollectionKind.Favorites, list.Id, null, 1));
+            all.Add(new($"builtin:recent:{list.Id}", "Recently played", CollectionKind.Recent, list.Id, null, 1));
+            all.Add(new($"builtin:most:{list.Id}", "Most played", CollectionKind.MostPlayed, list.Id, null, 1));
             foreach (var p in Data.Playlists.Where(p => p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)))
                 all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, list.Id, p, 1));
         }
@@ -39,12 +38,12 @@ public sealed partial class Library
         switch (c.Kind)
         {
             case CollectionKind.Favorites:
-                return Visible().Where(g => g.Favorite).ToList();
+                return Visible(c.ListId).Where(g => g.Favorite).ToList();
             case CollectionKind.Recent:
-                return Visible().Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
+                return Visible(c.ListId).Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
                     .Where(x => x.s?.LastPlayed != null).OrderByDescending(x => x.s!.LastPlayed).Take(TopCount).Select(x => x.g).ToList();
             case CollectionKind.MostPlayed:
-                return Visible().Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
+                return Visible(c.ListId).Select(g => (g, s: Stats.Games.GetValueOrDefault(g.Id)))
                     .Where(x => x.s is { Plays: > 0 }).OrderByDescending(x => x.s!.Plays).ThenByDescending(x => x.s!.PlaySeconds)
                     .Take(TopCount).Select(x => x.g).ToList();
             case CollectionKind.List:

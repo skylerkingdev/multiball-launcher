@@ -232,6 +232,13 @@ set by the user), a real reboot, a real screen drift.
 - Not yet tested: a real phone on the Wi-Fi (needs the owner), power actions from the companion (tested with
   `--no-power`).
 
+**Navigation change (2026-12-16, user's request):** the cabinet now has three levels: **what to play** (each
+list, plus playlists across lists) → that kind's **playlists** ("All games", Favorites, Recently played, Most
+played, then its own playlists; built-ins now count only that kind's games) → the **game wheel**. Exit goes up one
+level (Exit on the top level returns to the wheel you came from), Start goes down; a kind with nothing but "All
+games" opens its wheel directly; on the playlists level the magna saves switch kind. The wheel last used and its
+game are saved in `wheel.json` and reopened at start.
+
 **Milestone 5 results (2026-12-16):**
 
 - **Placement rules** are data on each list (`placement`: file name patterns, `;`-separated, to a folder that may use

@@ -1,0 +1,150 @@
+using System.Text.Json;
+using Multiball.Core;
+
+namespace Multiball.App;
+
+/// <summary>
+/// Three levels on the cabinet: the kind of game (each list, plus playlists across lists) → that kind's playlists
+/// ("All games", Favorites, Recently played, Most played, its playlists) → the game wheel. Exit goes up one level,
+/// Start goes down. The wheel last used (and its game) is kept across restarts.
+/// </summary>
+static partial class Program
+{
+    /// <summary>The list whose playlists the second level shows.</summary>
+    static string? _kindList;
+    /// <summary>The collection last opened in each kind, so going back down lands where you were.</summary>
+    static readonly Dictionary<string, string> _lastColIn = new(StringComparer.OrdinalIgnoreCase);
+
+    static string WheelStatePath => Path.Combine(_folder.Root, "wheel.json");
+    sealed record WheelState(string? Collection, string? Game);
+
+    /// <summary>Indices into _collections shown by the current menu level.</summary>
+    static List<int> MenuEntries()
+    {
+        var rows = new List<int>();
+        for (int i = 0; i < _collections.Count; i++)
+        {
+            var c = _collections[i];
+            bool show = _view == View.Kinds
+                ? c.Depth == 0
+                : c.ListId != null && c.ListId.Equals(_kindList, StringComparison.OrdinalIgnoreCase) && (c.Kind == CollectionKind.List || c.Depth == 1);
+            if (show) rows.Add(i);
+        }
+        return rows;
+    }
+
+    static int SelRow() => Math.Max(0, MenuEntries().IndexOf(_colSel));
+
+    static void OpenKinds(int select)
+    {
+        _view = View.Kinds;
+        _colSel = select;
+        _colPos = SelRow();
+    }
+
+    static void OpenPlaylists(string listId, int? select = null)
+    {
+        _view = View.Collections;
+        _kindList = listId;
+        var rows = MenuEntries();
+        int fallback = rows.Count > 0 ? rows[0] : 0;
+        int last = _lastColIn.TryGetValue(listId, out var id) ? _collections.FindIndex(c => c.Id == id) : -1;
+        _colSel = select is { } s && rows.Contains(s) ? s : rows.Contains(last) ? last : fallback;
+        _colPos = SelRow();
+    }
+
+    /// <summary>Opens the wheel on a collection from a menu level.</summary>
+    static void OpenWheel(int idx)
+    {
+        OpenCollection(idx);
+        _view = View.Wheel;
+        var c = _collections[_col];
+        if (c.ListId != null && c.Depth == 1 || c.Kind == CollectionKind.List) _lastColIn[c.ListId!] = c.Id;
+        SaveWheelState();
+    }
+
+    /// <summary>Exit on the wheel: up to the kind's playlists (or to the kinds, for a playlist across lists).</summary>
+    static void WheelUp()
+    {
+        if (_collections.Count == 0) return;
+        var c = _collections[_col];
+        if (c.ListId == null) OpenKinds(_col);
+        else OpenPlaylists(c.ListId, _col);
+    }
+
+    static void MenuLevelInput(Act act, Gesture g)
+    {
+        var rows = MenuEntries();
+        if (rows.Count == 0) { _view = View.Wheel; return; }
+        int row = Math.Max(0, rows.IndexOf(_colSel)), n = rows.Count;
+        switch (act)
+        {
+            case Act.Left when IsMove(g): _colSel = rows[(row - 1 + n) % n]; break;
+            case Act.Right when IsMove(g): _colSel = rows[(row + 1) % n]; break;
+            case Act.PrevPage when IsMove(g) && _view == View.Collections: NextKind(-1); break;
+            case Act.NextPage when IsMove(g) && _view == View.Collections: NextKind(1); break;
+            case Act.PrevPage when IsMove(g): _colSel = rows[0]; break;
+            case Act.NextPage when IsMove(g): _colSel = rows[^1]; break;
+            case Act.Start when g == Gesture.Tap:
+                var c = _collections[_colSel];
+                if (_view == View.Kinds && c.Kind == CollectionKind.List)
+                {
+                    // A kind with nothing but "All games" goes straight to its wheel.
+                    _kindList = c.ListId;
+                    _view = View.Collections;
+                    var inner = MenuEntries();
+                    if (inner.Count <= 1) OpenWheel(_colSel);
+                    else OpenPlaylists(c.ListId!);
+                }
+                else OpenWheel(_colSel);
+                break;
+            case Act.Exit when g == Gesture.Tap:
+                if (_view == View.Collections)
+                {
+                    int kind = _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == _kindList);
+                    OpenKinds(Math.Max(0, kind));
+                }
+                else _view = View.Wheel; // the kinds are the top: Exit goes back to the wheel you came from
+                break;
+        }
+    }
+
+    /// <summary>Magna saves on the playlists level: the previous or next kind of game, on its last-used playlist.</summary>
+    static void NextKind(int dir)
+    {
+        var kinds = _collections.Select((c, i) => (c, i)).Where(x => x.c.Kind == CollectionKind.List).Select(x => x.c.ListId!).ToList();
+        if (kinds.Count < 2) return;
+        int k = kinds.FindIndex(x => x.Equals(_kindList, StringComparison.OrdinalIgnoreCase));
+        OpenPlaylists(kinds[((k + dir) % kinds.Count + kinds.Count) % kinds.Count]);
+    }
+
+    static void SaveWheelState()
+    {
+        try
+        {
+            var c = _collections.Count > 0 ? _collections[_col].Id : null;
+            AtomicFile.WriteAllText(WheelStatePath, JsonSerializer.Serialize(new WheelState(c, Current?.Id), Json.Options));
+        }
+        catch (IOException e) { Log.Warn($"could not save the wheel position: {e.Message}"); }
+    }
+
+    /// <summary>The wheel to open at start: the one last used if it still exists, else the first kind's games.</summary>
+    static void OpenStartWheel()
+    {
+        int idx = -1;
+        string? game = null;
+        try
+        {
+            if (File.Exists(WheelStatePath) && JsonSerializer.Deserialize<WheelState>(File.ReadAllText(WheelStatePath), Json.Options) is { } st)
+            {
+                idx = _collections.FindIndex(c => c.Id == st.Collection);
+                game = st.Game;
+            }
+        }
+        catch (Exception e) when (e is JsonException or IOException) { }
+        if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
+        OpenCollection(idx, game);
+        var c = _collections.Count > 0 ? _collections[_col] : null;
+        if (c?.ListId != null) _lastColIn[c.ListId] = c.Id;
+    }
+}

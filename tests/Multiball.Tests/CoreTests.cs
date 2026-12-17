@@ -198,11 +198,15 @@ public class CollectionTests
         lib.Record("a:One", new LaunchResult(LaunchOutcome.Played, 10, "played"));
         lib.Record("a:Three", new LaunchResult(LaunchOutcome.Played, 10, "played"));
         lib.Record("a:Three", new LaunchResult(LaunchOutcome.Played, 10, "played"));
+        lib.GetGame("b:x")!.Favorite = true;
         var cols = lib.Collections();
-        Assert.Equal(new[] { "Favorites", "Recently played", "Most played", "List A", "List B", "EM", "Mix" }, cols.Select(c => c.Name));
-        Assert.Equal(new[] { "Two" }, lib.GamesIn(cols[0]).Select(g => g.Name));
-        Assert.Equal(new[] { "Three", "One" }, lib.GamesIn(cols[2]).Select(g => g.Name));
-        Assert.Equal(1, cols.Single(c => c.Name == "EM").Depth);
+        // Built-ins live inside each kind (list), and only hold that list's games.
+        Assert.Equal(new[] { "List A", "Favorites", "Recently played", "Most played", "List B", "Favorites", "EM", "Mix" }, cols.Select(c => c.Name));
+        Assert.Equal(new[] { "Two" }, lib.GamesIn(cols[1]).Select(g => g.Name));
+        Assert.Equal(new[] { "Three", "One" }, lib.GamesIn(cols[3]).Select(g => g.Name));
+        Assert.Equal(new[] { "Other" }, lib.GamesIn(cols[5]).Select(g => g.Name));
+        Assert.Equal(new[] { 0, 1, 1, 1, 0, 1, 1, 0 }, cols.Select(c => c.Depth));
+        Assert.All(cols.Where(c => c.Depth == 1), c => Assert.NotNull(c.ListId));
     }
 
     [Fact]
