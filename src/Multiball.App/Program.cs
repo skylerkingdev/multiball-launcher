@@ -697,6 +697,8 @@ unsafe static partial class Program
     {
         _lastGameId = game.Id;
         _launchedAt = DateTime.Now.AddSeconds(-2);
+        _captureKeyNote = null;
+        _captureKeyPresses = 0;
         _lastOption = option;
         Remember();
         LaunchSpec spec;
@@ -764,6 +766,8 @@ unsafe static partial class Program
             var name = _lib.GetGame(id)?.Name ?? id;
             Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}" : $"{name}: {r.Message}", error: true);
         }
+        else if (CaptureKeyToast() is { } note) Toast(note.Text, note.Error);
+        _captureKeyNote = null;
         Refresh(); // Recently played, Most played and hidden games change after a play
     }
 
@@ -790,6 +794,23 @@ unsafe static partial class Program
     // it for ForceCloseSeconds ends the game at once.
     static bool _captureKeyWasDown;
     static DateTime _launchedAt;
+    // What the capture key did during this play (the last press), told back on the wheel: nothing can be shown over a
+    // running game without risking its focus.
+    static (string Game, List<string> Kept, List<string> Blank)? _captureKeyNote;
+    static int _captureKeyPresses;
+
+    /// <summary>"X-Men: pictures taken (playfield, backglass, DMD)", or why nothing was kept.</summary>
+    static (string Text, bool Error)? CaptureKeyToast()
+    {
+        if (_captureKeyNote is not { } n) return null;
+        static string Names(IEnumerable<string> types) => string.Join(", ", types.Select(t => t == "Dmd" ? "DMD" : t.ToLowerInvariant()));
+        if (n.Kept.Count == 0)
+            return ($"{n.Game}: no pictures taken{(n.Blank.Count > 0 ? $" ({Names(n.Blank)} showed black)" : "")}", true);
+        var text = $"{n.Game}: pictures taken ({Names(n.Kept)})";
+        if (n.Blank.Count > 0) text += $"; {Names(n.Blank)} showed black, kept the old one";
+        if (_captureKeyPresses > 1) text += $"; last of {_captureKeyPresses} presses";
+        return (text, false);
+    }
 
     static void WatchGameExit()
     {
@@ -807,7 +828,9 @@ unsafe static partial class Program
         if (cap && !_captureKeyWasDown && _hidden && _lastGameId != null && _lib.GetGame(_lastGameId) is { } playing)
         {
             _capture?.Cancel();
-            CaptureJob.TakeNow(_platform, _lib, playing, _screens, _launchedAt);
+            var (kept, blank) = CaptureJob.TakeNow(_platform, _lib, playing, _screens, _launchedAt);
+            _captureKeyPresses++;
+            _captureKeyNote = (playing.Name, kept, blank);
         }
         _captureKeyWasDown = cap;
         _gameExitWasDown = down;

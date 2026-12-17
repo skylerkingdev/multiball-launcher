@@ -134,10 +134,12 @@ sealed class CaptureJob
 
     /// <summary>
     /// The capture key: one frame of every screen the game covers, now, saved over the game's pictures. Frames that are
-    /// black or flat (a screen the game left blank, exclusive full screen) are not kept.
+    /// black or flat (a screen the game left blank, exclusive full screen) are not kept. Returns the screen types kept
+    /// and the ones that were blank, for the note shown back on the wheel.
     /// </summary>
-    public static void TakeNow(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, DateTime launchedAt)
+    public static (List<string> Kept, List<string> Blank) TakeNow(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, DateTime launchedAt)
     {
+        var blank = new List<string>();
         var work = new List<(string Type, int W, int H, int Rotation, string Path, byte[] Pixels)>();
         foreach (var s in screens)
         {
@@ -148,11 +150,12 @@ sealed class CaptureJob
             var px = platform.CaptureScreen(b.x, b.y, b.w, b.h);
             if (px == null) continue;
             var (mean, sd, _) = Stats(px);
-            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {type}: black or flat, not kept"); continue; }
+            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {type}: black or flat, not kept"); blank.Add(type); continue; }
             work.Add((type, b.w, b.h, s.Rotation, path, px));
         }
         Log.Info($"capture key for {game.Name}: {(work.Count == 0 ? "nothing usable" : string.Join(", ", work.Select(w => w.Type)))}");
-        if (work.Count == 0) return;
+        var kept = work.Select(w => w.Type).ToList();
+        if (work.Count == 0) return (kept, blank);
         var name = game.Name;
         Task.Run(() =>
         {
@@ -163,6 +166,7 @@ sealed class CaptureJob
             }
             CapturesSaved = true;
         });
+        return (kept, blank);
     }
 
     /// <summary>Set by the saving thread; the UI clears media lookups when it sees it.</summary>
