@@ -309,3 +309,6 @@ Popper stays installed until milestone 3 has run on the cabinet for a while; the
   down (the shooter lane is usually on the right). A table whose playing area sits elsewhere could get an optional
   per-game offset (and zoom), set from the companion's game dialog with a live preview. Not built: the default looked
   right on the tables checked so far.
+- **Controls remap from the settings.** Choose which key or joystick button is each wheel action (flippers, magnas,
+  Start, Exit, Launch) from the cabinet's settings menu ("press the button for Left flipper") and the companion,
+  instead of the built-in mapping.

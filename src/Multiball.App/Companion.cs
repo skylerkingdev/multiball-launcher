@@ -244,7 +244,7 @@ unsafe static partial class Program
             else if (p.ClearEmpty) g.Year = null;
             if (p.Hidden != null) g.Hidden = p.Hidden.Value;
             if (p.Favorite != null) g.Favorite = p.Favorite.Value;
-            if (p.NoCapture != null) g.NoCapture = p.NoCapture.Value;
+            if (p.NoCapture != null && g.NoCapture != p.NoCapture.Value) { g.NoCapture = p.NoCapture.Value; _lib.ClearMediaCache(); }
             if (p.PlaylistsOnly != null) g.PlaylistsOnly = p.PlaylistsOnly.Value;
             _folder.Save(_lib);
             Log.Info($"companion: {g.Name} changed");

@@ -28,6 +28,8 @@ public interface IPlatform
     void SetVolume(float level);
     /// <summary>Pixels of a screen area (desktop coordinates) as BGRA rows, top-down; null on failure.</summary>
     byte[]? CaptureScreen(int x, int y, int w, int h);
+    /// <summary>When the process owning the visible window at a desktop point started; null if none or unknown.</summary>
+    DateTime? WindowProcessStartedAt(int x, int y);
 }
 
 public static class PlatformFactory

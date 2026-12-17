@@ -230,7 +230,7 @@ function openGame(g) {
     <div class="card">
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
-      <label class="switch"><span>Capture screens when played</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
+      <label class="switch"><span>Pictures from the game (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in its playlists)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>

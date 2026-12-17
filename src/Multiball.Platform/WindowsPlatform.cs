@@ -23,7 +23,21 @@ public sealed class WindowsPlatform : IPlatform
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
-    const uint GW_OWNER = 4, WM_CLOSE = 0x0010;
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+
+    const uint GW_OWNER = 4, WM_CLOSE = 0x0010, GA_ROOT = 2;
+
+    public DateTime? WindowProcessStartedAt(int x, int y)
+    {
+        var h = WindowFromPoint(new POINT { X = x, Y = y });
+        if (h == IntPtr.Zero) return null;
+        var root = GetAncestor(h, GA_ROOT);
+        GetWindowThreadProcessId(root == IntPtr.Zero ? h : root, out var pid);
+        try { using var p = Process.GetProcessById((int)pid); return p.StartTime; }
+        catch { return null; } // gone, or a protected process
+    }
 
     public IntPtr FindVisibleWindow(int pid)
     {
