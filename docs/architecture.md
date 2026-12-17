@@ -301,3 +301,11 @@ Popper stays installed until milestone 3 has run on the cabinet for a while; the
 | Prototype | Milestone 0 prototype first, before committing to SDL3 |
 | Build machine | Build and test on the cabinet (.NET SDK 10 already installed for PinBot) |
 | Server and bot | Multiball gets **its own** server and Discord bot, independent of PinBot (same design, PinBot's code reused) |
+| Look (2026-12-17) | Generated look by default: badge wheels in a color per kind, the game's own captures on the other screens, a text-free playfield backdrop; the user's pictures only with Look = "art". Captures stay VPX only |
+
+## 7. Ideas for later
+
+- **Per-game wheel crop offset.** The wheel badge shows a square of the captured playfield centered 46% across and 70%
+  down (the shooter lane is usually on the right). A table whose playing area sits elsewhere could get an optional
+  per-game offset (and zoom), set from the companion's game dialog with a live preview. Not built: the default looked
+  right on the tables checked so far.

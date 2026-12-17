@@ -113,8 +113,10 @@ static class Cards
             if (decoded == null) return null;
             using var turned = turn % 180 != 0 && decoded.Width > decoded.Height ? ImageLoader.Turn(decoded, turn) : null;
             var src = turned ?? decoded;
-            int side = (int)(src.Width * 0.58f);
-            int x = (src.Width - side) / 2, y = Math.Clamp((int)(src.Height * 0.70f) - side / 2, 0, src.Height - side);
+            // Centered a little left of the middle: nearly every table has its shooter lane down the right side, so
+            // the playing area (and the flippers) sit left of the screen's middle.
+            int side = (int)(src.Width * 0.62f);
+            int x = Math.Clamp((int)(src.Width * 0.46f) - side / 2, 0, src.Width - side), y = Math.Clamp((int)(src.Height * 0.70f) - side / 2, 0, src.Height - side);
             var outBmp = new SKBitmap(new SKImageInfo(512, 512, SKColorType.Rgba8888, SKAlphaType.Premul));
             using var cc = new SKCanvas(outBmp);
             using var paint = new SKPaint { IsAntialias = true };
