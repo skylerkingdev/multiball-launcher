@@ -342,6 +342,7 @@ unsafe static partial class Program
     static void TakeFocus(string why)
     {
         ParkCursor();
+        _hintsAt = Now;
         var pf = _screens[0];
         var clock = Stopwatch.StartNew();
         for (int attempt = 1; attempt <= 40; attempt++)
@@ -633,6 +634,7 @@ unsafe static partial class Program
     static void LeaveAttract()
     {
         _view = View.Wheel;
+        _hintsAt = Now;
         if (_attractGame != null)
         {
             int idx = _games.IndexOf(_attractGame);

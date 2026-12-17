@@ -23,14 +23,34 @@ static partial class Program
     static string? Details(Game g) =>
         string.Join("  ·  ", new[] { g.Manufacturer, g.Year?.ToString() }.Where(x => !string.IsNullOrEmpty(x))) is { Length: > 0 } d ? d : null;
 
-    /// <summary>The game's media for a type, or its generated card (also when the file can't be read).</summary>
+    static bool UseArt => _lib.Data.Wheel.Look == "art";
+    const double HintSeconds = 12;
+    static double _hintsAt;
+
+    /// <summary>
+    /// The picture for a game and type: in the generated look only what Multiball captured itself, with "art" the
+    /// user's pictures first. Without one, a generated card; the wheel is a badge (with a crop of the captured
+    /// playfield once there is one).
+    /// </summary>
     static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
     {
-        var path = _lib.FindMedia(g, type);
+        var path = type == MediaTypes.Wheel
+            ? (UseArt ? _lib.FindUserMedia(g, type) : null)
+            : (UseArt ? _lib.FindMedia(g, type) : _lib.FindCapture(g, type));
         if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, type == MediaTypes.Wheel ? 0 : (360 - s.Rotation % 360) % 360);
-        return _images.Make(s, $"card|{type}|{g.Id}|{w}x{h}", () => type == MediaTypes.Wheel
-            ? Cards.WheelTitle(w, g.Name)
-            : Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.Dmd));
+        var color = Cards.KindColor(g.List, g.Tags);
+        if (type == MediaTypes.Wheel)
+        {
+            var pf = _lib.FindCapture(g, MediaTypes.Playfield);
+            int turn = _screens.Count > 0 ? (360 - _screens[0].Rotation % 360) % 360 : 0;
+            long stamp = pf != null ? File.GetLastWriteTimeUtc(pf).Ticks : 0;
+            return _images.Make(s, $"badge|{g.Id}|{w}|{stamp}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(w, g.Name, Details(g), color, pf, turn));
+        }
+        // The playfield is the backdrop behind the wheel and the name: a plain backdrop, no text to collide with.
+        if (type == MediaTypes.Playfield)
+            return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
+        return _images.Make(s, $"card|{type}|{g.Id}|{w}x{h}|{g.Name}", () =>
+            Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.Dmd, color));
     }
 
     /// <summary>One line of text in a box: native size, shrunk to fit; align 0 = left, 0.5 = center, 1 = right.</summary>
@@ -103,8 +123,11 @@ static partial class Program
         var sub = string.Join("  ·  ", new[] { Details(game), $"{_sel + 1} / {_games.Count}" }.Where(x => !string.IsNullOrEmpty(x)));
         Text(s, sub, h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
         if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, Accent, 0, h * 0.89f, w, h * 0.022f);
-        Text(s, "Start: play   ·   hold Start: options   ·   Exit: playlists   ·   hold Exit: system", h * 0.0105f,
-            new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
+        // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
+        double hint = Now - _hintsAt;
+        if (hint < HintSeconds)
+            Text(s, "Start: play   ·   hold Start: options   ·   Exit: playlists   ·   hold Exit: system", h * 0.0105f,
+                new SKColor(130, 130, 140), 0, h * 0.962f, w, h * 0.02f, alpha: (byte)(255 * Math.Clamp((HintSeconds - hint) / 1.5, 0, 1)));
 
         double since = Now - _letterAt;
         if (since < 0.9)

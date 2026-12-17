@@ -205,6 +205,8 @@ unsafe static partial class Program
         {
             if (w.Menus is not ("levels" or "single")) return "Menus is levels or single.";
             if (w.StartOn is not ("last" or "top")) return "Start on is last or top.";
+            if (w.Look is not ("generated" or "art")) return "Look is generated or art.";
+            _lib.ClearMediaCache();
             if (string.IsNullOrWhiteSpace(w.AllLabel)) w.AllLabel = "All games";
             w.AllLabel = w.AllLabel.Trim();
             _lib.Data.Wheel = w;

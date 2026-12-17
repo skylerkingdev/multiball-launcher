@@ -168,6 +168,11 @@ public sealed class WheelLayout
     public bool MostPlayed { get; set; } = true;
     /// <summary>"last": reopen the wheel used last. "top": start on the first menu.</summary>
     public string StartOn { get; set; } = "last";
+    /// <summary>
+    /// "generated": every game in Multiball's own look (a badge wheel, with the game's own screens once it was played
+    /// and captured), ignoring imported pictures. "art": the user's pictures where there are any.
+    /// </summary>
+    public string Look { get; set; } = "generated";
 }
 
 public sealed class GameStats

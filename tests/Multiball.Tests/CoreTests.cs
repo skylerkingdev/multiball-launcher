@@ -253,7 +253,8 @@ public class CollectionTests
         lib.CaptureFolder = System.IO.Path.Combine(t.Path, "captures");
         var dmd = t.File(@"pop\Menu\Game.png");
         Assert.Equal(dmd, lib.FindMedia(game, MediaTypes.Dmd));
-        Assert.Equal(new[] { "Playfield", "Backglass" }, lib.CaptureNeeded(game));
+        // Every screen is captured once, even one the user has a picture for: the generated look shows only captures.
+        Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game));
 
         var cap = lib.CapturePath(game, MediaTypes.Playfield)!;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(cap)!);
@@ -261,7 +262,9 @@ public class CollectionTests
         lib.ClearMediaCache();
         Assert.Equal(cap, lib.FindMedia(game, MediaTypes.Playfield));
         Assert.Null(lib.FindUserMedia(game, MediaTypes.Playfield));
-        Assert.Equal(new[] { "Backglass" }, lib.CaptureNeeded(game));
+        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+        Assert.Equal(cap, lib.FindCapture(game, MediaTypes.Playfield));
+        Assert.Null(lib.FindCapture(game, MediaTypes.Dmd));
         lib.Data.Lists[0].Capture = false;
         Assert.Empty(lib.CaptureNeeded(game));
     }

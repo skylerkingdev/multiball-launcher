@@ -1,3 +1,4 @@
+using Multiball.Core;
 using SkiaSharp;
 
 namespace Multiball.App;
@@ -11,6 +12,12 @@ static class Cards
     static readonly SKTypeface Bold = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold);
     static readonly SKTypeface Regular = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Normal);
 
+    static SKColor Dark(SKColor c)
+    {
+        c.ToHsl(out var h, out var s, out _);
+        return SKColor.FromHsl(h, Math.Min(s, 40), 20);
+    }
+
     static SKColor Hue(string seed, float sat, float light)
     {
         uint h = 2166136261;
@@ -18,12 +25,128 @@ static class Cards
         return SKColor.FromHsl(h % 360, sat, light);
     }
 
+    /// <summary>
+    /// One color per kind of game, so the generated look stays calm and consistent: the era tag of a VPX table
+    /// (EM, SS, DMD), else the list. Unknown kinds get a neutral rose.
+    /// </summary>
+    public static SKColor KindColor(string list, IEnumerable<string> tags)
+    {
+        foreach (var t in tags)
+        {
+            if (t.Equals("EM", StringComparison.OrdinalIgnoreCase)) return new SKColor(214, 160, 76);
+            if (t.Equals("SS", StringComparison.OrdinalIgnoreCase)) return new SKColor(64, 172, 190);
+            if (t.Equals("DMD", StringComparison.OrdinalIgnoreCase)) return new SKColor(235, 112, 44);
+        }
+        return list.ToLowerInvariant() switch
+        {
+            "pinball-fx" => new SKColor(74, 132, 232),
+            "pinball-fx-midnight" => new SKColor(152, 96, 222),
+            "pinball-fx-classic" => new SKColor(92, 182, 112),
+            _ => new SKColor(206, 96, 146),
+        };
+    }
+
+    /// <summary>
+    /// The generated wheel: a round badge with a ring in the kind's color. With a captured playfield, the badge shows a
+    /// crop of it just above the flippers and the title on a dark band below; without, the title in the middle.
+    /// </summary>
+    public static SKBitmap WheelBadge(int size, string title, string? details, SKColor color, string? playfieldCapture, int turn)
+    {
+        var bmp = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var c = new SKCanvas(bmp);
+        c.Clear(SKColors.Transparent);
+        float cx = size / 2f, r = size * 0.47f, ring = size * 0.026f;
+        using var crop = playfieldCapture != null ? PlayfieldCrop(playfieldCapture, turn) : null;
+        c.Save();
+        c.ClipRoundRect(new SKRoundRect(new SKRect(cx - r, cx - r, cx + r, cx + r), r, r), antialias: true);
+        if (crop != null)
+        {
+            using (var cropImg = SKImage.FromBitmap(crop)) c.DrawImage(cropImg, new SKRect(cx - r, cx - r, cx + r, cx + r), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+            using var shade = new SKPaint
+            {
+                Shader = SKShader.CreateLinearGradient(new SKPoint(0, cx - r), new SKPoint(0, cx + r),
+                    new[] { new SKColor(0, 0, 0, 0), new SKColor(0, 0, 0, 40), new SKColor(0, 0, 0, 225) },
+                    new[] { 0f, 0.45f, 0.78f }, SKShaderTileMode.Clamp),
+            };
+            c.DrawRect(0, 0, size, size, shade);
+        }
+        else
+        {
+            color.ToHsl(out var hh, out var ss, out _);
+            using var fill = new SKPaint
+            {
+                Shader = SKShader.CreateRadialGradient(new SKPoint(cx, cx * 0.8f), r * 1.15f,
+                    new[] { SKColor.FromHsl(hh, Math.Min(ss, 45), 20), new SKColor(10, 10, 14) }, SKShaderTileMode.Clamp),
+            };
+            c.DrawRect(0, 0, size, size, fill);
+        }
+        c.Restore();
+        using (var outer = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = ring })
+            c.DrawCircle(cx, cx, r - ring / 2, outer);
+        using (var inner = new SKPaint { Color = new SKColor(0, 0, 0, 120), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = size * 0.006f })
+            c.DrawCircle(cx, cx, r - ring - size * 0.003f, inner);
+        float tw = r * 1.42f, tx = cx - tw / 2;
+        if (crop != null)
+        {
+            float bottom = DrawWrapped(c, title, Bold, SKColors.White, tx, cx + r * 0.30f, tw, r * 0.36f, 2, center: true, middle: true);
+            if (details != null) DrawWrapped(c, details, Regular, new SKColor(215, 215, 222), tx + tw * 0.1f, bottom + size * 0.004f, tw * 0.8f, r * 0.11f, 1, center: true);
+        }
+        else
+        {
+            float bottom = DrawWrapped(c, title, Bold, SKColors.White, tx, cx - r * 0.52f, tw, r * 0.86f, 3, center: true, middle: true);
+            using var line = new SKPaint { Color = color.WithAlpha(210), StrokeWidth = size * 0.006f, IsAntialias = true };
+            c.DrawLine(cx - r * 0.28f, bottom + r * 0.08f, cx + r * 0.28f, bottom + r * 0.08f, line);
+            if (details != null) DrawWrapped(c, details, Regular, new SKColor(200, 200, 208), tx + tw * 0.1f, bottom + r * 0.14f, tw * 0.8f, r * 0.13f, 1, center: true);
+        }
+        return bmp;
+    }
+
+    /// <summary>
+    /// A square from the middle of a captured playfield, just above the flippers, turned upright first (the capture is
+    /// saved the way the rotated screen shows it). Null if the file can't be read.
+    /// </summary>
+    static SKBitmap? PlayfieldCrop(string path, int turn)
+    {
+        try
+        {
+            using var decoded = SKBitmap.Decode(path);
+            if (decoded == null) return null;
+            using var turned = turn % 180 != 0 && decoded.Width > decoded.Height ? ImageLoader.Turn(decoded, turn) : null;
+            var src = turned ?? decoded;
+            int side = (int)(src.Width * 0.58f);
+            int x = (src.Width - side) / 2, y = Math.Clamp((int)(src.Height * 0.70f) - side / 2, 0, src.Height - side);
+            var outBmp = new SKBitmap(new SKImageInfo(512, 512, SKColorType.Rgba8888, SKAlphaType.Premul));
+            using var cc = new SKCanvas(outBmp);
+            using var paint = new SKPaint { IsAntialias = true };
+            using var img = SKImage.FromBitmap(src);
+            cc.DrawImage(img, new SKRect(x, y, x + side, y + side), new SKRect(0, 0, 512, 512), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+            return outBmp;
+        }
+        catch (Exception e) { Log.Warn($"playfield crop of {path}: {e.Message}"); return null; }
+    }
+
+    /// <summary>A plain playfield backdrop in the kind's color: a soft glow up top fading to near black, no text.</summary>
+    public static SKBitmap Backdrop(int w, int h, SKColor kind)
+    {
+        var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var c = new SKCanvas(bmp);
+        c.Clear(new SKColor(8, 8, 12));
+        kind.ToHsl(out var hh, out var ss, out _);
+        using var glow = new SKPaint
+        {
+            Shader = SKShader.CreateRadialGradient(new SKPoint(w / 2f, h * 0.28f), Math.Max(w, h) * 0.6f,
+                new[] { SKColor.FromHsl(hh, Math.Min(ss, 50), 30), new SKColor(8, 8, 12) }, SKShaderTileMode.Clamp),
+        };
+        c.DrawRect(0, 0, w, h, glow);
+        return bmp;
+    }
+
     /// <summary>A card for a whole screen: title, a details line, and a small footer (the list).</summary>
-    public static SKBitmap Screen(int w, int h, string title, string? details, string? footer, bool dmd)
+    public static SKBitmap Screen(int w, int h, string title, string? details, string? footer, bool dmd, SKColor? kind = null)
     {
         var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         using var c = new SKCanvas(bmp);
-        var accent = Hue(title, dmd ? 100 : 55, dmd ? 55 : 45);
+        var accent = kind ?? Hue(title, dmd ? 100 : 55, dmd ? 55 : 45);
         if (dmd)
         {
             c.Clear(new SKColor(8, 4, 0));
@@ -38,7 +161,7 @@ static class Cards
             using var bg = new SKPaint
             {
                 Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(w * 0.3f, h),
-                    new[] { Hue(title, 45, 22), new SKColor(10, 10, 14) }, SKShaderTileMode.Clamp),
+                    new[] { kind is { } k ? Dark(k) : Hue(title, 45, 22), new SKColor(10, 10, 14) }, SKShaderTileMode.Clamp),
             };
             c.DrawRect(0, 0, w, h, bg);
             using var line = new SKPaint { Color = accent.WithAlpha(200), StrokeWidth = Math.Max(2, Math.Min(w, h) / 120f), IsAntialias = true };

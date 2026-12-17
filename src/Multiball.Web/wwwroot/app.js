@@ -294,6 +294,9 @@ function renderLists() {
   main.innerHTML = `
     <h2>On the cabinet</h2>
     <div class="card" id="wheelcard">
+      <label class="field"><span>Look</span><select name="look">
+        <option value="generated" ${w.look === 'generated' ? 'selected' : ''}>Multiball's look (badges, and each game's own screens once played)</option>
+        <option value="art" ${w.look === 'art' ? 'selected' : ''}>My pictures where I have them</option></select></label>
       <label class="field"><span>Menus</span><select name="menus">
         <option value="levels" ${w.menus === 'levels' ? 'selected' : ''}>What to play → its playlists → games</option>
         <option value="single" ${w.menus === 'single' ? 'selected' : ''}>One menu with lists and playlists</option></select></label>
@@ -341,7 +344,7 @@ function renderLists() {
   wc.onchange = () => {
     const v = n => wc.querySelector(`[name=${n}]`);
     attempt(() => api('PUT', '/api/wheel', {
-      menus: v('menus').value, allLabel: v('allLabel').value, startOn: v('startOn').value,
+      look: v('look').value, menus: v('menus').value, allLabel: v('allLabel').value, startOn: v('startOn').value,
       favorites: v('favorites').checked, recentlyPlayed: v('recentlyPlayed').checked, mostPlayed: v('mostPlayed').checked,
     }), 'The cabinet is updated');
   };

@@ -197,8 +197,12 @@ public sealed partial class Library
     {
         var list = GetList(game.List);
         if (CaptureFolder == null || list == null || !list.Capture || game.NoCapture) return new();
-        return MediaTypes.Screens.Where(t => FindMedia(game, t) == null).ToList();
+        // Captured once per screen even when the user has pictures: the generated look uses only captures.
+        return MediaTypes.Screens.Where(t => FindCapture(game, t) == null).ToList();
     }
+
+    /// <summary>The captured still of this type for the game, if one was taken.</summary>
+    public string? FindCapture(Game game, string type) => CapturePath(game, type) is { } p && File.Exists(p) ? p : null;
 
     /// <summary>
     /// Multiball's own media: one folder per game holding only pictures named by type (Wheel.png, Backglass.jpg).
