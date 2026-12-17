@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Multiball.Core\Multiball.Core.csproj" />
     <ProjectReference Include="..\..\src\Multiball.Launch\Multiball.Launch.csproj" />
     <ProjectReference Include="..\..\src\Multiball.Platform\Multiball.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Multiball.Web\Multiball.Web.csproj" />
     <ProjectReference Include="..\Multiball.FakeGame\Multiball.FakeGame.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

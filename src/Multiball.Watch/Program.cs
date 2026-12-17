@@ -42,6 +42,10 @@ static class Program
                 case Outcome.Done:
                     Log.Info($"app ended ({outcome.Text}); supervisor exits");
                     return 0;
+                case Outcome.Restart:
+                    Log.Info($"app ended ({outcome.Text}); starting it again");
+                    afterCrash = false;
+                    continue;
                 case Outcome.Crashed:
                     var recent = RecordCrash();
                     Log.Warn($"app {outcome.Text}; {recent} problem(s) in the last {CrashWindow.TotalMinutes:0} minutes");
@@ -64,7 +68,7 @@ static class Program
         }
     }
 
-    enum Outcome { Done, Crashed }
+    enum Outcome { Done, Crashed, Restart }
     sealed record Result(Outcome Kind, string Text);
 
     static Result RunOnce(string app, string args, WaitHandle stop)
@@ -107,6 +111,7 @@ static class Program
             ExitCodes.UserExit => new(Outcome.Done, "exit chosen in the System menu"),
             ExitCodes.Power => new(Outcome.Done, "restart or shut down chosen"),
             ExitCodes.Stopped => new(Outcome.Done, "stopped for an update or the installer"),
+            ExitCodes.Restart => new(Outcome.Restart, "restart asked from the companion"),
             ExitCodes.AlreadyRunning => new(Outcome.Done, "another Multiball was already running"),
             ExitCodes.Setup => new(Outcome.Crashed, "could not start (setup problem, see the log)"),
             unchecked((int)0xE0434352) => new(Outcome.Crashed, "crashed (an error in Multiball, see the log)"),

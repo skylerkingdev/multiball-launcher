@@ -18,6 +18,8 @@ public static class ExitCodes
     public const int Power = 10;
     /// <summary>Asked to stop through the stop signal (an update or the installer).</summary>
     public const int Stopped = 11;
+    /// <summary>Restart Multiball now (asked from the companion); the supervisor starts it again at once.</summary>
+    public const int Restart = 12;
 }
 
 /// <summary>

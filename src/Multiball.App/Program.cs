@@ -31,6 +31,8 @@ sealed class AppSettings
     public int AttractDim { get; set; } = 70;
     /// <summary>Restart and shut down in the System menu really do it.</summary>
     public bool PowerActions { get; set; } = true;
+    /// <summary>Port of the companion web page on the home network; 0 turns the companion off.</summary>
+    public int CompanionPort { get; set; } = 8642;
     /// <summary>The monitors of each screen role, recorded at the first start (R-SCR-1). Empty: record now.</summary>
     public List<ScreenRecord> Screens { get; set; } = new();
     /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
@@ -178,6 +180,7 @@ unsafe static partial class Program
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
         _input = new Input(_settings.Keys) { HoldSeconds = _settings.HoldSeconds };
+        StartCompanion();
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_GAMEPAD)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
@@ -185,7 +188,7 @@ unsafe static partial class Program
         _images = new ImageLoader();
         // Open on the first list (not a built-in collection), as the wheel did before.
         OpenCollection(Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List)));
-        _problemCount = ProblemGames().Count + _health.NeedsUser;
+        _problemCount = UnseenProblems();
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
 
@@ -197,6 +200,8 @@ unsafe static partial class Program
             heartbeat.Beat();
             TestFaults();
             PollEvents();
+            _main.Pump();
+            RunPendingAction();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
             {
                 Log.Info("asked to stop (update or installer)");
@@ -226,6 +231,7 @@ unsafe static partial class Program
             if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
         }
         _folder.SaveStats(_lib);
+        StopCompanion();
         _images.Dispose();
         SDL_Quit();
         return _exitCode;
@@ -337,7 +343,8 @@ unsafe static partial class Program
         var colId = _collections.Count > 0 ? _collections[_col].Id : null;
         var gameId = Current?.Id;
         _collections = _lib.Collections();
-        _problemCount = ProblemGames().Count + _health.NeedsUser;
+        _problemCount = UnseenProblems();
+        Changed("library", "status", "problems");
         int idx = _collections.FindIndex(c => c.Id == colId);
         if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
         float keepPos = _pos - _sel;
@@ -496,6 +503,7 @@ unsafe static partial class Program
         if (problems.Count > 0) items.Add(new($"Games hidden after failing ({problems.Count})", () => _menus.Add(ProblemsMenu())));
         items.Add(new(() => _health.NeedsUser > 0 ? $"Health check ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
         items.Add(new("Status", () => _menus.Add(StatusMenu())));
+        items.Add(new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }));
         items.Add(new("Make a report", () =>
         {
             try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
@@ -544,7 +552,7 @@ unsafe static partial class Program
             new MenuItem("Check again", () =>
             {
                 RunHealth();
-                _problemCount = ProblemGames().Count + _health.NeedsUser;
+                _problemCount = UnseenProblems();
                 _menus.RemoveAt(_menus.Count - 1);
                 _menus.Add(HealthMenu());
             }),
@@ -646,11 +654,14 @@ unsafe static partial class Program
             if (_capture.Done) _capture = null;
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
+        _gameSince = DateTime.Now;
         _launcher.Start(spec);
+        Changed("status");
     }
 
     static void OnLaunchState(LaunchState state)
     {
+        Changed("status");
         // Hide once the game shows a window, while the game is taking the foreground: our hidden windows must
         // never be what Windows returns focus to, and a game switching to exclusive full screen must own its screen.
         if (state == LaunchState.Playing && !_hidden)
@@ -738,6 +749,7 @@ unsafe static partial class Program
         _health = Health.Run(_lib, _settings, _platform, repair: true,
             screens ?? ScreenCheck.Check(_settings, repair: true).Items, devices ?? DeviceCheck.Check(_settings, repair: true));
         Health.Save(_folder, _health);
+        Changed("problems", "status");
         foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"health: {i.Status} {i.Area}: {i.Message}");
         Log.Info($"health check: {_health.Items.Count(i => i.Status == HealthStatus.Ok)} ok, " +
                  $"{_health.Items.Count(i => i.Status == HealthStatus.Repaired)} repaired, {_health.NeedsUser} need you");

@@ -201,6 +201,37 @@ key down in Windows; the app now ignores a key already down at start.
 Not yet done on the cabinet: auto-logon (needs the user's Windows password,
 set by the user), a real reboot, a real screen drift.
 
+**Milestone 4 results (2026-12-16):**
+
+- `Multiball.Web`: ASP.NET Core (Kestrel) inside the app, port 8642 (`companionPort`, 0 = off), all interfaces.
+  Requests from its threads run on the wheel's main thread between frames (`MainThread`), so the library has one
+  owner. The page is plain HTML/CSS/JS modules embedded in the exe (no build step; Svelte was not needed).
+- **Pairing**: a 6-digit code shown on the cabinet (System menu "Pair a phone or computer", the unpaired page's
+  "Show a code on the cabinet" button, or "Pair another device" in a paired companion), valid 10 minutes, once, and
+  ended by 5 wrong tries. It is exchanged for a random per-device token: an HttpOnly SameSite=Strict cookie (or a
+  Bearer header); `devices.json` keeps only its SHA-256. Devices can be renamed and removed (their live sockets
+  close). Changes also need an `X-Multiball` header.
+- **HTTP, not HTTPS, in version 1** (decision made while building): a self-signed certificate gives browser
+  warnings and still does not make the page installable or allow a service worker, so it buys little on a home
+  network. HTTPS comes with remote access (R-REM-6). "Add to Home screen" still works as a shortcut.
+- Views: **Games** (per list, search, favorites/hidden/missing filters, wheel thumbnails made on the cabinet as
+  WebP, star and hide on each row; a game page to edit name, maker, year, wheel/favorite/capture and its playlists),
+  **Lists** (show/hide a list, capture per list; playlists: new, rename, delete, remove games), **Problems**
+  (games hidden after failures with "Show on the wheel again", health items, "Check again"; opening it marks the
+  problems seen, which clears the wheel's badge, R-UI-10), **Cabinet** (what runs, back to the wheel, restart
+  Multiball, restart/shut down with confirmation, report download, paired devices).
+- **Live updates**: one WebSocket per open page; the app and the API announce "library", "status", "problems",
+  "devices" changes (coalesced for 150 ms) and the pages reload that part. Reconnects within 5 s.
+- Restart and shut down from the companion close a running game first, then act once the wheel is back. "Restart
+  Multiball" exits with code 12, which the supervisor restarts at once without counting it as a problem.
+- Tested on the cabinet (browser pane as the device): pairing with the code read off the playfield, a favorite set
+  in one page appearing in another and on disk, a playlist made, "Playing 4 Queens" shown during a game and "Back
+  to the wheel" closing it in 0.35 s with focus on the first attempt, problems badge cleared, 403 without the
+  header, 401 unpaired. The cabinet's Windows Firewall is off, so phones reach it without a rule; machines with
+  the firewall on need an inbound rule for the port (to add in the installer, milestone 7).
+- Not yet tested: a real phone on the Wi-Fi (needs the owner), power actions from the companion (tested with
+  `--no-power`).
+
 Popper stays installed until milestone 3 has run on the cabinet for a while; then it is removed (user's decision).
 
 ## 6. Decisions (user, 2026-12-16)

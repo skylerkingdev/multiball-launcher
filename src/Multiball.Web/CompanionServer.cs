@@ -1,0 +1,290 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Multiball.Core;
+
+namespace Multiball.Web;
+
+/// <summary>
+/// The companion (R-REM-*): a small web server inside the app, on the home network. It serves the companion page
+/// (embedded files) and a JSON API; everything but pairing needs a paired device's token (an HttpOnly cookie, or
+/// "Authorization: Bearer"). Changes need the "X-Multiball" header too, which a page on another site cannot send.
+/// </summary>
+public sealed class CompanionServer : IAsyncDisposable
+{
+    public const string Cookie = "mb_token";
+    readonly WebApplication _app;
+    readonly ICompanionBackend _backend;
+    readonly Pairing _pairing;
+    readonly LiveHub _hub;
+    DateTime _lastPairRequest = DateTime.MinValue;
+    readonly object _pairGate = new();
+
+    public LiveHub Hub => _hub;
+    public Pairing Pairing => _pairing;
+    public int Port { get; }
+
+    CompanionServer(WebApplication app, ICompanionBackend backend, Pairing pairing, LiveHub hub, int port)
+    {
+        _app = app; _backend = backend; _pairing = pairing; _hub = hub; Port = port;
+    }
+
+    public static async Task<CompanionServer> Start(int port, ICompanionBackend backend, Pairing pairing, LiveHub hub, bool loopbackOnly = false)
+    {
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new LogBridge());
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.WebHost.UseKestrel(k =>
+        {
+            if (loopbackOnly) k.ListenLocalhost(port); else k.ListenAnyIP(port);
+            k.Limits.MaxRequestBodySize = 1 << 20;
+        });
+        builder.Services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+            o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        });
+        var app = builder.Build();
+        var server = new CompanionServer(app, backend, pairing, hub, port);
+        server.Map();
+        await app.StartAsync();
+        Log.Info($"companion listening on port {port}{(loopbackOnly ? " (this PC only)" : "")}");
+        return server;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try { await _app.StopAsync(cts.Token); } catch { }
+        await _app.DisposeAsync();
+    }
+
+    // ------------------------------------------------------------------ routes
+
+    void Map()
+    {
+        var app = _app;
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
+        app.Use(async (ctx, next) =>
+        {
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            var path = ctx.Request.Path.Value ?? "/";
+            if (!path.StartsWith("/api/")) { await next(); return; }
+            if (path is "/api/me" or "/api/pair" or "/api/pair/request") { await next(); return; }
+            var device = Authenticate(ctx);
+            if (device == null) { ctx.Response.StatusCode = 401; await ctx.Response.WriteAsJsonAsync(new { error = "not paired" }); return; }
+            if (!HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Headers.ContainsKey("X-Multiball"))
+            { ctx.Response.StatusCode = 403; await ctx.Response.WriteAsJsonAsync(new { error = "missing X-Multiball header" }); return; }
+            ctx.Items["device"] = device;
+            await next();
+        });
+
+        // Pairing
+        app.MapGet("/api/me", (HttpContext ctx) =>
+        {
+            var d = Authenticate(ctx);
+            return Results.Json(new { paired = d != null, device = d == null ? null : new { d.Id, d.Name }, cabinet = Environment.MachineName });
+        });
+        app.MapPost("/api/pair/request", (HttpContext ctx) =>
+        {
+            lock (_pairGate)
+            {
+                if (_pairing.CurrentCode != null && DateTime.UtcNow - _lastPairRequest < TimeSpan.FromSeconds(30))
+                    return Results.Json(new { ok = true, note = "a code is already showing on the cabinet" });
+                _lastPairRequest = DateTime.UtcNow;
+            }
+            var code = _pairing.NewCode();
+            _backend.ShowPairingCode(code, _pairing.CurrentCode!.Value.Expires);
+            Log.Info($"pairing code shown on the cabinet (asked by {ctx.Connection.RemoteIpAddress})");
+            return Results.Json(new { ok = true });
+        });
+        app.MapPost("/api/pair", async (HttpContext ctx) =>
+        {
+            var body = await Body<PairRequest>(ctx);
+            var r = _pairing.Pair(body?.Code ?? "", body?.Name ?? "", ctx.Connection.RemoteIpAddress?.ToString());
+            if (r == null) return Results.Json(new { error = "That code is not right or has expired. Show a new one on the cabinet." }, statusCode: 400);
+            ctx.Response.Cookies.Append(Cookie, r.Value.Token, new CookieOptions
+            {
+                HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = ctx.Request.IsHttps, Path = "/",
+                MaxAge = TimeSpan.FromDays(3650), IsEssential = true,
+            });
+            _backend.ShowPairingCode("", DateTime.MinValue); // take the code off the cabinet
+            _hub.Changed("devices");
+            return Results.Json(new { device = new { r.Value.Device.Id, r.Value.Device.Name }, token = r.Value.Token });
+        });
+
+        // Devices
+        app.MapGet("/api/devices", (HttpContext ctx) => Results.Json(_pairing.Devices().Select(d => new
+        { d.Id, d.Name, d.Created, d.LastSeen, d.LastAddress, current = d.Id == Me(ctx).Id })));
+        app.MapDelete("/api/devices/{id}", (string id) =>
+        {
+            if (!_pairing.Remove(id)) return Results.NotFound();
+            _hub.Drop(id);
+            _hub.Changed("devices");
+            return Results.Json(new { ok = true });
+        });
+        app.MapPatch("/api/devices/{id}", async (HttpContext ctx, string id) =>
+        {
+            var body = await Body<RenameRequest>(ctx);
+            if (!_pairing.Rename(id, body?.Name ?? "")) return Results.BadRequest();
+            _hub.Changed("devices");
+            return Results.Json(new { ok = true });
+        });
+        app.MapPost("/api/devices/pair", () =>
+        {
+            var code = _pairing.NewCode();
+            var exp = _pairing.CurrentCode!.Value.Expires;
+            _backend.ShowPairingCode(code, exp);
+            return Results.Json(new { code, expires = exp });
+        });
+
+        // Status, library, problems
+        app.MapGet("/api/status", async () => Results.Json(await _backend.Status()));
+        app.MapGet("/api/library", async () => Results.Json(await _backend.Library()));
+        app.MapPatch("/api/games/{id}", async (HttpContext ctx, string id) =>
+            Done(await _backend.UpdateGame(id, await Body<GamePatch>(ctx) ?? new()), "library"));
+        app.MapPatch("/api/lists/{id}", async (HttpContext ctx, string id) =>
+            Done(await _backend.UpdateList(id, await Body<ListPatch>(ctx) ?? new()), "library"));
+        app.MapPost("/api/playlists", async (HttpContext ctx) =>
+        {
+            var (error, id) = await _backend.SavePlaylist(null, await Body<PlaylistDto>(ctx) ?? new());
+            if (error != null) return Results.Json(new { error }, statusCode: 400);
+            _hub.Changed("library");
+            return Results.Json(new { id });
+        });
+        app.MapPut("/api/playlists/{id}", async (HttpContext ctx, string id) =>
+        {
+            var (error, _) = await _backend.SavePlaylist(id, await Body<PlaylistDto>(ctx) ?? new());
+            return Done(error, "library");
+        });
+        app.MapDelete("/api/playlists/{id}", async (string id) => Done(await _backend.DeletePlaylist(id), "library"));
+        app.MapGet("/api/problems", async () => Results.Json(await _backend.Problems()));
+        app.MapPost("/api/problems/seen", async () => { await _backend.MarkProblemsSeen(); _hub.Changed("status"); return Results.Json(new { ok = true }); });
+        app.MapPost("/api/games/{id}/show-again", async (string id) => Done(await _backend.ShowAgain(id), "library", "problems", "status"));
+        app.MapPost("/api/health", async () =>
+        {
+            var r = await _backend.RunHealth();
+            _hub.Changed("problems"); _hub.Changed("status");
+            return Results.Json(r);
+        });
+        app.MapGet("/api/media/{id}/{type}", async (HttpContext ctx, string id, string type, int? w) =>
+        {
+            var bytes = await _backend.Thumbnail(id, type, Math.Clamp(w ?? 240, 32, 1600));
+            if (bytes == null) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, max-age=300";
+            return Results.Bytes(bytes, "image/webp");
+        });
+        app.MapGet("/api/report", async () =>
+        {
+            var path = await _backend.WriteReport();
+            return Results.File(path, "application/zip", Path.GetFileName(path));
+        });
+        app.MapPost("/api/actions/{name}", async (string name) => Done(await _backend.Action(name), "status"));
+        app.MapPost("/api/logout", (HttpContext ctx) =>
+        {
+            var me = Me(ctx);
+            _pairing.Remove(me.Id);
+            _hub.Drop(me.Id);
+            _hub.Changed("devices");
+            ctx.Response.Cookies.Delete(Cookie);
+            return Results.Json(new { ok = true });
+        });
+
+        app.Map("/api/live", async (HttpContext ctx) =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            await _hub.Serve(ws, Me(ctx).Id, ctx.RequestAborted);
+        });
+
+        app.MapFallback("{*path}", async (HttpContext ctx) => // not the default pattern, which skips paths with a file extension
+        {
+            var path = ctx.Request.Path.Value ?? "/";
+            if (path.StartsWith("/api/")) { ctx.Response.StatusCode = 404; return; }
+            if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)) { ctx.Response.StatusCode = 405; return; }
+            var (bytes, type) = Asset(path) ?? Asset("/index.html")!.Value; // the page handles its own views
+            ctx.Response.ContentType = type;
+            ctx.Response.Headers.CacheControl = "no-cache";
+            if (type.StartsWith("text/html"))
+                ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:";
+            await ctx.Response.Body.WriteAsync(bytes);
+        });
+    }
+
+    IResult Done(string? error, params string[] changed)
+    {
+        if (error != null) return Results.Json(new { error }, statusCode: 400);
+        foreach (var c in changed) _hub.Changed(c);
+        return Results.Json(new { ok = true });
+    }
+
+    PairedDevice? Authenticate(HttpContext ctx)
+    {
+        string? token = ctx.Request.Cookies[Cookie];
+        var auth = ctx.Request.Headers.Authorization.ToString();
+        if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) token = auth[7..].Trim();
+        return _pairing.Check(token, ctx.Connection.RemoteIpAddress?.ToString());
+    }
+
+    static PairedDevice Me(HttpContext ctx) => (PairedDevice)ctx.Items["device"]!;
+
+    static readonly JsonSerializerOptions BodyOptions = new() { PropertyNameCaseInsensitive = true };
+
+    static async Task<T?> Body<T>(HttpContext ctx) where T : class
+    {
+        try { return await JsonSerializer.DeserializeAsync<T>(ctx.Request.Body, BodyOptions); }
+        catch (JsonException) { return null; }
+    }
+
+    // ------------------------------------------------------------------ embedded page
+
+    static readonly Assembly Self = typeof(CompanionServer).Assembly;
+    static readonly Dictionary<string, string> ResourceNames = Self.GetManifestResourceNames()
+        .Where(n => n.StartsWith("wwwroot", StringComparison.Ordinal))
+        .ToDictionary(n => n.Replace('\\', '/')["wwwroot".Length..], n => n, StringComparer.OrdinalIgnoreCase);
+
+    static (byte[] Bytes, string Type)? Asset(string path)
+    {
+        if (path == "/") path = "/index.html";
+        if (!ResourceNames.TryGetValue(path, out var name)) return null;
+        using var s = Self.GetManifestResourceStream(name)!;
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        var type = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".js" => "text/javascript; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".json" or ".webmanifest" => "application/manifest+json",
+            _ => "application/octet-stream",
+        };
+        return (ms.ToArray(), type);
+    }
+
+    sealed record PairRequest(string Code, string Name);
+    sealed record RenameRequest(string Name);
+
+    sealed class LogBridge : ILoggerProvider
+    {
+        public ILogger CreateLogger(string category) => new L(category);
+        public void Dispose() { }
+        sealed class L(string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel level) => level >= LogLevel.Warning;
+            public void Log<TState>(LogLevel level, EventId id, TState state, Exception? e, Func<TState, Exception?, string> fmt)
+            {
+                var msg = $"web {category}: {fmt(state, e)}{(e != null ? " " + e.Message : "")}";
+                if (level >= LogLevel.Error) Core.Log.Error(msg); else Core.Log.Warn(msg);
+            }
+        }
+    }
+}

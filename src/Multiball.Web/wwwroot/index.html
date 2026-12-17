@@ -1,0 +1,31 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121218">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Multiball">
+<title>Multiball</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><img src="/icon.svg" alt=""><span>Multiball</span></div>
+  <div id="conn" class="conn" title="Live updates"></div>
+</header>
+<main id="main"><p class="muted center">Loading…</p></main>
+<nav id="tabs" hidden>
+  <button data-tab="games"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg><span>Games</span></button>
+  <button data-tab="lists"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Lists</span></button>
+  <button data-tab="problems"><svg viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></svg><span>Problems</span><b id="badge" hidden></b></button>
+  <button data-tab="cabinet"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6"/></svg><span>Cabinet</span></button>
+</nav>
+<dialog id="dialog"><form method="dialog" id="dialog-body"></form></dialog>
+<div id="toast" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

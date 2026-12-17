@@ -14,5 +14,6 @@
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
     <ProjectReference Include="..\Multiball.Launch\Multiball.Launch.csproj" />
     <ProjectReference Include="..\Multiball.Platform\Multiball.Platform.csproj" />
+    <ProjectReference Include="..\Multiball.Web\Multiball.Web.csproj" />
   </ItemGroup>
 </Project>

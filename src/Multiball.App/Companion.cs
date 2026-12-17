@@ -1,0 +1,354 @@
+using System.Collections.Concurrent;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text.Json;
+using Multiball.Core;
+using Multiball.Launch;
+using Multiball.Platform;
+using Multiball.Web;
+using SkiaSharp;
+
+namespace Multiball.App;
+
+/// <summary>The app's side of the companion: everything runs on the main thread, between frames.</summary>
+unsafe static partial class Program
+{
+    static readonly MainThread _main = new();
+    static CompanionServer? _companion;
+    static readonly DateTime _startedAt = DateTime.Now;
+    static DateTime? _gameSince;
+    static string? _pendingAction;
+    static HashSet<string> _seenProblems = new();
+    static string SeenPath => Path.Combine(_folder.Root, "problems-seen.json");
+
+    static void Changed(params string[] what)
+    {
+        if (_companion == null) return;
+        foreach (var w in what) _companion.Hub.Changed(w);
+    }
+
+    static void StartCompanion()
+    {
+        try { _seenProblems = File.Exists(SeenPath) ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(SeenPath)) ?? new() : new(); }
+        catch (Exception e) when (e is JsonException or IOException) { _seenProblems = new(); }
+        if (_settings.CompanionPort <= 0) { Log.Info("companion turned off in the settings"); return; }
+        try
+        {
+            var pairing = new Pairing(Path.Combine(_folder.Root, "devices.json"));
+            _companion = CompanionServer.Start(_settings.CompanionPort, new Backend(), pairing, new LiveHub()).GetAwaiter().GetResult();
+            Log.Info($"companion: {CompanionAddress()} ({pairing.Devices().Count} paired devices)");
+        }
+        catch (Exception e)
+        {
+            Log.Error($"companion could not start on port {_settings.CompanionPort}: {e.Message}");
+            _companion = null;
+        }
+    }
+
+    static void StopCompanion()
+    {
+        if (_companion == null) return;
+        try { _companion.DisposeAsync().AsTask().Wait(4000); } catch { }
+        _companion = null;
+    }
+
+    /// <summary>The address to type on a phone: this PC's address on the network that has the internet gateway.</summary>
+    static string CompanionAddress()
+    {
+        string? ip = null;
+        try
+        {
+            var nics = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .OrderByDescending(n => n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)));
+            ip = nics.SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork).Select(a => a.Address.ToString()).FirstOrDefault();
+        }
+        catch (NetworkInformationException) { }
+        return $"http://{ip ?? Environment.MachineName}:{_settings.CompanionPort}";
+    }
+
+    // ------------------------------------------------------------------ problems seen (R-UI-10)
+
+    static List<ProblemDto> CurrentProblems()
+    {
+        var list = new List<ProblemDto>();
+        foreach (var g in ProblemGames())
+        {
+            var s = _lib.StatsFor(g.Id);
+            var key = "game:" + g.Id;
+            list.Add(new(key, "game", $"{g.Name} is hidden after failing {_lib.AutoHideAfter} times", s.LastFailure ?? "", s.LastFailureAt, _seenProblems.Contains(key), g.Id));
+        }
+        foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok))
+        {
+            var key = $"health:{i.Area}:{i.Message}";
+            list.Add(new(key, i.Status == HealthStatus.Repaired ? "repaired" : "health", i.Area, i.Message, _health.At, _seenProblems.Contains(key), null));
+        }
+        return list;
+    }
+
+    /// <summary>The wheel's problem badge: problems that need the user and were not seen in the companion yet.</summary>
+    static int UnseenProblems() => CurrentProblems().Count(p => p.Kind != "repaired" && !p.Seen);
+
+    static void UpdateProblemBadge()
+    {
+        _problemCount = UnseenProblems();
+        Changed("problems", "status");
+    }
+
+    // ------------------------------------------------------------------ pairing on the wheel
+
+    static Menu? _pairMenu;
+
+    static void ShowPairing(string code, DateTime expiresUtc)
+    {
+        if (_pairMenu != null) _menus.Remove(_pairMenu);
+        _pairMenu = null;
+        if (string.IsNullOrEmpty(code)) return;
+        if (_view == View.Attract) LeaveAttract();
+        var m = new Menu("Pair a phone or computer", new[] { new MenuItem("Done", () => { _companion?.Pairing.CancelCode(); _menus.Clear(); _pairMenu = null; }) });
+        m.Lines.Add("On a phone or computer on the home network, open");
+        m.Lines.Add($"    {CompanionAddress()}");
+        m.Lines.Add($"and enter the code    {code[..3]} {code[3..]}");
+        m.Lines.Add($"The code works once, until {expiresUtc.ToLocalTime():HH:mm}.");
+        _menus.Add(m);
+        _pairMenu = m;
+        _input.Reset(Now);
+    }
+
+    static void PairFromWheel()
+    {
+        if (_companion == null) { Toast("The companion is not running (see the log)", error: true); return; }
+        var code = _companion.Pairing.NewCode();
+        ShowPairing(code, _companion.Pairing.CurrentCode!.Value.Expires);
+    }
+
+    // ------------------------------------------------------------------ actions that wait for the game to end
+
+    static void RunPendingAction()
+    {
+        if (_pendingAction == null || _launcher.State != LaunchState.Idle) return;
+        var a = _pendingAction;
+        _pendingAction = null;
+        DoAction(a);
+    }
+
+    static string? DoAction(string name)
+    {
+        bool playing = _launcher.State != LaunchState.Idle;
+        switch (name)
+        {
+            case "close-game":
+                if (!playing) return "No game is running.";
+                Log.Info("companion: close the game");
+                _launcher.RequestClose();
+                return null;
+            case "restart-multiball" or "restart" or "shutdown":
+                if (name != "restart-multiball" && _noPower) return "Power actions are turned off in the cabinet's settings.";
+                if (playing)
+                {
+                    Log.Info($"companion: {name} after closing the game");
+                    _pendingAction = name;
+                    _launcher.RequestClose();
+                    Changed("status");
+                    return null;
+                }
+                if (name == "restart-multiball")
+                {
+                    Log.Info("companion: restart Multiball");
+                    _exitCode = ExitCodes.Restart;
+                    _quit = true;
+                }
+                else PowerAction(restart: name == "restart");
+                return null;
+            default:
+                return $"Unknown action '{name}'.";
+        }
+    }
+
+    // ------------------------------------------------------------------ the backend
+
+
+    sealed class Backend : ICompanionBackend
+    {
+        public Task<StatusDto> Status() => _main.Run(() =>
+        {
+            var state = _launcher.State switch
+            {
+                LaunchState.Idle => "wheel",
+                LaunchState.Starting => "starting",
+                _ => "playing",
+            };
+            var game = state != "wheel" && _lastGameId != null && _lib.GetGame(_lastGameId) is { } g ? new GameRef(g.Id, g.Name) : null;
+            return new StatusDto(
+                typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?", Environment.MachineName, CompanionAddress(), _startedAt,
+                state, game, game != null ? _gameSince : null, _pendingAction,
+                _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower, null);
+        });
+
+        public Task<LibraryDto> Library() => _main.Run(() =>
+        {
+            var lists = _lib.Data.Lists.Select(l => new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture)).ToList();
+            var games = _lib.Data.Games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(g =>
+            {
+                var s = _lib.Stats.Games.GetValueOrDefault(g.Id);
+                return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
+                    g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindMedia(g, MediaTypes.Wheel) != null, g.File);
+            }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList(), Tag = p.Tag }).ToList();
+            return new LibraryDto(lists, games, playlists);
+        });
+
+        public Task<string?> UpdateGame(string id, GamePatch p) => _main.Run<string?>(() =>
+        {
+            var g = _lib.GetGame(id);
+            if (g == null) return "No such game.";
+            if (p.Name != null)
+            {
+                if (string.IsNullOrWhiteSpace(p.Name)) return "The name cannot be empty.";
+                g.Name = p.Name.Trim();
+            }
+            if (p.Manufacturer != null || p.ClearEmpty) g.Manufacturer = string.IsNullOrWhiteSpace(p.Manufacturer) ? (p.ClearEmpty ? null : g.Manufacturer) : p.Manufacturer.Trim();
+            if (p.Year != null) g.Year = p.Year is >= 1930 and <= 2100 ? p.Year : g.Year;
+            else if (p.ClearEmpty) g.Year = null;
+            if (p.Hidden != null) g.Hidden = p.Hidden.Value;
+            if (p.Favorite != null) g.Favorite = p.Favorite.Value;
+            if (p.NoCapture != null) g.NoCapture = p.NoCapture.Value;
+            _folder.Save(_lib);
+            Log.Info($"companion: {g.Name} changed");
+            Refresh();
+            return null;
+        });
+
+        public Task<string?> UpdateList(string id, ListPatch p) => _main.Run<string?>(() =>
+        {
+            var l = _lib.GetList(id);
+            if (l == null) return "No such list.";
+            if (p.Hidden == true && !l.Hidden && _lib.Data.Lists.Count(x => !x.Hidden) <= 1) return "The last list on the wheel cannot be hidden.";
+            if (p.Hidden != null) l.Hidden = p.Hidden.Value;
+            if (!string.IsNullOrWhiteSpace(p.Name)) l.Name = p.Name.Trim();
+            if (p.Capture != null) l.Capture = p.Capture.Value;
+            _folder.Save(_lib);
+            Log.Info($"companion: list {l.Name} changed");
+            Refresh();
+            return null;
+        });
+
+        public Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto dto) => _main.Run<(string?, string?)>(() =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.Name)) return ("The playlist needs a name.", null);
+            if (dto.List != null && _lib.GetList(dto.List) == null) return ("No such list.", null);
+            var known = _lib.Data.Games.Select(g => g.Id).ToHashSet();
+            var games = dto.Games.Where(known.Contains).Distinct().ToList();
+            Playlist? p;
+            if (id == null)
+            {
+                var baseId = new string(dto.Name.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+                if (baseId.Length == 0) baseId = "playlist";
+                var newId = baseId;
+                for (int n = 2; _lib.Data.Playlists.Any(x => x.Id == newId); n++) newId = $"{baseId}-{n}";
+                p = new Playlist { Id = newId };
+                _lib.Data.Playlists.Add(p);
+            }
+            else
+            {
+                p = _lib.Data.Playlists.FirstOrDefault(x => x.Id == id);
+                if (p == null) return ("No such playlist.", null);
+            }
+            p.Name = dto.Name.Trim();
+            p.List = dto.List;
+            p.Games = games;
+            p.Tag = string.IsNullOrWhiteSpace(dto.Tag) ? null : dto.Tag.Trim();
+            _folder.Save(_lib);
+            Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games)");
+            Refresh();
+            return (null, p.Id);
+        });
+
+        public Task<string?> DeletePlaylist(string id) => _main.Run<string?>(() =>
+        {
+            var p = _lib.Data.Playlists.FirstOrDefault(x => x.Id == id);
+            if (p == null) return "No such playlist.";
+            _lib.Data.Playlists.Remove(p);
+            _folder.Save(_lib);
+            Log.Info($"companion: playlist {p.Name} deleted");
+            Refresh();
+            return null;
+        });
+
+        public Task<ProblemsDto> Problems() => _main.Run(() => new ProblemsDto(CurrentProblems(), HealthItems(), _health.At));
+
+        static List<HealthItemDto> HealthItems() => _health.Items.Select(i => new HealthItemDto(i.Area, i.Status.ToString(), i.Message)).ToList();
+
+        public Task MarkProblemsSeen() => _main.Run(() =>
+        {
+            _seenProblems = CurrentProblems().Select(p => p.Key).ToHashSet();
+            try { AtomicFile.WriteAllText(SeenPath, JsonSerializer.Serialize(_seenProblems)); } catch (IOException) { }
+            _problemCount = UnseenProblems();
+        });
+
+        public Task<string?> ShowAgain(string gameId) => _main.Run<string?>(() =>
+        {
+            var g = _lib.GetGame(gameId);
+            if (g == null) return "No such game.";
+            var s = _lib.StatsFor(g.Id);
+            s.AutoHidden = false;
+            s.FailuresInARow = 0;
+            _folder.SaveStats(_lib);
+            Log.Info($"{g.Name} shown again from the companion");
+            Refresh();
+            return null;
+        });
+
+        public Task<ProblemsDto> RunHealth() => _main.Run(() =>
+        {
+            Program.RunHealth();
+            _problemCount = UnseenProblems();
+            return new ProblemsDto(CurrentProblems(), HealthItems(), _health.At);
+        });
+
+        public Task<byte[]?> Thumbnail(string gameId, string type, int width) =>
+            Thumbs.Get(_main.Run(() => _lib.GetGame(gameId) is { } g ? _lib.FindMedia(g, type) : null), width);
+        public Task<string> WriteReport() => Task.Run(() => Report.Write(_folder));
+
+        public Task<string?> Action(string name) => _main.Run(() => DoAction(name));
+
+        public void ShowPairingCode(string code, DateTime expiresUtc) => _main.Run(() => ShowPairing(code, expiresUtc));
+    }
+}
+
+/// <summary>Small WebP copies of media for the companion, made off the main thread and kept in memory.</summary>
+static class Thumbs
+{
+    static readonly ConcurrentDictionary<string, byte[]> Cache = new();
+
+    public static async Task<byte[]?> Get(Task<string?> pathTask, int width)
+    {
+        var path = await pathTask;
+        if (path == null || !File.Exists(path)) return null;
+        var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{width}";
+        if (Cache.TryGetValue(key, out var cached)) return cached;
+        var bytes = await Task.Run(() => Make(path, width));
+        if (bytes != null)
+        {
+            if (Cache.Count > 800) Cache.Clear();
+            Cache[key] = bytes;
+        }
+        return bytes;
+    }
+
+    static byte[]? Make(string path, int width)
+    {
+        try
+        {
+            using var src = SKBitmap.Decode(path);
+            if (src == null) return null;
+            int w = Math.Min(width, src.Width), h = Math.Max(1, (int)Math.Round(src.Height * (double)w / src.Width));
+            using var scaled = src.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+            using var img = SKImage.FromBitmap(scaled ?? src);
+            using var data = img.Encode(SKEncodedImageFormat.Webp, 80);
+            return data.ToArray();
+        }
+        catch (Exception e) { Log.Warn($"thumbnail of {path}: {e.Message}"); return null; }
+    }
+}
