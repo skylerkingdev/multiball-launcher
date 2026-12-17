@@ -9,14 +9,15 @@ The bot is how people find, get and get help with Multiball Launcher. It follows
    `MultiballLauncher.exe` (GitHub release asset), its version, and the three steps: run it, add a game in the
    companion, System → Updates → Install on this PC. The bot hands out GitHub's link, so there is one place downloads
    come from and the signed self-update keeps working.
-2. **Announces releases.** When a new `vX.Y.Z` release is published, it posts the release notes in an announcements
-   channel, once each, as PinBot's ReleaseNotices does. Profile updates (new tables for Pinball FX and others) can
-   be announced too: "Pinball FX: 2 new tables".
-3. **Keeps a pinned guide.** It keeps one pinned message in an info channel up to date: what Multiball is, the
-   download, the companion, and where to ask for help (as PinBot's Info card does).
-4. **Takes problem reports.** `/multiball help` explains how to make a report (System → Utilities → Make a report, or
-   the companion's Download a report) and opens a thread in a support channel where the zip can be attached.
+2. **Announces releases.** When a new `vX.Y.Z` release is published, it posts the release notes once, in one existing
+   channel chosen in its settings, as PinBot's ReleaseNotices does. Profile updates (new tables for Pinball FX and
+   others) can be announced too: "Pinball FX: 2 new tables".
+3. **Takes problem reports.** `/multiball help` explains how to make a report (System → Utilities → Make a report, or
+   the companion's Download a report) and opens a thread in that same channel where the zip can be attached.
    Later, the cabinet could send its report straight to the bot (see Later).
+
+Decided 2026-12-17: the bot joins the existing community Discord server; there is no Multiball server and no
+Multiball channel. It answers its commands anywhere and posts only in the one channel it is given. No pinned guide.
 
 ## How it runs (proposed)
 
@@ -34,7 +35,7 @@ The bot is how people find, get and get help with Multiball Launcher. It follows
 
 ## To decide
 
-- **Which Discord server**: a new one for Multiball, or channels in an existing community server (PinBot's)?
+- **Which channel** it posts releases and help threads in.
 - **Host**: the same NAS as PinBot (proposed), or somewhere else?
 - **Who may use it**: everyone in the server (proposed: commands are harmless), or a role.
 
@@ -52,4 +53,4 @@ The bot is how people find, get and get help with Multiball Launcher. It follows
 - The Interactions Endpoint URL only saves in the Discord developer portal when the bot is reachable and answers
   Discord's signed ping with the right public key.
 - Private (ephemeral) replies are fine; direct messages fail for people who block them.
-- Pinning needs the Pin Messages permission in that channel.
+- Creating threads needs the Create Public Threads permission in the channel it posts in.
