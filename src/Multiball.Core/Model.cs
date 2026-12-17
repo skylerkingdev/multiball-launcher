@@ -147,6 +147,8 @@ public sealed class Playlist
     public string Name { get; set; } = "";
     /// <summary>Null: playlist across all lists (e.g. Favorites).</summary>
     public string? List { get; set; }
+    /// <summary>Badge color while this playlist is shown ("#rrggbb"); null: the near-black default.</summary>
+    public string? Color { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
 }

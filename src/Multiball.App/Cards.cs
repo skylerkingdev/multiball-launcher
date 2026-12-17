@@ -25,26 +25,9 @@ static class Cards
         return SKColor.FromHsl(h % 360, sat, light);
     }
 
-    /// <summary>
-    /// One color per kind of game, so the generated look stays calm and consistent: a game in a playlist named EM, SS or
-    /// DMD takes that era's color, else its list's. Unknown kinds get a neutral rose.
-    /// </summary>
-    public static SKColor KindColor(string list, IEnumerable<string> playlists)
-    {
-        foreach (var p in playlists)
-        {
-            if (p.Equals("EM", StringComparison.OrdinalIgnoreCase)) return new SKColor(214, 160, 76);
-            if (p.Equals("SS", StringComparison.OrdinalIgnoreCase)) return new SKColor(64, 172, 190);
-            if (p.Equals("DMD", StringComparison.OrdinalIgnoreCase)) return new SKColor(235, 112, 44);
-        }
-        return list.ToLowerInvariant() switch
-        {
-            "pinball-fx" => new SKColor(74, 132, 232),
-            "pinball-fx-midnight" => new SKColor(152, 96, 222),
-            "pinball-fx-classic" => new SKColor(92, 182, 112),
-            _ => new SKColor(206, 96, 146),
-        };
-    }
+    /// <summary>The look's color: a playlist's own color ("#rrggbb", set in the companion), else near black.</summary>
+    public static SKColor ThemeColor(string? color) =>
+        color != null && SKColor.TryParse(color, out var c) ? c : new SKColor(46, 46, 54);
 
     /// <summary>The generated wheel: a round badge with a ring in the kind's color and the title in the middle.</summary>
     public static SKBitmap WheelBadge(int size, string title, string? details, SKColor color)

@@ -18,9 +18,12 @@ sealed class CaptureJob
     readonly List<(string Type, Screen Screen, string Path)> _targets;
     readonly double[] _times;
     readonly Dictionary<string, (double Score, byte[] Pixels)> _best = new();
+    readonly Dictionary<string, (double Score, byte[] Pixels)> _fallback = new();
     readonly Stopwatch _clock = new();
     readonly DateTime _launchedAt;
     int _next;
+    bool _started;
+    DateTime? _loadingFrom;
     public bool Done { get; private set; }
 
     public CaptureJob(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, double delay)
@@ -44,14 +47,31 @@ sealed class CaptureJob
     public void Start()
     {
         if (Done) return;
+        _started = true;
         _clock.Restart();
         Log.Info($"capture planned for {_game.Name}: {string.Join(", ", _targets.Select(t => t.Type))} after {_times[0]} s");
     }
 
-    /// <summary>Call while the game runs; takes a frame when one is due.</summary>
-    public void Tick()
+    /// <summary>
+    /// Call while the game runs; takes a frame when one is due. While the game is still loading (its window not
+    /// responding: VPX builds a big table with a frozen window) the clock waits, so the delay counts from a table that
+    /// is up and has had time to light, not from its loading screen.
+    /// </summary>
+    public void Tick(bool loading = false)
     {
-        if (Done || !_clock.IsRunning || _clock.Elapsed.TotalSeconds < _times[_next]) return;
+        if (Done || !_started) return;
+        if (loading)
+        {
+            if (_clock.IsRunning) { _clock.Stop(); _loadingFrom = DateTime.Now; }
+            return;
+        }
+        if (!_clock.IsRunning)
+        {
+            _clock.Start();
+            if (_loadingFrom is { } from) Log.Info($"capture {_game.Name}: waited {(DateTime.Now - from).TotalSeconds:0.0} s for the table to load");
+            _loadingFrom = null;
+        }
+        if (_clock.Elapsed.TotalSeconds < _times[_next]) return;
         foreach (var (type, screen, _) in _targets)
         {
             var b = screen.Bounds;
@@ -63,6 +83,16 @@ sealed class CaptureJob
             var px = _platform.CaptureScreen(b.x, b.y, b.w, b.h);
             if (px == null) continue;
             double score = Score(px, needColor: type != MediaTypes.Dmd);
+            if (score <= 0)
+            {
+                var (mean, sd, color) = Stats(px);
+                // A dark, muted table (Dark Chaos: color ~29) never reaches the color bar; loading screens stay under ~23.
+                // Kept as a fallback, used only if no frame of this screen passes.
+                bool fallback = type != MediaTypes.Dmd && mean >= 14 && sd >= 10 && color >= 25;
+                Log.Info($"capture {_game.Name} {type} at {_times[_next]} s: {(fallback ? "kept as a fallback" : "not used")} (brightness {mean:0}, detail {sd:0}, color {color:0})");
+                double fs = sd + mean * 0.2 + color * 0.5;
+                if (fallback && (!_fallback.TryGetValue(type, out var f) || fs >= f.Score)) _fallback[type] = (fs, px);
+            }
             if (score > 0 && (!_best.TryGetValue(type, out var cur) || score >= cur.Score)) _best[type] = (score, px);
         }
         if (++_next >= _times.Length) Finish();
@@ -73,6 +103,8 @@ sealed class CaptureJob
     {
         if (Done) return;
         Done = true;
+        foreach (var (type, f) in _fallback)
+            if (!_best.ContainsKey(type)) { _best[type] = f; Log.Info($"capture {_game.Name}: {type} uses a darker frame (none passed the usual check)"); }
         var work = _targets.Where(t => _best.ContainsKey(t.Type)).Select(t => (t.Type, t.Screen.Bounds.w, t.Screen.Bounds.h, t.Screen.Rotation, t.Path, _best[t.Type].Pixels)).ToList();
         var missed = _targets.Where(t => !_best.ContainsKey(t.Type)).Select(t => t.Type).ToList();
         if (missed.Count > 0) Log.Info($"capture {_game.Name}: no usable frame for {string.Join(", ", missed)} (black, flat or not reached)");
@@ -101,6 +133,14 @@ sealed class CaptureJob
     // Color is the Hasler–Süsstrunk measure: about 0 for grey, ~23 for the loading screen (its logo), 50+ for a playfield, backglass or DMD.
     internal static double Score(byte[] bgra, bool needColor)
     {
+        var (mean, sd, color) = Stats(bgra);
+        if (mean < 14 || sd < 10 || (needColor && color < 35)) return 0; // DMDs may be plain grey or white
+        return sd + mean * 0.2 + color * 0.5;
+    }
+
+    /// <summary>Brightness (mean luma), detail (its spread) and colorfulness of sampled pixels.</summary>
+    internal static (double Mean, double Sd, double Color) Stats(byte[] bgra)
+    {
         long n = 0; double sum = 0, sum2 = 0, rg = 0, rg2 = 0, yb = 0, yb2 = 0;
         for (int i = 0; i + 3 < bgra.Length; i += 4 * 61)
         {
@@ -111,12 +151,11 @@ sealed class CaptureJob
             rg += a; rg2 += a * a; yb += c; yb2 += c * c;
             n++;
         }
-        if (n == 0) return 0;
+        if (n == 0) return (0, 0, 0);
         double mean = sum / n, sd = Math.Sqrt(Math.Max(0, sum2 / n - mean * mean));
         double mrg = rg / n, myb = yb / n;
         double color = Math.Sqrt(Math.Max(0, rg2 / n - mrg * mrg) + Math.Max(0, yb2 / n - myb * myb)) + 0.3 * Math.Sqrt(mrg * mrg + myb * myb);
-        if (mean < 14 || sd < 10 || (needColor && color < 35)) return 0; // DMDs may be plain grey or white
-        return sd + mean * 0.2 + color * 0.5;
+        return (mean, sd, color);
     }
 
     static void Save(byte[] bgra, int w, int h, int rotation, string path)

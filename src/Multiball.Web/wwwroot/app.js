@@ -368,7 +368,7 @@ function renderLists() {
       return `<h3>${listId ? esc(listName(listId)) : 'Across lists'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.games.length} games</div></div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} games</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -394,7 +394,7 @@ function renderPlaylist(p) {
     <button class="btn small" data-action="closePlaylist">‹ Lists</button>
     <h2>${esc(p.name)}</h2>
     <p class="muted small">${p.list ? esc(listName(p.list)) : 'All lists'} · ${games.length} games. Picked from All games: add games from the game page (Games → a game → Playlists).</p>
-    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Rename</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
+    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Name and color</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
     <ul class="games">${games.map(g => `
       <li class="game" data-game="${esc(g.id)}">${thumb(g)}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(listName(g.list))}</div></div>
       <button class="btn small" data-action="removeFromPlaylist" data-id="${esc(g.id)}">Remove</button></li>`).join('')}</ul>`;
@@ -407,6 +407,8 @@ function playlistForm(p) {
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60"></label>
     <label class="field"><span>Shown</span><select name="list">
       <option value="">With all lists</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
+    <label class="switch"><span>Own color on the cabinet (off: near black, like All games)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
+    <label class="field"><span>Color</span><input type="color" name="color" value="${esc(p?.color || '#d06090')}"></label>
    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
 
@@ -444,7 +446,7 @@ const actions = {
   newPlaylist: () => openDialog(playlistForm(null), async () => {
     const f = $('#dialog-body');
     let id;
-    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, games: [] })).id; }, 'Playlist made');
+    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, games: [] })).id; }, 'Playlist made');
     if (ok) { S.openPlaylist = id; await load('library'); renderLists(); }
     return ok;
   }),
@@ -452,7 +454,7 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     openDialog(playlistForm(p), () => {
       const f = $('#dialog-body');
-      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null }), 'Saved');
+      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null }), 'Saved');
     });
   },
   deletePlaylist: () => {

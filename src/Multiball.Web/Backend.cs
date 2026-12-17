@@ -109,6 +109,8 @@ public sealed class PlaylistDto
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string? List { get; set; }
+    /// <summary>Badge color "#rrggbb" while the playlist is shown; null or "": none.</summary>
+    public string? Color { get; set; }
     public List<string> Games { get; set; } = new();
 }
 

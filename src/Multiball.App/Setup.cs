@@ -438,6 +438,8 @@ static partial class Program
     static void TickTest()
     {
         if (_trial is not { Phase: "playing" } || _testCloseAsked || Now < _testCloseAt) return;
+        // A game still being captured (it may have loaded slowly) runs until its frames are taken, a minute at most.
+        if (_capture is { Done: false } && Now < _testCloseAt + 60) return;
         _testCloseAsked = true;
         _trial = _trial with { Phase = "closing" };
         _launcher.RequestClose();

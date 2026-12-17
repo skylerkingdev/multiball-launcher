@@ -197,7 +197,7 @@ unsafe static partial class Program
                 return new GameDto(g.Id, g.List, g.Name, g.Manufacturer, g.Year, g.Hidden, g.Favorite, s?.AutoHidden ?? false, g.Missing,
                     g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.Override?.Helpers);
             }).ToList();
-            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Games = p.Games.ToList() }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
         });
 
@@ -313,8 +313,11 @@ unsafe static partial class Program
                 p = _lib.Data.Playlists.FirstOrDefault(x => x.Id == id);
                 if (p == null) return ("No such playlist.", null);
             }
+            if (!string.IsNullOrEmpty(dto.Color) && !System.Text.RegularExpressions.Regex.IsMatch(dto.Color, "^#[0-9a-fA-F]{6}$"))
+                return ("A color is written #rrggbb.", null);
             p.Name = dto.Name.Trim();
             p.List = dto.List;
+            p.Color = string.IsNullOrEmpty(dto.Color) ? null : dto.Color.ToLowerInvariant();
             p.Games = games;
             _folder.Save(_lib);
             Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games)");

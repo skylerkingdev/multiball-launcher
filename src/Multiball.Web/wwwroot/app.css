@@ -1,6 +1,6 @@
 :root {
   --bg: #121218; --panel: #1c1c25; --panel2: #262632; --line: #33333f; --text: #ececf2; --muted: #9a9aab;
-  --accent: #eb6e28; --accent2: #f3b23c; --ok: #4cc38a; --bad: #ef5b5b; --warn: #f3b23c;
+  --accent: #4a4a56; --accent2: #c8c8d4; --ok: #4cc38a; --bad: #ef5b5b; --warn: #f3b23c;
   --radius: 12px; --tabs: 64px;
   color-scheme: dark;
 }
@@ -13,6 +13,7 @@ a { color: var(--accent2); }
 .muted { color: var(--muted); }
 .center { text-align: center; }
 .small { font-size: 13px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 [hidden] { display: none !important; }
 
 header#top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;

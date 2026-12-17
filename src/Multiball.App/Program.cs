@@ -218,7 +218,7 @@ unsafe static partial class Program
             _input.Update(Now);
             WatchGameExit();
             _launcher.Tick();
-            _capture?.Tick();
+            _capture?.Tick(loading: _platform.IsHung(_launcher.GameWindow));
             if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; _quit = true; }
             if (_hidden) { _input.Events.Clear(); SDL_Delay(30); continue; }
 

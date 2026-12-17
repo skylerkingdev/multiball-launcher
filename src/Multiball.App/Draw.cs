@@ -6,7 +6,9 @@ namespace Multiball.App;
 // The built-in look (R-UI-9). Everything is drawn on each screen's upright canvas; sizes are fractions of it.
 static partial class Program
 {
-    static readonly SKColor Accent = new(235, 110, 40);
+    // The theme is grey on near black: Accent fills the selection bars (white text on it), AccentText is for text.
+    static readonly SKColor Accent = new(74, 74, 86);
+    static readonly SKColor AccentText = new(205, 205, 215);
     static readonly SKColor Dim = new(160, 160, 170);
     static int _problemCount;
 
@@ -33,16 +35,16 @@ static partial class Program
         return _images.Make(s, $"badge|{g.Id}|{size}|{color}|{g.Name}|{Details(g)}", () => Cards.WheelBadge(size, g.Name, Details(g), color));
     }
 
-    /// <summary>A game's color: its era playlist's (EM, SS, DMD) if it is in one, else its list's.</summary>
+    /// <summary>The look's color follows what is shown: the playlist's own color, else near black (All games and every list).</summary>
     static SKColor Color(Game g) =>
-        Cards.KindColor(g.List, _lib.Data.Playlists.Where(p => p.Games.Contains(g.Id) && (p.List == null || p.List == g.List)).Select(p => p.Name));
+        Cards.ThemeColor(_collections.Count > 0 ? _collections[Math.Clamp(_col, 0, _collections.Count - 1)].Playlist?.Color : null);
 
     /// <summary>The picture for a game's screen: what Multiball captured from the game, else a generated card.</summary>
     static Tex? MediaOrCard(Screen s, Game g, string type, int w, int h)
     {
         var path = _lib.FindCapture(g, type);
         if (path != null && !_images.Failed(path, w, h)) return _images.Get(s, path, w, h, (360 - s.Rotation % 360) % 360);
-        var color = Color(g);
+        var color = Cards.ThemeColor(null); // playlist colors are for the wheel badges only
         // The playfield is the backdrop behind the wheel and the name: a plain backdrop, no text to collide with.
         if (type == MediaTypes.Playfield)
             return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
@@ -73,7 +75,7 @@ static partial class Program
         {
             bool error = _toast.StartsWith('!');
             s.Fill(0, h * 0.905f, w, h * 0.045f, 0, 0, 0, 215);
-            Text(s, error ? _toast[1..] : _toast, h * 0.016f, error ? Accent : SKColors.White, w * 0.03f, h * 0.91f, w * 0.94f, h * 0.035f);
+            Text(s, error ? _toast[1..] : _toast, h * 0.016f, error ? AccentText : SKColors.White, w * 0.03f, h * 0.91f, w * 0.94f, h * 0.035f);
         }
         if (_problemCount > 0)
         {
@@ -118,7 +120,7 @@ static partial class Program
         // The badge carries the game's name, maker and year: under it, the playlist and where in it this game is.
         Text(s, header, h * 0.022f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.042f);
         Text(s, $"{_sel + 1} / {_games.Count}", h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f);
-        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, Accent, 0, h * 0.89f, w, h * 0.022f);
+        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, AccentText, 0, h * 0.89f, w, h * 0.022f);
         // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
         double hint = Now - _hintsAt;
         if (hint < HintSeconds)
