@@ -238,6 +238,10 @@ unsafe static partial class Program
             {
                 CaptureJob.CapturesSaved = false;
                 _lib.ClearMediaCache();
+                // New pictures are saved under the same names: drop the textures made from the old ones, or the
+                // wheel keeps showing those until a restart. They are made again when next drawn.
+                if (_lib.CaptureFolder is { } captures)
+                    foreach (var s in _screens) _images.Forget(s, captures);
             }
             HandleInput();
             UpdateAttract();
