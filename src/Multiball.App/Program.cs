@@ -20,6 +20,11 @@ sealed class AppSettings
     public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
+    /// <summary>
+    /// Virtual-key code that takes the running game's pictures now; 0 = none. Default 176, the media "next track" key:
+    /// pinball games do not read media keys and compact keyboards without Scroll Lock still have it (often F12).
+    /// </summary>
+    public int CaptureVirtualKey { get; set; } = 0xB0;
     /// <summary>Seconds Start or Exit must be held to open the options or the System menu.</summary>
     public double HoldSeconds { get; set; } = 0.8;
     /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
@@ -219,7 +224,9 @@ unsafe static partial class Program
             _launcher.Tick();
             _capture?.Tick(loading: _platform.IsHung(_launcher.GameWindow));
             if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; _quit = true; }
-            if (_hidden) { _input.Events.Clear(); SDL_Delay(30); continue; }
+            // A game is running: stay out of its way (below-normal priority, set when hiding), waking only often enough
+            // to catch a tap of Exit and the game's end.
+            if (_hidden) { _input.Events.Clear(); SDL_Delay(50); continue; }
 
             if (CaptureJob.CapturesSaved)
             {
@@ -677,6 +684,7 @@ unsafe static partial class Program
     static void Launch(Game game, LaunchOption? option)
     {
         _lastGameId = game.Id;
+        _launchedAt = DateTime.Now.AddSeconds(-2);
         _lastOption = option;
         Remember();
         LaunchSpec spec;
@@ -712,12 +720,14 @@ unsafe static partial class Program
             foreach (var s in _screens) s.Hide();
             _hidden = true;
             _capture?.Start();
+            StayInBackground(true);
         }
     }
 
     static void OnLaunchEnded(LaunchResult r)
     {
         var id = _lastGameId!;
+        StayInBackground(false);
         _helpers.CloseAll();
         _capture?.Finish();
         _capture = null;
@@ -745,8 +755,30 @@ unsafe static partial class Program
         Refresh(); // Recently played, Most played and hidden games change after a play
     }
 
+    /// <summary>
+    /// While a game runs Multiball must cost it nothing: below-normal priority (the game always wins the CPU), and
+    /// memory it no longer needs given back once. Normal priority again when the game ends.
+    /// </summary>
+    static void StayInBackground(bool on)
+    {
+        try
+        {
+            using var me = Process.GetCurrentProcess();
+            me.PriorityClass = on ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn($"priority: {e.Message}"); }
+        if (on)
+        {
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            Log.Info($"in the background while the game runs ({GC.GetTotalMemory(false) / (1 << 20)} MB managed)");
+        }
+    }
+
     // Exit during a game: a press asks the game to close (WM_CLOSE, forced after the recipe's CloseTimeout); holding
     // it for ForceCloseSeconds ends the game at once.
+    static bool _captureKeyWasDown;
+    static DateTime _launchedAt;
+
     static void WatchGameExit()
     {
         bool down = _platform.IsKeyDown(_settings.ExitVirtualKey);
@@ -757,6 +789,15 @@ unsafe static partial class Program
             _launcher.RequestClose();
         }
         if (!down) _gameExitHeld.Reset();
+        // The capture key: this game's pictures, taken now (the user picks a moment with the lights on and no ball in
+        // a strange place). It replaces the game's pictures and any capture still planned for this play.
+        bool cap = _settings.CaptureVirtualKey != 0 && _platform.IsKeyDown(_settings.CaptureVirtualKey);
+        if (cap && !_captureKeyWasDown && _hidden && _lastGameId != null && _lib.GetGame(_lastGameId) is { } playing)
+        {
+            _capture?.Cancel();
+            CaptureJob.TakeNow(_platform, _lib, playing, _screens, _launchedAt);
+        }
+        _captureKeyWasDown = cap;
         _gameExitWasDown = down;
         if (active && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > _settings.ForceCloseSeconds)
         {

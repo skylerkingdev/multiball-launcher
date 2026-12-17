@@ -125,6 +125,46 @@ sealed class CaptureJob
         });
     }
 
+    /// <summary>Stops this capture without saving anything (the user took the pictures by hand).</summary>
+    public void Cancel()
+    {
+        if (!Done) Log.Info($"capture {_game.Name}: planned capture dropped, the pictures were taken by hand");
+        Done = true;
+    }
+
+    /// <summary>
+    /// The capture key: one frame of every screen the game covers, now, saved over the game's pictures. Frames that are
+    /// black or flat (a screen the game left blank, exclusive full screen) are not kept.
+    /// </summary>
+    public static void TakeNow(IPlatform platform, Library lib, Game game, IEnumerable<Screen> screens, DateTime launchedAt)
+    {
+        var work = new List<(string Type, int W, int H, int Rotation, string Path, byte[] Pixels)>();
+        foreach (var s in screens)
+        {
+            var type = TypeOf(s.Role);
+            var b = s.Bounds;
+            var owner = platform.WindowProcessStartedAt(b.x + b.w / 2, b.y + b.h / 2);
+            if (owner == null || owner < launchedAt || lib.CapturePath(game, type) is not { } path) continue;
+            var px = platform.CaptureScreen(b.x, b.y, b.w, b.h);
+            if (px == null) continue;
+            var (mean, sd, _) = Stats(px);
+            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {type}: black or flat, not kept"); continue; }
+            work.Add((type, b.w, b.h, s.Rotation, path, px));
+        }
+        Log.Info($"capture key for {game.Name}: {(work.Count == 0 ? "nothing usable" : string.Join(", ", work.Select(w => w.Type)))}");
+        if (work.Count == 0) return;
+        var name = game.Name;
+        Task.Run(() =>
+        {
+            foreach (var (type, w, h, rotation, path, pixels) in work)
+            {
+                try { Save(pixels, w, h, rotation, path); Log.Info($"captured {type} still for {name} (capture key)"); }
+                catch (Exception e) { Log.Warn($"capture {name} {type} failed: {e.Message}"); }
+            }
+            CapturesSaved = true;
+        });
+    }
+
     /// <summary>Set by the saving thread; the UI clears media lookups when it sees it.</summary>
     public static volatile bool CapturesSaved;
 

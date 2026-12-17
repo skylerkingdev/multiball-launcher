@@ -161,10 +161,10 @@ function renderGames() {
   const chip = (id, name, n) => `<button class="chip ${S.list === id ? 'active' : ''}" data-list="${esc(id)}">${esc(name)}<b>${n}</b></button>`;
   const fchip = (id, name) => `<button class="chip ${S.filter === id ? 'active' : ''}" data-filter="${id}">${name}</button>`;
   main.innerHTML = `
-    <div class="chips">${chip('', 'All lists', lib.games.filter(g => !g.missing).length)}${lib.lists.map(l => chip(l.id, l.name, l.count)).join('')}</div>
-    <div class="toolbar"><input type="search" id="search" placeholder="Search games" value="${esc(S.search)}">${lib.lists.some(l => l.canAdd) ? '<button class="btn primary" data-action="addGame">Add a game</button>' : ''}</div>
+    <div class="chips">${chip('', 'All games', lib.games.filter(g => !g.missing).length)}${lib.lists.map(l => chip(l.id, l.name, l.count)).join('')}</div>
+    <div class="toolbar"><input type="search" id="search" placeholder="Search tables" value="${esc(S.search)}">${lib.lists.some(l => l.canAdd) ? '<button class="btn primary" data-action="addGame">Add a table</button>' : ''}</div>
     <div class="chips">${fchip('all', 'All')}${fchip('fav', 'Favorites')}${fchip('hidden', 'Hidden')}${lib.games.some(g => g.missing) ? fchip('missing', 'Missing files') : ''}</div>
-    <p class="muted small">${games.length} game${games.length === 1 ? '' : 's'}</p>
+    <p class="muted small">${games.length} table${games.length === 1 ? '' : 's'}</p>
     <ul class="games">${games.map(g => `
       <li class="game ${g.hidden || g.autoHidden || g.missing ? 'dim' : ''}" data-game="${esc(g.id)}">
         ${thumb(g)}
@@ -224,7 +224,7 @@ function helpersDialog(title, helpers, forGame, save) {
       <label class="field"><span>Name</span><input type="text" name="name" value="${esc(h.name)}" placeholder="e.g. Lights and feedback"></label>
       <label class="field"><span>Program</span><input type="text" name="target" value="${esc(h.target)}" placeholder="C:\\Tools\\tool.exe"></label>
       <label class="field"><span>Arguments</span><input type="text" name="arguments" value="${esc(h.arguments)}"></label>
-      <label class="switch"><span>Keep it running after the game</span><input type="checkbox" name="keepRunning" ${h.keepRunning ? 'checked' : ''}></label>
+      <label class="switch"><span>Keep it running after the table</span><input type="checkbox" name="keepRunning" ${h.keepRunning ? 'checked' : ''}></label>
       <details ${h.closeTarget ? 'open' : ''}><summary class="muted small">How to close it (optional)</summary>
         <p class="muted small">Without a close command its windows are asked to close, and it is ended if it doesn't.</p>
         <label class="field"><span>Close command</span><input type="text" name="closeTarget" value="${esc(h.closeTarget)}"></label>
@@ -233,8 +233,8 @@ function helpersDialog(title, helpers, forGame, save) {
     </div>`;
   openDialog(`
     <h2>${esc(title)}</h2>
-    <p class="muted small">Started before the game and closed after it. A program that was already running is left alone. Placeholders like {Name} work in the program and arguments.</p>
-    ${forGame ? `<label class="field"><span>This game runs</span><select name="mode">
+    <p class="muted small">Started before the table and closed after it. A program that was already running is left alone. Placeholders like {Name} work in the program and arguments.</p>
+    ${forGame ? `<label class="field"><span>This table runs</span><select name="mode">
       <option value="list" ${helpers ? '' : 'selected'}>The same as ${esc(forGame.listName)} (${forGame.listHelpers.length ? forGame.listHelpers.map(h => esc(h.name)).join(', ') : 'nothing'})</option>
       <option value="own" ${helpers ? 'selected' : ''}>Its own programs, below (none if empty)</option></select></label>` : ''}
     ${rows.map(row).join('')}
@@ -266,27 +266,27 @@ function openGame(g) {
     <div class="card">
       <label class="switch"><span>On the wheel</span><input type="checkbox" name="shown" ${g.hidden ? '' : 'checked'}></label>
       <label class="switch"><span>Favorite</span><input type="checkbox" name="favorite" ${g.favorite ? 'checked' : ''}></label>
-      <label class="switch"><span>Pictures from the game (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
-      <label class="field"><span>Take them this many seconds after the game has loaded (empty: ${g.listCaptureDelay}, the list's)</span><input type="number" name="captureDelay" min="1" max="120" step="1" value="${g.captureDelay ?? ''}" placeholder="${g.listCaptureDelay}"></label>
+      <label class="switch"><span>Pictures from the table (taken when played)</span><input type="checkbox" name="capture" ${g.noCapture ? '' : 'checked'}></label>
+      <label class="field"><span>Take them this many seconds after the table has loaded (empty: ${g.listCaptureDelay}, its game's)</span><input type="number" name="captureDelay" min="1" max="120" step="1" value="${g.captureDelay ?? ''}" placeholder="${g.listCaptureDelay}"></label>
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>
     <div class="pics">${['Playfield', 'Backglass', 'Dmd'].map(t => `
       <div class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
         <span>${t === 'Dmd' ? 'DMD' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Retake</button></div>`).join('')}</div>
-    <p class="muted small">Taken from the game the first time it is played. Retake deletes one so it is taken again next time.</p>
+    <p class="muted small">Taken from the table the first time it is played. Retake deletes one so it is taken again next time.</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
     ${g.file ? `<div class="row wrap"><button class="btn small" value="files" formnovalidate>Files</button><button class="btn small" value="addfiles" formnovalidate>Add files</button>
-      <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove game</button></div>` : ''}
-    <div class="row wrap"><span class="muted small grow">Also runs: ${(g.helpers ?? lib.lists.find(l => l.id === g.list)?.helpers ?? []).map(h => esc(h.name)).join(', ') || 'nothing'}${g.helpers ? '' : ' (from its list)'}</span>
+      <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove table</button></div>` : ''}
+    <div class="row wrap"><span class="muted small grow">Also runs: ${(g.helpers ?? lib.lists.find(l => l.id === g.list)?.helpers ?? []).map(h => esc(h.name)).join(', ') || 'nothing'}${g.helpers ? '' : ' (from its game)'}</span>
       <button class="btn small" value="helpers" formnovalidate>Programs</button></div>
     <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
     async how => {
       if (how === 'helpers') {
         const l = lib.lists.find(x => x.id === g.list);
-        setTimeout(() => helpersDialog(`Programs that run with ${g.name}`, g.helpers, { listName: l?.name ?? 'its list', listHelpers: l?.helpers ?? [] },
+        setTimeout(() => helpersDialog(`Programs that run with ${g.name}`, g.helpers, { listName: l?.name ?? 'its game', listHelpers: l?.helpers ?? [] },
           helpers => attempt(() => api('PATCH', `/api/games/${encodeURIComponent(g.id)}`, helpers ? { helpers } : { useListHelpers: true }), 'Saved')));
         return true;
       }
@@ -333,27 +333,27 @@ function renderLists() {
     <div class="card" id="wheelcard">
 
       <label class="field"><span>Menus</span><select name="menus">
-        <option value="levels" ${w.menus === 'levels' ? 'selected' : ''}>What to play → its playlists → games</option>
-        <option value="single" ${w.menus === 'single' ? 'selected' : ''}>One menu with lists and playlists</option></select></label>
-      <label class="field"><span>A list's own entry among its playlists is called</span><input type="text" name="allLabel" value="${esc(w.allLabel)}" maxlength="40"></label>
-      <label class="switch"><span>Favorites in each list</span><input type="checkbox" name="favorites" ${w.favorites ? 'checked' : ''}></label>
-      <label class="switch"><span>Recently played in each list</span><input type="checkbox" name="recentlyPlayed" ${w.recentlyPlayed ? 'checked' : ''}></label>
-      <label class="switch"><span>Most played in each list</span><input type="checkbox" name="mostPlayed" ${w.mostPlayed ? 'checked' : ''}></label>
+        <option value="levels" ${w.menus === 'levels' ? 'selected' : ''}>Game → its playlists → tables</option>
+        <option value="single" ${w.menus === 'single' ? 'selected' : ''}>One menu with games and playlists</option></select></label>
+      <label class="field"><span>A game's own entry among its playlists is called</span><input type="text" name="allLabel" value="${esc(w.allLabel)}" maxlength="40"></label>
+      <label class="switch"><span>Favorites in each game</span><input type="checkbox" name="favorites" ${w.favorites ? 'checked' : ''}></label>
+      <label class="switch"><span>Recently played in each game</span><input type="checkbox" name="recentlyPlayed" ${w.recentlyPlayed ? 'checked' : ''}></label>
+      <label class="switch"><span>Most played in each game</span><input type="checkbox" name="mostPlayed" ${w.mostPlayed ? 'checked' : ''}></label>
       <label class="field"><span>After a restart, start on</span><select name="startOn">
         <option value="last" ${w.startOn === 'last' ? 'selected' : ''}>The wheel used last</option>
         <option value="top" ${w.startOn === 'top' ? 'selected' : ''}>The first menu</option></select></label>
-      <p class="muted small" style="margin-bottom:0">A list with nothing but its own entry opens its games directly. Order lists and playlists with the arrows below.</p>
+      <p class="muted small" style="margin-bottom:0">A game with nothing but its own entry opens its tables directly. Order games and playlists with the arrows below.</p>
     </div>
     <h2>Lists</h2>
-    <p class="muted small">Each list is a kind of game with its own way to start it. Hidden lists stay here but leave the wheel.</p>
+    <p class="muted small">Each game (VPX, Pinball FX…) has its own tables and its own way to start them. Hidden games stay here but leave the wheel.</p>
     ${lib.lists.map((l, i) => `
       <div class="card">
-        <div class="row"><div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${l.count} games</div></div>
+        <div class="row"><div class="grow"><div class="title">${esc(l.name)}</div><div class="muted small">${l.count} tables</div></div>
           <button class="icon-btn" data-action="moveList" data-id="${esc(l.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
           <button class="icon-btn" data-action="moveList" data-id="${esc(l.id)}" data-dir="1" ${i === lib.lists.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
           <button class="btn small" data-action="renameList" data-id="${esc(l.id)}">Rename</button></div>
         <label class="switch"><span>On the wheel</span><input type="checkbox" data-listhide="${esc(l.id)}" ${l.hidden ? '' : 'checked'}></label>
-        <label class="switch"><span>Capture screens of games without pictures</span><input type="checkbox" data-listcapture="${esc(l.id)}" ${l.capture ? 'checked' : ''}></label>
+        <label class="switch"><span>Capture screens of tables without pictures</span><input type="checkbox" data-listcapture="${esc(l.id)}" ${l.capture ? 'checked' : ''}></label>
         <label class="switch"><span>In attract mode</span><input type="checkbox" data-listattract="${esc(l.id)}" ${l.inAttract ? 'checked' : ''}></label>
         <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
           <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
@@ -367,10 +367,10 @@ function renderLists() {
     ${[...lib.lists.map(l => l.id), null].map(listId => {
       const group = lib.playlists.filter(p => (p.list || null) === listId);
       if (!group.length) return '';
-      return `<h3>${listId ? esc(listName(listId)) : 'Across lists'}</h3>` + group.map((p, i) => `
+      return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} games</div></div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -395,9 +395,9 @@ function renderLists() {
 function renderPlaylist(p) {
   const games = p.games.map(game).filter(Boolean);
   main.innerHTML = `
-    <button class="btn small" data-action="closePlaylist">‹ Lists</button>
+    <button class="btn small" data-action="closePlaylist">‹ Games</button>
     <h2>${esc(p.name)}</h2>
-    <p class="muted small">${p.list ? esc(listName(p.list)) : 'All lists'} · ${games.length} games. Picked from All games: add games from the game page (Games → a game → Playlists).</p>
+    <p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. Picked from all tables: add tables from the table page (Tables → a table → Playlists).</p>
     <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
     <ul class="games">${games.map(g => `
       <li class="game" data-game="${esc(g.id)}">${thumb(g)}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(listName(g.list))}</div></div>
@@ -410,12 +410,12 @@ function playlistForm(p) {
     <h2>${p ? 'Playlist settings' : 'New playlist'}</h2>
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60"></label>
     <label class="field"><span>Shown</span><select name="list">
-      <option value="">With all lists</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
-    <label class="switch"><span>Own color on the cabinet (off: near black, like All games)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
+      <option value="">With all games</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
+    <label class="switch"><span>Own color on the cabinet (off: near black, like the rest)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
     <label class="field"><span>Attract mode</span><select name="attract">
-      <option value="" ${p?.inAttract == null ? 'selected' : ''}>As its list says</option>
-      <option value="always" ${p?.inAttract === true ? 'selected' : ''}>Always show its games</option>
-      <option value="never" ${p?.inAttract === false ? 'selected' : ''}>Never show its games</option></select></label>
+      <option value="" ${p?.inAttract == null ? 'selected' : ''}>As its game says</option>
+      <option value="always" ${p?.inAttract === true ? 'selected' : ''}>Always show its tables</option>
+      <option value="never" ${p?.inAttract === false ? 'selected' : ''}>Never show its tables</option></select></label>
     <label class="field"><span>Color</span><input type="color" name="color" value="${esc(p?.color || '#d06090')}"></label>
    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
@@ -445,7 +445,7 @@ const actions = {
   },
   renameList: t => {
     const l = S.library.lists.find(x => x.id === t.dataset.id);
-    openDialog(`<h2>Rename list</h2><label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(l.name)}" maxlength="60" required></label>
+    openDialog(`<h2>Rename game</h2><label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(l.name)}" maxlength="60" required></label>
       <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
       () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(l.id)}`, { name: $('#dialog-body').name.value }), 'Renamed'));
   },
@@ -520,7 +520,7 @@ function confirmDialog(title, text, yes, run, danger = false) {
 // Files upload as soon as they are chosen; once all are on the cabinet it says where each will go (the list's rules),
 // asks about files no rule covers, and places them when told to. Then the game can be test launched.
 
-const placeName = t => t === '{GameFolder}' ? "The game's folder" : t.replace('{GameFolder}', "game's folder").replace('{Rom}', '<ROM>');
+const placeName = t => t === '{GameFolder}' ? "The table's folder" : t.replace('{GameFolder}', "table's folder").replace('{Rom}', '<ROM>');
 
 function newAdd(list, gameId = null) {
   const lists = S.library.lists.filter(l => l.canAdd);
@@ -533,8 +533,8 @@ function renderAdd() {
   const lists = S.library.lists.filter(l => l.canAdd);
   const uploading = a.files.some(f => f.state !== 'ready' && f.state !== 'failed');
   main.innerHTML = `
-    <button class="btn small" data-action="closeAdd">‹ Games</button>
-    <h2>${g ? `Add files to ${esc(g.name)}` : 'Add a game'}</h2>
+    <button class="btn small" data-action="closeAdd">‹ Tables</button>
+    <h2>${g ? `Add files to ${esc(g.name)}` : 'Add a table'}</h2>
     ${a.done ? '' : `
     ${g ? '' : `<label class="field"><span>List</span><select id="addlist">${lists.map(l => `<option value="${esc(l.id)}" ${l.id === a.list ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`}
     <label class="drop" id="drop">
@@ -580,7 +580,7 @@ function planHtml(p) {
   const v = k => a.form[k] ?? p[k] ?? '';
   return `
     ${p.isNew ? `
-    <h3>The game</h3>
+    <h3>The table</h3>
     <label class="field"><span>Name</span><input type="text" data-form="name" value="${esc(v('name'))}"></label>
     <div class="row">
       <label class="field grow"><span>Manufacturer</span><input type="text" data-form="manufacturer" value="${esc(v('manufacturer'))}"></label>
@@ -611,7 +611,7 @@ function doneHtml() {
     <div class="card"><div class="title">${esc(d.queued ? 'Waiting for the game on the cabinet to end' : `${d.name ?? 'The game'} is on the cabinet`)}</div>
     <p class="muted small">${d.queued ? 'The files are placed as soon as the cabinet is back on the wheel (see Cabinet).' : d.placed != null ? `${d.placed} file(s) placed${d.archived ? `, ${d.archived} old file(s) kept in the archive` : ''}.` : ''}</p>
     ${d.gameId ? `<div id="trial">${trialHtml()}</div>` : ''}
-    <div class="row wrap">${d.gameId ? '<button class="btn" data-action="openDone">Open the game</button>' : ''}<button class="btn" data-action="addAnother">Add another</button></div></div>`;
+    <div class="row wrap">${d.gameId ? '<button class="btn" data-action="openDone">Open the table</button>' : ''}<button class="btn" data-action="addAnother">Add another</button></div></div>`;
 }
 
 function trialHtml() {
@@ -752,15 +752,15 @@ async function renderFiles() {
   if (!s.data || s.data.gameId !== s.id) {
     main.innerHTML = '<p class="muted center">Loading…</p>';
     try { s.data = await api('GET', `/api/games/${encodeURIComponent(s.id)}/files`); }
-    catch (e) { main.innerHTML = `<button class="btn small" data-action="closeFiles">‹ Games</button><p class="tag bad">${esc(e.message)}</p>`; return; }
+    catch (e) { main.innerHTML = `<button class="btn small" data-action="closeFiles">‹ Tables</button><p class="tag bad">${esc(e.message)}</p>`; return; }
     if (S.files !== s) return;
   } else s.data = await api('GET', `/api/games/${encodeURIComponent(s.id)}/files`).catch(() => s.data);
   const d = s.data, g = game(s.id);
   const main_ = g?.file?.toLowerCase();
   main.innerHTML = `
-    <button class="btn small" data-action="closeFiles">‹ Games</button>
+    <button class="btn small" data-action="closeFiles">‹ Tables</button>
     <h2>${esc(d.name)}: files</h2>
-    <p class="muted small">${d.folder ? `${esc(d.folder)}${d.ownFolder ? '' : ' (shared with other games: only this game\'s files are listed)'}` : ''}</p>
+    <p class="muted small">${d.folder ? `${esc(d.folder)}${d.ownFolder ? '' : ' (shared with other tables: only this table\'s files are listed)'}` : ''}</p>
     <ul class="files">${d.files.map(f => `
       <li><div class="grow"><div class="name">${esc(f.name)}</div><div class="muted small">${size(f.size)} · ${new Date(f.modified).toLocaleString()}</div></div>
       <a class="btn small" href="/api/games/${encodeURIComponent(s.id)}/download?path=${encodeURIComponent(f.path)}" download>Download</a>
@@ -803,7 +803,7 @@ function renderProblems() {
   const items = p.problems;
   main.innerHTML = `
     <h2>Problems</h2>
-    ${items.length ? '' : '<div class="card"><div class="title">Nothing needs you.</div><p class="muted small">Games that fail, missing screens or devices and other trouble show up here.</p></div>'}
+    ${items.length ? '' : '<div class="card"><div class="title">Nothing needs you.</div><p class="muted small">Tables that fail, missing screens or devices and other trouble show up here.</p></div>'}
     ${items.map(x => `
       <div class="card problem ${x.kind === 'repaired' ? 'repaired' : ''} ${x.seen ? '' : 'new'}">
         <div class="title">${esc(x.kind === 'repaired' ? `Repaired: ${x.title}` : x.title)}</div>
@@ -834,7 +834,7 @@ function renderCabinet() {
   main.innerHTML = `
     <div class="card">
       <div class="big-state">${esc(state)}</div>
-      <div class="muted small">${s.gameSince && s.state !== 'wheel' ? `since ${new Date(s.gameSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : `${s.games} games on the wheel`}
+      <div class="muted small">${s.gameSince && s.state !== 'wheel' ? `since ${new Date(s.gameSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : `${s.games} tables on the wheel`}
       ${s.pendingAction ? ` · ${esc(s.pendingAction.replace('-', ' '))} once the game has closed` : ''}</div>
     </div>
     <div class="actions">
@@ -850,7 +850,7 @@ function renderCabinet() {
       <dt>Multiball Launcher</dt><dd>${esc(s.version)}</dd>
       <dt>Address</dt><dd>${esc(s.address)}</dd>
       <dt>Running since</dt><dd>${new Date(s.startedAt).toLocaleString()}</dd>
-      <dt>Games</dt><dd>${s.games} on the wheel in ${s.lists} lists</dd>
+      <dt>Tables</dt><dd>${s.games} on the wheel in ${s.lists} games</dd>
     </dl>
     <p style="margin-bottom:0"><a class="btn" href="/api/report" download>Download a report</a></p></div>
     <h3>Paired devices</h3>
