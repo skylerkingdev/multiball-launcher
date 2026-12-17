@@ -26,8 +26,8 @@ static partial class Program
     sealed record Staged(string Key, string Name, long Size, string Path);
 
     /// <summary>
-    /// The files of the uploads: a zip holding a table (a .vpx, .directb2s or .vbs inside) is a bundle and is unpacked
-    /// next to the upload; any other file (including a ROM zip) is one item.
+    /// The files of the uploads: a zip holding a game file of a list, or a file a list's rules place, is a bundle and is
+    /// unpacked next to the upload; any other file (like a zip that a rule places as it is) is one item.
     /// </summary>
     static (List<Staged> Items, string? Error) StageUploads(IEnumerable<string> ids)
     {
@@ -66,21 +66,23 @@ static partial class Program
 
     static bool IsBundle(string zipPath)
     {
+        // What the lists know as their files: game files (a list's folder pattern) and files their rules place, apart
+        // from zips (a zip placed by a rule is placed whole).
+        var patterns = _lib.Data.Lists.SelectMany(l => l.Sources.Select(s => s.Pattern)
+                .Concat(l.Placement.Where(p => p.Target.Length > 0).Select(p => p.Pattern)))
+            .SelectMany(p => p.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(p => !p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
-            return zip.Entries.Any(e => e.Name.EndsWith(".vpx", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".directb2s", StringComparison.OrdinalIgnoreCase)
-                                        || e.Name.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase) || e.Name.EndsWith(".fpt", StringComparison.OrdinalIgnoreCase));
+            return zip.Entries.Any(e => e.Name.Length > 0 && patterns.Any(p => Placement.Matches(p, e.Name)));
         }
         catch (InvalidDataException) { return false; }
     }
 
+    // The {Rom} value some rules use: typed in the companion, else the name of the one zip among the files.
     static string? RomOf(IEnumerable<Staged> items)
     {
-        // A table's own script names its ROM; a single uploaded ROM zip is the next best answer.
-        foreach (var i in items.Where(i => i.Name.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase))
-                     .Concat(items.Where(i => i.Name.EndsWith(".vpx", StringComparison.OrdinalIgnoreCase))))
-            if (Placement.FindRom(i.Path) is { } rom) return rom;
         var zips = items.Where(i => i.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
         return zips.Count == 1 ? Path.GetFileNameWithoutExtension(zips[0].Name) : null;
     }
@@ -109,7 +111,16 @@ static partial class Program
 
         // Where the game's own folder is.
         var parents = new List<string> { source.Folder };
-        try { parents.AddRange(Directory.GetDirectories(source.Folder).Where(d => !source.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)).OrderBy(d => d)); }
+        // Other places a game's folder can go: grouping folders (subfolders that hold no game of their own), never another
+        // game's folder.
+        var gameDirs = _lib.Data.Games.Where(g => g.List == list.Id && g.File != null)
+            .Select(g => Path.GetDirectoryName(Path.GetFullPath(g.File!))!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            parents.AddRange(Directory.GetDirectories(source.Folder)
+                .Where(d => !source.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase) && !gameDirs.Contains(Path.GetFullPath(d)))
+                .OrderBy(d => d));
+        }
         catch (IOException) { }
         string? gameFolder, parent = null;
         string name; string? maker; int? year;
@@ -119,7 +130,7 @@ static partial class Program
             name = string.IsNullOrWhiteSpace(r.Name) ? guess.Name : r.Name.Trim();
             maker = r.Manufacturer ?? guess.Manufacturer;
             year = r.Year ?? guess.Year;
-            parent = r.Parent != null && parents.Contains(r.Parent, StringComparer.OrdinalIgnoreCase) ? r.Parent : parents.Count > 1 ? parents[1] : parents[0];
+            parent = r.Parent != null && parents.Contains(r.Parent, StringComparer.OrdinalIgnoreCase) ? r.Parent : parents[0];
             gameFolder = Path.Combine(parent, Placement.SafeName(Path.GetFileNameWithoutExtension(mainItem.Name)));
         }
         else
@@ -268,17 +279,6 @@ static partial class Program
     }
 
     // ------------------------------------------------------------------ rules
-
-    static void SeedPlacement()
-    {
-        foreach (var list in _lib.Data.Lists.Where(l => !l.PlacementSeeded && l.Sources.Count > 0))
-        {
-            list.PlacementSeeded = true;
-            if (list.Placement.Count > 0 || !_lib.Data.Recipes.TryGetValue(list.Recipe, out var recipe) || !Placement.IsVpx(recipe)) continue;
-            list.Placement.AddRange(Placement.VpxDefaults(recipe));
-            Log.Info($"list {list.Name}: starting file rules added ({list.Placement.Count})");
-        }
-    }
 
     static string? AddRule(string listId, PlacementRuleDto rule)
     {

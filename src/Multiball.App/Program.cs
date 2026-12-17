@@ -163,7 +163,6 @@ unsafe static partial class Program
         }
 
         _lib = _folder.Load();
-        SeedPlacement();
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         _folder.Save(_lib);
@@ -635,12 +634,28 @@ unsafe static partial class Program
         NextAttractGame();
     }
 
+    /// <summary>
+    /// The games attract mode cycles through: those of the lists on the wheel that have "In attract mode" on, and of
+    /// the playlists that have it on. With none, the games of the wheel being shown.
+    /// </summary>
+    static List<Game> AttractGames()
+    {
+        var games = _lib.Data.Lists.Where(l => !l.Hidden && l.InAttract).SelectMany(l => _lib.Visible(l.Id).Where(g => !g.PlaylistsOnly))
+            .Concat(_lib.Data.Playlists.Where(p => p.InAttract && (p.List == null || _lib.GetList(p.List) is { Hidden: false }))
+                .SelectMany(p => _lib.Visible(p.List, p)))
+            .Where(g => g.InAttract != false)
+            .Concat(_lib.Visible().Where(g => g.InAttract == true))
+            .Distinct().ToList();
+        return games.Count > 0 ? games : _games;
+    }
+
     static void NextAttractGame()
     {
         _attractPrev = _attractGame;
         // Attract mode shows only playfields: prefer games with a captured one (else every game's plain backdrop looks alike).
-        var shown = _games.Where(g => _lib.FindCapture(g, MediaTypes.Playfield) != null).ToList();
-        if (shown.Count == 0) shown = _games;
+        var all = AttractGames();
+        var shown = all.Where(g => _lib.FindCapture(g, MediaTypes.Playfield) != null).ToList();
+        if (shown.Count == 0) shown = all;
         var pool = shown.Count > 1 ? shown.Where(g => g != _attractGame).ToList() : shown;
         _attractGame = pool[_random.Next(pool.Count)];
         _attractAt = Now;

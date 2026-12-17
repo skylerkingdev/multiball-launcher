@@ -31,17 +31,6 @@ public class SetupTests
     }
 
     [Fact]
-    public void The_rom_is_found_in_a_table_script()
-    {
-        using var t = new TempDir();
-        var vpx = Path.Combine(t.Path, "t.vpx");
-        var bytes = new byte[5 << 20];
-        Encoding.Latin1.GetBytes("Const cGameName = \"mm_109c\"").CopyTo(bytes, (4 << 20) - 10); // across a read boundary
-        File.WriteAllBytes(vpx, bytes);
-        Assert.Equal("mm_109c", Placement.FindRom(vpx));
-    }
-
-    [Fact]
     public void A_game_owns_its_folder_only_when_alone_in_it()
     {
         using var t = new TempDir();

@@ -96,11 +96,11 @@ public sealed record GameRef(string Id, string Name);
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 
-public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement, List<Helper> Helpers);
+public sealed record ListDto(string Id, string Name, bool Hidden, int Count, bool Capture, bool CanAdd, List<PlacementRuleDto> Placement, List<Helper> Helpers, bool InAttract);
 
 public sealed record GameDto(
     string Id, string List, string Name, string? Manufacturer, int? Year, bool Hidden, bool Favorite,
-    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File, bool PlaylistsOnly, int? CaptureDelay, int ListCaptureDelay,
+    bool AutoHidden, bool Missing, bool NoCapture, int Plays, DateTime? LastPlayed, bool HasPicture, string? File, bool PlaylistsOnly, int? CaptureDelay, int ListCaptureDelay, bool? InAttract,
     /// <summary>The game's own helper programs; null: it uses its list's.</summary>
     List<Helper>? Helpers);
 
@@ -111,6 +111,7 @@ public sealed class PlaylistDto
     public string? List { get; set; }
     /// <summary>Badge color "#rrggbb" while the playlist is shown; null or "": none.</summary>
     public string? Color { get; set; }
+    public bool InAttract { get; set; }
     public List<string> Games { get; set; } = new();
 }
 
@@ -125,6 +126,8 @@ public sealed class GamePatch
     public bool? PlaylistsOnly { get; set; }
     /// <summary>Capture delay in seconds; 0 goes back to the list's.</summary>
     public int? CaptureDelay { get; set; }
+    /// <summary>"list" (follow its list and playlists), "always" or "never".</summary>
+    public string? Attract { get; set; }
     /// <summary>The game's own helper programs (an empty list: none). Ignored when UseListHelpers is set.</summary>
     public List<Helper>? Helpers { get; set; }
     /// <summary>Go back to the list's helper programs.</summary>
@@ -138,6 +141,7 @@ public sealed class ListPatch
     public bool? Hidden { get; set; }
     public string? Name { get; set; }
     public bool? Capture { get; set; }
+    public bool? InAttract { get; set; }
     /// <summary>Programs to run alongside every game of the list.</summary>
     public List<Helper>? Helpers { get; set; }
 }

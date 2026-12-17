@@ -12,6 +12,7 @@ param(
     [string]$TablesRoot = 'C:\vPinball\Tables 10.9',
     [string]$VpxExe = 'C:\dev\vpx-cabinet-plugins\vpx-test\VPinballX_BGFX64.exe',
     [string]$VpxPrefs = 'C:\dev\vpx-cabinet-plugins\vpx-test\prefs',
+    [string]$PinMame = 'C:\vPinball\VPinMAME 10.9',
     [string]$Out = (Join-Path $env:LOCALAPPDATA 'Multiball'),
     [switch]$Force
 )
@@ -57,9 +58,17 @@ $recipes = [ordered]@{
     }
 }
 
-# Stills are captured for VPX only (the user's choice for this cabinet); other games show generated cards.
+# Stills are captured for VPX only (the user's choice for this cabinet). Where files added from the companion go is
+# data too: a table's extras next to it, ROMs and colour files under PinMAME.
+$vpxRules = @(
+    [ordered]@{ pattern = '*.directb2s;*.vbs;*.ini;*.txt;*.pdf;*.md;*.xml'; target = '{GameFolder}' }
+    [ordered]@{ pattern = '*.bak;*.log;*.dmp;Thumbs.db;desktop.ini'; target = '' }
+    [ordered]@{ pattern = '*.zip'; target = (Join-Path $PinMame 'roms') }
+    [ordered]@{ pattern = '*.cRZ;*.cROM;*.pal;*.pac;*.vni'; target = (Join-Path $PinMame 'altcolor\{Rom}') }
+    [ordered]@{ pattern = '*.nv'; target = (Join-Path $PinMame 'nvram') }
+)
 $lists = @(
-    [ordered]@{ id = 'vpx'; name = 'Visual Pinball'; recipe = 'vpx'; capture = $true; captureDelay = 12
+    [ordered]@{ id = 'vpx'; name = 'Visual Pinball'; recipe = 'vpx'; capture = $true; captureDelay = 12; placement = $vpxRules
         sources = @([ordered]@{ folder = (Join-Path $TablesRoot 'VPX'); pattern = '*.vpx'; exclude = @('medias', 'medias-off') }) }
     [ordered]@{ id = 'pinball-fx'; name = 'Pinball FX'; recipe = 'pinball-fx'; capture = $false }
     [ordered]@{ id = 'pinball-fx-classic'; name = 'Pinball FX Classic'; recipe = 'pinball-fx-classic'; capture = $false }
