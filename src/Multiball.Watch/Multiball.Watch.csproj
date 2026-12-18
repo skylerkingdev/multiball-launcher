@@ -6,6 +6,9 @@
     <AssemblyName>multiball-watch</AssemblyName>
     <RootNamespace>Multiball.Watch</RootNamespace>
     <ApplicationIcon>..\multiball.ico</ApplicationIcon>
+    <!-- The program is in English: publish leaves out the WinForms translations (13 language folders, about 8.7 MB).
+         WinForms' own messages, such as its error dialog, are then in English on every Windows. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />

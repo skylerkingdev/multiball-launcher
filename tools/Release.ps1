@@ -45,7 +45,8 @@ function Get-AssetLabel([string]$name) {
 $root = Split-Path $PSScriptRoot -Parent
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe' }
-$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version
+# Directory.Build.props has more than one PropertyGroup: only one holds the version (the others give $null here).
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$version' in Directory.Build.props is not x.y.z" }
 $keys = Join-Path $root 'keys'
 if (-not (Test-Path (Join-Path $keys 'update-signing.pem'))) { throw "no release key in $keys (update-signing.pem): restore it from your backup" }
