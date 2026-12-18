@@ -17,8 +17,11 @@ static partial class Program
 
     static bool MouseActive => _settings.Desktop && !_hidden && _launcher.State == LaunchState.Idle && _input.Learner == null;
 
-    /// <summary>A link drawn on a screen (canvas coordinates) and when: the companion address on the "no games yet" page.</summary>
-    sealed record Link(Screen Screen, SKRect Rect, double DrawnAt);
+    /// <summary>
+    /// A link drawn on a screen (canvas coordinates) and when: the companion address on the "no games yet" page, or in
+    /// a menu (Pair a phone or computer, Status and upkeep).
+    /// </summary>
+    sealed record Link(Screen Screen, SKRect Rect, double DrawnAt, bool InMenu = false);
     static Link? _link;
     static bool _onLink;
     static unsafe SDL_Cursor* _hand;
@@ -26,7 +29,8 @@ static partial class Program
     /// <summary>Whether a mouse position (window coordinates) is on the link drawn a moment ago, with no menu over it.</summary>
     static unsafe bool OnLink(SDL_WindowID window, float x, float y)
     {
-        if (_link is not { } l || Now - l.DrawnAt > 0.5 || _menus.Count > 0 || l.Rect.IsEmpty) return false;
+        // A page's link under an open menu is covered; a menu's own link is the one drawn last, on top.
+        if (_link is not { } l || Now - l.DrawnAt > 0.5 || (_menus.Count > 0) != l.InMenu || l.Rect.IsEmpty) return false;
         var s = l.Screen;
         if (s.Window == null || SDL_GetWindowID(s.Window) != window || s.Rotation != 0) return false;
         float rx, ry;

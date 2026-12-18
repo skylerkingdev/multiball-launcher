@@ -223,7 +223,19 @@ static partial class Program
         float y = py + pad * 0.5f + titleH;
         foreach (var line in lines)
         {
-            Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
+            int at = line.IndexOf("http://", StringComparison.Ordinal);
+            if (at >= 0 && _settings.Desktop && s.Rotation == 0)
+            {
+                // In a window the companion's address is a link, as on the "no games yet" page (Mouse.cs).
+                float x = px + pad;
+                var before = line[..at];
+                if (before.Trim().Length > 0) x = Text(s, before, h * 0.0145f, Dim, x, y, pw - 2 * pad, lineH * 0.9f, align: 0).Right + h * 0.006f;
+                else x += before.Length * h * 0.005f;
+                var r = Text(s, line[at..], h * 0.0145f, LinkColor, x, y, px + pw - pad - x, lineH * 0.9f, align: 0);
+                if (!r.IsEmpty) s.Fill(r.Left, r.Bottom - h * 0.001f, r.Width, Math.Max(1, h * 0.001f), LinkColor.Red, LinkColor.Green, LinkColor.Blue, 255);
+                _link = new(s, r, Now, InMenu: true);
+            }
+            else Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
             y += lineH;
         }
         if (lines.Count > 0) y += pad * 0.3f;
