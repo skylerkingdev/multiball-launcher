@@ -67,18 +67,47 @@ public static class Firewall
     }
 
     /// <summary>
-    /// Lets the program take connections on every network: removes its inbound rules (a block rule left by a
-    /// dismissed prompt would win over any allow rule) and adds one allow rule. Windows asks for permission (UAC).
-    /// Returns null when done, or why not.
+    /// Lets the program take connections on every network type, from the local subnet only: removes its inbound rules
+    /// (a block rule left by a dismissed prompt would win over any allow rule) and adds one allow rule. Windows asks
+    /// for permission (UAC). Returns null when done, or why not. An older rule without the subnet limit is left as it
+    /// is until this runs again.
     /// </summary>
     public static string? Allow(string exe, string ruleName = "Multiball Launcher")
     {
         var q = '"';
-        var args = $"/c netsh advfirewall firewall delete rule name=all dir=in program={q}{exe}{q} >nul & " +
-                   $"netsh advfirewall firewall add rule name={q}{ruleName}{q} dir=in action=allow program={q}{exe}{q} protocol=tcp profile=any enable=yes";
+        var netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
+        var args = $"/s /c {q}{q}{netsh}{q} advfirewall firewall delete rule name=all dir=in program={q}{exe}{q} >nul & " +
+                   $"{q}{netsh}{q} advfirewall firewall add rule name={q}{ruleName}{q} dir=in action=allow program={q}{exe}{q} protocol=tcp profile=any remoteip=localsubnet enable=yes{q}";
+        return RunElevated(args);
+    }
+
+    /// <summary>Removes the rule with this name (one UAC prompt). Null when done, or why not.</summary>
+    public static string? Remove(string ruleName = "Multiball Launcher")
+    {
+        var q = '"';
+        var netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
+        return RunElevated($"/s /c {q}{q}{netsh}{q} advfirewall firewall delete rule name={q}{ruleName}{q} dir=in{q}");
+    }
+
+    /// <summary>Whether an inbound rule with this name is in the firewall (read from the registry, no admin).</summary>
+    public static bool HasRule(string ruleName = "Multiball Launcher")
+    {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("cmd.exe", args) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+            using var rules = Registry.LocalMachine.OpenSubKey(Policy + @"\FirewallRules");
+            if (rules == null) return false;
+            return rules.GetValueNames().Any(n => (rules.GetValue(n) as string ?? "").Split('|')
+                .Any(p => p.Equals("Name=" + ruleName, StringComparison.OrdinalIgnoreCase)));
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return false; }
+    }
+
+    static string? RunElevated(string args)
+    {
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(cmd, args) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
             if (p == null) return "Windows did not start the firewall change.";
             if (!p.WaitForExit(30000)) return "The firewall change did not finish.";
             return p.ExitCode == 0 ? null : $"The firewall change failed (code {p.ExitCode}).";

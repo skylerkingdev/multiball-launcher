@@ -78,7 +78,7 @@ begin
 end;
 
 { Windows Firewall: one allow rule for the installed program, on every network type (Windows calls new home networks
-  Public). Any rule left by a cancelled firewall prompt is removed first: a block rule would win. Needs admin, so
+  Public), for devices on the local subnet only. Any rule left by a cancelled firewall prompt is removed first: a block rule would win. Needs admin, so
   Windows asks (UAC); the rest of the setup does not. }
 procedure AllowThroughFirewall;
 var
@@ -87,7 +87,7 @@ var
 begin
   Exe := ExpandConstant('{localappdata}\Multiball\app\current\multiball.exe');
   Params := '/c netsh advfirewall firewall delete rule name=all dir=in program="' + Exe + '" >nul & ' +
-    'netsh advfirewall firewall add rule name="Multiball Launcher" dir=in action=allow program="' + Exe + '" protocol=tcp profile=any enable=yes';
+    'netsh advfirewall firewall add rule name="Multiball Launcher" dir=in action=allow program="' + Exe + '" protocol=tcp profile=any remoteip=localsubnet enable=yes';
   if not ShellExec('runas', ExpandConstant('{cmd}'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
     MsgBox('Windows did not let phones connect (' + SysErrorMessage(Code) + '). You can do it later on the cabinet: System > Settings > Let phones connect.', mbInformation, MB_OK);
 end;

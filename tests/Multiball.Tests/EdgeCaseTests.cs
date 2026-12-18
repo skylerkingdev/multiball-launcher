@@ -24,6 +24,10 @@ public class FirewallTests
     }
 
     [Fact]
+    public void A_rule_limited_to_the_local_subnet_still_allows() =>
+        Assert.Equal(Firewall.State.Allowed, Firewall.Evaluate(new[] { Rule("Allow", "RA4=LocalSubnet|RA6=LocalSubnet|") }, Exe));
+
+    [Fact]
     public void Private_only_is_not_enough_because_new_networks_are_public() =>
         Assert.Equal(Firewall.State.NoRule, Firewall.Evaluate(new[] { Rule("Allow", "Profile=Private|") }, Exe));
 

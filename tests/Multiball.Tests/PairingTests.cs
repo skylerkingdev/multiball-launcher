@@ -148,6 +148,21 @@ public class PairingTests : IDisposable
     public void HostCheckAcceptsOnlyThisPc(string? host, bool ok) => Assert.Equal(ok, HostCheck.Allowed(host, "CABINET"));
 
     [Fact]
+    public void ADeviceNotSeenFor90DaysIsRefusedAndRemoved()
+    {
+        var p = New();
+        var old = p.Pair(p.NewCode(), "Old phone", null)!.Value;
+        _now += TimeSpan.FromDays(60);
+        var recent = p.Pair(p.NewCode(), "Tablet", null)!.Value;
+        _now += TimeSpan.FromDays(31); // the old one: 91 days unseen; the recent one: 31
+        Assert.Null(p.Check(old.Token, null));
+        Assert.NotNull(p.Check(recent.Token, null));
+        var stored = New();
+        Assert.Equal(new[] { "Tablet" }, stored.Devices().Select(d => d.Name));
+        Assert.DoesNotContain(old.Device.Id, File.ReadAllText(Store));
+    }
+
+    [Fact]
     public void DevicesSurviveARestartAndCanBeRemoved()
     {
         var p = New();

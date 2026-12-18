@@ -171,6 +171,11 @@ public sealed class Pairing
             var d = _data.Devices.FirstOrDefault(x => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(x.TokenHash), Encoding.ASCII.GetBytes(hash)));
             if (d == null) return null;
             var now = _now();
+            if (Unused(d, now))
+            {
+                PruneUnused(now);
+                return null;
+            }
             if (d.LastSeen == null || now - d.LastSeen > TimeSpan.FromMinutes(5) || d.LastAddress != address)
             {
                 d.LastSeen = now;
@@ -181,7 +186,29 @@ public sealed class Pairing
         }
     }
 
-    public List<PairedDevice> Devices() { lock (_gate) return _data.Devices.Select(d => d).ToList(); }
+    public List<PairedDevice> Devices()
+    {
+        lock (_gate)
+        {
+            PruneUnused(_now());
+            return _data.Devices.Select(d => d).ToList();
+        }
+    }
+
+    /// <summary>A device not seen for <see cref="DeviceUnusedLimit"/> has to pair again.</summary>
+    static bool Unused(PairedDevice d, DateTime now) => now - (d.LastSeen ?? d.Created) > DeviceUnusedLimit;
+
+    void PruneUnused(DateTime now)
+    {
+        var old = _data.Devices.Where(d => Unused(d, now)).ToList();
+        if (old.Count == 0) return;
+        foreach (var d in old)
+        {
+            _data.Devices.Remove(d);
+            Log.Info($"device {d.Id} removed: not seen for {DeviceUnusedLimit.TotalDays:0} days");
+        }
+        _store.Save(_data);
+    }
 
     public bool Remove(string id)
     {
