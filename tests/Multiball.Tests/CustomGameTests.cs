@@ -72,6 +72,21 @@ public class CustomGameTests
         Assert.Equal("D:\\x", Assert.Single(one.Sources).Folder);
     }
 
+    [Fact]
+    public void Removing_a_game_takes_its_entries_playlists_and_own_setup()
+    {
+        var lib = new LibraryData();
+        var a = CustomGames.Create(lib, new CustomGameSpec("A", "a.exe", Entries: "One\nTwo"));
+        var b = CustomGames.Create(lib, new CustomGameSpec("B", "b.exe", Entries: "Three"));
+        lib.Playlists.Add(new Playlist { Id = "mine", List = a.Id, Games = { "a:one" } });
+        lib.Playlists.Add(new Playlist { Id = "across", Games = { "a:two", "b:three" } });
+        Assert.Equal(2, CustomGames.Remove(lib, a));
+        Assert.Equal(new[] { "b:three" }, lib.Games.Select(g => g.Id));
+        Assert.Equal(new[] { "b:three" }, Assert.Single(lib.Playlists).Games);
+        Assert.False(lib.Recipes.ContainsKey(a.Recipe));
+        Assert.True(lib.Recipes.ContainsKey(b.Recipe));
+    }
+
     [Theory]
     [InlineData("", "x.exe", null, null)]
     [InlineData("A", " ", null, null)]

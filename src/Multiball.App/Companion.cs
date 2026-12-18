@@ -467,6 +467,19 @@ unsafe static partial class Program
             return null;
         });
 
+        public Task<string?> RemoveList(string listId) => _main.Run<string?>(() =>
+        {
+            if (_lib.GetList(listId) is not { } list) return "No such game.";
+            if (_launcher.State != LaunchState.Idle || _hidden) return "A game is running: try again when the cabinet is back on the wheel.";
+            if (_batch != null) return "A picture run is going: try again after it.";
+            int n = CustomGames.Remove(_lib.Data, list);
+            _folder.Save(_lib);
+            Log.Info($"companion: {list.Name} removed ({n} tables; no files deleted)");
+            _view = View.Kinds; // the wheel may have been this game's
+            Refresh();
+            return null;
+        });
+
         public Task<ControlsDto> Controls() => _main.Run(Program.ControlsDto);
         public Task<string?> LearnControl(string button) => _main.Run(() => Program.LearnFromCompanion(button));
         public Task<string?> RemoveControl(string button, string input) => _main.Run(() =>

@@ -91,6 +91,21 @@ public static class CustomGames
         return null;
     }
 
+    /// <summary>
+    /// Takes a game (list) out of the library: its entries, its own playlists, its entries in other playlists, and its
+    /// launch setup unless another game uses it. Files on disk are never touched. Returns the number of entries removed.
+    /// </summary>
+    public static int Remove(LibraryData lib, GameList list)
+    {
+        var ids = lib.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)).Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        lib.Games.RemoveAll(g => ids.Contains(g.Id));
+        lib.Playlists.RemoveAll(p => p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase));
+        foreach (var p in lib.Playlists) p.Games.RemoveAll(ids.Contains);
+        lib.Lists.Remove(list);
+        if (!lib.Lists.Any(l => l.Recipe.Equals(list.Recipe, StringComparison.OrdinalIgnoreCase))) lib.Recipes.Remove(list.Recipe);
+        return ids.Count;
+    }
+
     static Recipe Clone(Recipe r) =>
         System.Text.Json.JsonSerializer.Deserialize<Recipe>(System.Text.Json.JsonSerializer.Serialize(r))!;
 

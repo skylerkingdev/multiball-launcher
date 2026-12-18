@@ -69,6 +69,8 @@ public interface ICompanionBackend
     Task<string?> RemoveControl(string button, string input);
     Task<string?> ResetControls();
     Task<string?> SaveListSetup(string listId, ListSetup setup);
+    /// <summary>Takes a game (list) and its tables out of Multiball; no files are deleted.</summary>
+    Task<string?> RemoveList(string listId);
     /// <summary>An existing game follows a profile (Profile null: stops following).</summary>
     Task<string?> LinkProfile(string listId, ProfileUse use);
     /// <summary>The game takes its profile's current launch setup.</summary>

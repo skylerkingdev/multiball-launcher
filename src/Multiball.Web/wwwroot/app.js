@@ -429,7 +429,8 @@ function renderLists() {
         <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
           <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
         <div class="row"><div class="grow muted small">How it starts, and where its tables come from</div>
-          <button class="btn small" data-action="editSetup" data-id="${esc(l.id)}">Setup</button></div>
+          <button class="btn small" data-action="editSetup" data-id="${esc(l.id)}">Setup</button>
+          <button class="btn small danger" data-action="removeList" data-id="${esc(l.id)}">Remove</button></div>
         <div class="row"><div class="grow muted small">${l.profile
             ? `Follows the ${esc(l.profileName ?? l.profile)} profile${l.profileName ? '' : ' (not on this cabinet)'}: new tables arrive by themselves`
             : 'Follows no profile'}</div>
@@ -600,6 +601,11 @@ const actions = {
     };
   },
   addCustom: name => setupDialog(null, { name: name ?? '', startTimeout: 60, pattern: '*.*' }),
+  removeList: t => {
+    const l = S.library.lists.find(x => x.id === t.dataset.id);
+    confirmDialog(`Remove ${l.name}?`, `${l.name} and its ${l.count} tables leave Multiball Launcher, with its own playlists. No files are deleted: the program, its tables and ROMs stay where they are, and you can add it again with Add a game.`,
+      'Remove', () => attempt(() => api('DELETE', `/api/lists/${encodeURIComponent(l.id)}`), `${l.name} removed`), true);
+  },
   editSetup: async t => {
     const l = S.library.lists.find(x => x.id === t.dataset.id);
     let s;
