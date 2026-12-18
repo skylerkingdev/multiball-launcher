@@ -20,6 +20,8 @@ reliably.
   Restart or shut down the cabinet from the wheel.
 - **Any game.** Visual Pinball X, Pinball FX, Pinball FX Classic and Pinball FX Midnight are built in. Anything else
   (another emulator, a Steam game, any program) can be added.
+- **Playlists that fill themselves.** Every game gets Favorites, Recently played and Most played, kept up to date as
+  you play. Make your own playlists too.
 - **Managed from your phone or computer.** Make playlists, hide tables and see what is running, from any browser on
   your network.
 - **File transfer built in.** Send a table, its ROM and backglass, or a zip of all of them, from your phone or
