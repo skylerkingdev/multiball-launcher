@@ -473,8 +473,9 @@ unsafe static partial class Program
     {
         var events = _input.Events.ToList();
         _input.Events.Clear();
-        foreach (var (act, g) in events)
+        foreach (var (pressed, g) in events)
         {
+            var act = pressed;
             // A picture run owns the cabinet: Exit stops it, other buttons do nothing (they could start a game).
             if (_batch != null)
             {
