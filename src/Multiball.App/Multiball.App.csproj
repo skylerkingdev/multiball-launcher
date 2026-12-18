@@ -18,6 +18,14 @@
     <EmbeddedResource Include="..\..\publish\profiles-bundle\multiball-profiles.json" LogicalName="multiball-profiles.json"
                       Condition="Exists('..\..\publish\profiles-bundle\multiball-profiles.json')" />
   </ItemGroup>
+  <!-- SkiaSharp's native package puts libSkiaSharp.pdb (about 96 MB, a quarter of the release zip) beside
+       libSkiaSharp.dll. Nothing loads it: it only helps a native debugger. Publish leaves it out; builds keep it.
+       Our own symbols are embedded in the assemblies (Publish.ps1, DebugType=embedded) and are not affected. -->
+  <Target Name="LeaveOutSkiaSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
     <ProjectReference Include="..\Multiball.Launch\Multiball.Launch.csproj" />
