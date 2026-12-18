@@ -28,6 +28,8 @@ sealed class AppSettings
     /// Exit key does. Off by default: then nothing of ours touches the controllers during a game.
     /// </summary>
     public bool PadExitInGames { get; set; }
+    /// <summary>A tap of Exit closes a running game. Off (the default): Exit is held to close it, and a tap is the game's.</summary>
+    public bool ExitTapClosesGames { get; set; }
     /// <summary>The companion was opened in the browser at a first desktop start (done once).</summary>
     public bool CompanionOpened { get; set; }
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
@@ -994,8 +996,8 @@ unsafe static partial class Program
         }
     }
 
-    // Exit during a game: a press asks the game to close (WM_CLOSE, forced after the recipe's CloseTimeout); holding
-    // it for ForceCloseSeconds ends the game at once.
+    // Exit during a game: held ExitHoldSeconds (or tapped, if set so) it asks the game to close (WM_CLOSE, forced
+    // after the recipe's CloseTimeout); held ForceCloseSeconds more, it ends the game at once.
     static bool _captureKeyWasDown;
     static DateTime _launchedAt;
     // What the capture key did during this play (the last press), told back on the wheel: nothing can be shown over a
@@ -1028,6 +1030,8 @@ unsafe static partial class Program
     static string PadExitName() => Controllers.Label(PadExitInputs().First()) ?? "View";
 
     const double PadExitHoldSeconds = 1.5;
+    const double ExitHoldSeconds = 1;
+    static bool _exitFired;
     static readonly Stopwatch _padExitHeld = new();
     static bool _padExitFired;
 
@@ -1055,13 +1059,18 @@ unsafe static partial class Program
                 _padExitHeld.Reset();
             }
         }
-        if (active && down && !_gameExitWasDown)
+        // The Exit key: held for ExitHoldSeconds it asks the game to close (a tap is left to the game: Esc is often its
+        // menu), or at once if a tap closes games; held ForceCloseSeconds more, the game is ended.
+        if (active && down && !_gameExitWasDown) { _gameExitHeld.Restart(); _exitFired = false; }
+        double needed = _settings.ExitTapClosesGames ? 0 : ExitHoldSeconds;
+        if (active && down && !_exitFired && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds >= needed)
         {
-            _gameExitHeld.Restart();
+            _exitFired = true;
+            Log.Info(needed > 0 ? $"Exit held {needed:0.#} s: closing the game" : "Exit pressed: closing the game");
             _launcher.RequestClose();
             if (_batch != null) StopBatch("Exit pressed during a table");
         }
-        if (!down) _gameExitHeld.Reset();
+        if (!down) { _gameExitHeld.Reset(); _exitFired = false; }
         // The capture key: this game's pictures, taken now (the user picks a moment with the lights on and no ball in
         // a strange place). It replaces the game's pictures and any capture still planned for this play.
         bool cap = _settings.CaptureVirtualKey != 0 && _platform.IsKeyDown(_settings.CaptureVirtualKey);
@@ -1074,7 +1083,7 @@ unsafe static partial class Program
         }
         _captureKeyWasDown = cap;
         _gameExitWasDown = down;
-        if (active && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > _settings.ForceCloseSeconds)
+        if (active && _exitFired && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > needed + _settings.ForceCloseSeconds)
         {
             _launcher.ForceClose($"Exit held {_settings.ForceCloseSeconds} s");
             _gameExitHeld.Reset();

@@ -157,8 +157,9 @@ back to the originals. Controller axes (sticks aside, nudge sensors and plungers
 In desktop mode the mouse works too: scroll moves, click plays (hold: options), right-click goes back (hold: System
 menu).
 
-During a game, Exit (the Esc key) asks the game to close (forced after the recipe's close timeout); holding it 3 s
-ends it at once. Controllers are not read during games, so the game has them to itself, unless Controls → **Gamepad
+During a game, holding Exit (the Esc key) for a second asks the game to close (forced after the recipe's close
+timeout); holding it 3 s more ends it at once. A tap of Exit goes to the game (Esc is often its menu), unless Controls →
+**Exit closes games** is set to tap. Controllers are not read during games, so the game has them to itself, unless Controls → **Gamepad
 closes games** is on: then holding the pad's View (Share) button 1.5 s closes the game the same way.
 
 ## Desktop and cabinet modes

@@ -482,7 +482,9 @@ unsafe static partial class Program
         });
 
         public Task<ControlsDto> Controls() => _main.Run(Program.ControlsDto);
-        public Task<string?> SetControlOptions(ControlOptionsDto o) => _main.Run(() => Program.SetPadExitInGames(o.PadExitInGames));
+        public Task<string?> SetControlOptions(ControlOptionsDto o) => _main.Run(() =>
+            (o.PadExitInGames is { } pad ? Program.SetPadExitInGames(pad) : null)
+            ?? (o.ExitTap is { } tap ? Program.SetExitTap(tap) : null));
         public Task<string?> LearnControl(string button) => _main.Run(() => Program.LearnFromCompanion(button));
         public Task<string?> RemoveControl(string button, string input) => _main.Run(() =>
             Enum.TryParse<Act>(button, true, out var a) ? Program.RemoveBinding(a, input) : "No such button.");

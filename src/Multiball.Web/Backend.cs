@@ -163,8 +163,10 @@ public sealed record ProfileDto(string Id, string Name, string Description, bool
 /// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
 /// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>
 /// <param name="PadExitName">that button's name on the pad used last ("View", "Share"...)</param>
-public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning, bool PadExitInGames, string PadExitName);
-public sealed record ControlOptionsDto(bool PadExitInGames);
+/// <param name="ExitTap">a tap of Exit closes a game (off: Exit must be held, and a tap is the game's)</param>
+public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning, bool PadExitInGames, string PadExitName, bool ExitTap);
+/// <summary>The options to change; those left out stay as they are.</summary>
+public sealed record ControlOptionsDto(bool? PadExitInGames, bool? ExitTap);
 public sealed record ControlDto(string Id, string Name, List<InputDto> Inputs);
 public sealed record InputDto(string Name, string Label);
 

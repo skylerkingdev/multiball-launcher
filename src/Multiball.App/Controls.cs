@@ -13,6 +13,8 @@ static partial class Program
     static Menu ControlsMenu()
     {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
+        items.Add(new MenuItem(() => $"Exit closes games:  {(_settings.ExitTapClosesGames ? "tap" : $"hold {ExitHoldSeconds:0} s")}",
+            () => SetExitTap(!_settings.ExitTapClosesGames)));
         items.Add(new MenuItem(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
             () => SetPadExitInGames(!_settings.PadExitInGames)));
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
@@ -96,7 +98,19 @@ static partial class Program
     public static Multiball.Web.ControlsDto ControlsDto() => new(
         Enum.GetValues<Act>().Select(a => new Multiball.Web.ControlDto(a.ToString(), Input.ActName(a),
             Bindings(a).Select(n => new Multiball.Web.InputDto(n, Input.Pretty(n))).ToList())).ToList(),
-        Controllers.Connected(), _learning?.ToString(), _settings.PadExitInGames, PadExitName());
+        Controllers.Connected(), _learning?.ToString(), _settings.PadExitInGames, PadExitName(), _settings.ExitTapClosesGames);
+
+    /// <summary>
+    /// How Exit closes a running game: held for ExitHoldSeconds (the default: a tap is the game's own, Esc in VPX
+    /// opens its menu) or tapped.
+    /// </summary>
+    public static string? SetExitTap(bool tap)
+    {
+        if (_settings.ExitTapClosesGames == tap) return null;
+        _settings.ExitTapClosesGames = tap;
+        SaveControls(tap ? "a tap of Exit closes games" : "holding Exit closes games (a tap is the game's)");
+        return null;
+    }
 
     /// <summary>
     /// Gamepads read during games (holding View/Back closes the game) or not. Applies at once, a running game
