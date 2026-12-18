@@ -783,7 +783,7 @@ unsafe static partial class Program
             new MenuItem(() => Updater.Ready is { } v ? $"Install {v} now" : Updater.Checking ? "Checking…" : "Check now", () =>
             {
                 if (Updater.Ready != null) { Updater.InstallNow = true; _menus.Clear(); }
-                else if (!Updater.Checking) { Updater.CheckSoon(Now); ProfileUpdates.CheckSoon(Now); }
+                else if (!Updater.Checking) { Updater.CheckSoon(Now, asked: true); ProfileUpdates.CheckSoon(Now); }
             }, can),
             new MenuItem("Back", null),
         });
@@ -808,7 +808,7 @@ unsafe static partial class Program
             {
                 "early" => "Early: new versions install as soon as they are out",
                 "off" => "Off: no updates (change it in the companion, Cabinet page)",
-                _ => "Stable: new versions install once they have been out for 2 days",
+                _ => "Stable: new versions install once they have been out for 2 days (Check now gets the newest)",
             });
             if (Updater.Message is { } msg) lines.Add(msg);
             if (problem is { } p) lines.Add($"Problem: {p.Text}");

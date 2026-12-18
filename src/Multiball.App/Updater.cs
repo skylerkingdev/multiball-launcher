@@ -58,8 +58,16 @@ static class Updater
 
     public static string Ring() => _settings.UpdateRing?.ToLowerInvariant() is "early" or "off" ? _settings.UpdateRing.ToLowerInvariant() : "stable";
 
-    /// <summary>Asks for a check now (from the companion).</summary>
-    public static void CheckSoon(double now) => _nextCheck = now;
+    /// <summary>
+    /// Asks for a check now. A person asking (Check now, on the wheel or in the companion) gets the newest version
+    /// whatever the ring: the stable ring's wait is for updates nobody asked for.
+    /// </summary>
+    public static void CheckSoon(double now, bool asked = false)
+    {
+        _nextCheck = now;
+        if (asked) _asked = true;
+    }
+    static volatile bool _asked;
 
     /// <summary>Every frame on the wheel. True: an update was switched in and the app must restart now.</summary>
     public static bool Tick(double now, Func<double, bool> idleFor)
@@ -70,7 +78,8 @@ static class Updater
         if (Ready == null && !Checking && now >= _nextCheck)
         {
             _nextCheck = now + CheckEverySeconds;
-            bool early = Ring() == "early";
+            bool early = Ring() == "early" || _asked;
+            _asked = false;
             _work = Task.Run(() => CheckAsync(early));
         }
         if (Ready == null || !_confirmed || !(InstallNow || idleFor(IdleSeconds))) return false;

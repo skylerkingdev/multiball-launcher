@@ -558,7 +558,7 @@ unsafe static partial class Program
 
         public Task<UpdateDto> CheckUpdates() => _main.Run(() =>
         {
-            Updater.CheckSoon(Now);
+            Updater.CheckSoon(Now, asked: true);
             ProfileUpdates.CheckSoon(Now);
             return UpdateInfo() with { Checking = Updater.Installed && Updater.Ring() != "off" };
         });
