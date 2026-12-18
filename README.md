@@ -35,6 +35,11 @@ reliably.
 
 1. Run `MultiballLauncherSetup.exe`. If Windows warns about it (*Windows protected your PC*), choose
    **More info → Run anyway**. Windows then asks once whether phones and other computers may connect: say yes.
+
+   On Windows 11 with **Smart App Control** on, the setup is blocked instead and there is no *Run anyway*: Multiball
+   Launcher is a free hobby project and is not code-signed. It runs only with Smart App Control off (**Windows
+   Security → App & browser control → Smart App Control settings**). On some versions of Windows 11 it cannot be
+   turned back on without reinstalling Windows, so decide before you switch it off.
 2. Open **Multiball Launcher (cabinet)** or **Multiball Launcher (desktop)** from the Start menu. Cabinet fills the
    playfield, backglass and DMD screens and can start with Windows; desktop is a window.
 3. The wheel shows an address. Open it on a phone or computer on the same network (in desktop mode, click it), pair
