@@ -36,7 +36,7 @@ public static class Interactions
 
     public static void MapInteractions(this WebApplication app) => app.MapPost("/interactions", HandleAsync);
 
-    static async Task<IResult> HandleAsync(HttpContext ctx, BotOptions options, LatestRelease latest, StateStore store, TimeProvider clock)
+    static async Task<IResult> HandleAsync(HttpContext ctx, BotOptions options, LatestRelease latest, StateStore store, IDiscordApi discord, TimeProvider clock)
     {
         if (!options.Enabled) return Results.NotFound();
         // anyone can call this address: refuse big bodies before buffering them (Discord's are a few KB)
@@ -60,24 +60,56 @@ public static class Interactions
             var perms = ulong.TryParse(interaction["member"]?["permissions"]?.GetValue<string>(), NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0;
             if ((perms & (Administrator | ManageGuild)) == 0) return Reply("Only server managers can change this.");
             var picked = sub["options"]?.AsArray().FirstOrDefault(o => o?["name"]?.GetValue<string>() == "info")?["value"]?.GetValue<string>();
-            return Reply(await SetChannelAsync(store, options, picked, ctx.RequestAborted));
+            return Reply(await SetChannelAsync(store, options, picked, discord, latest.Current, ctx.RequestAborted));
         }
         return Reply("Unknown command.");
     }
 
     /// <summary>/multiball-admin channel: shows the info channel, or sets it (remembered in the bot's state).</summary>
-    internal static Task<string> SetChannelAsync(StateStore store, BotOptions options, string? picked, CancellationToken ct) =>
-        store.UseAsync(state =>
+    /// The first time a channel is chosen (or a different one), the "How Multiball works" card is posted there, which
+    /// also shows at once whether the bot may post in it.
+    internal static Task<string> SetChannelAsync(StateStore store, BotOptions options, string? picked, IDiscordApi discord, Release? latest, CancellationToken ct) =>
+        store.UseAsync(async state =>
         {
             if (picked == null)
-                return Task.FromResult((state.ChannelId ?? options.ChannelId) is { } c
+                return (state.ChannelId ?? options.ChannelId) is { } c
                     ? $"New releases and game news are posted in <#{c}>."
-                    : "No info channel yet: pick one with `/multiball-admin channel info:`.");
+                    : "No info channel yet: pick one with `/multiball-admin channel info:`.";
+            if (state.GuideChannel != picked)
+            {
+                try { await discord.PostMessageAsync(picked, Guide(options, latest), ct); }
+                catch (DiscordRestException e) when (e.Status is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+                {
+                    return $"The bot can't post in <#{picked}>: give it View Channel and Send Messages there, then try again. Nothing was changed.";
+                }
+                state.GuideChannel = picked;
+            }
             state.ChannelId = picked;
             store.Save(state);
-            return Task.FromResult($"New releases and game news will be posted in <#{picked}>. " +
-                                   "The bot needs View Channel and Send Messages there.");
+            return $"New releases and game news will be posted in <#{picked}>.";
         }, ct);
+
+    /// <summary>The "How Multiball works" card for the info channel.</summary>
+    internal static System.Text.Json.Nodes.JsonObject Guide(BotOptions options, Release? latest) => new()
+    {
+        ["embeds"] = new JsonArray(new JsonObject
+        {
+            ["title"] = "🎱 How Multiball Launcher works",
+            ["color"] = 0xEC6F2B,
+            ["description"] =
+                "**Get it**\n" +
+                $"• `/multiball get` (only you see the reply): the [Windows setup](<{options.SetupUrl}>){(latest == null ? "" : $", now {latest.Version.ToString(3)}")} and three steps.\n" +
+                "• One setup for a cabinet or a desktop PC; it updates itself.\n\n" +
+                "**Set it up**\n" +
+                "• Add your games (VPX, Pinball FX and others) in the companion, from your phone or any computer on the same network.\n" +
+                "• Hold **Exit** on the wheel for the System menu: volume, pictures, settings, power.\n\n" +
+                "**In this channel**\n" +
+                "• Each new version, once, with what changed.\n" +
+                "• New games and tables Multiball Launcher can add by itself.",
+            ["url"] = $"https://github.com/{options.Repo}",
+        }),
+        ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() },
+    };
 
     /// <summary>/multiball get: the setup's link and the three steps.</summary>
     internal static string GetText(BotOptions options, Release? latest) =>

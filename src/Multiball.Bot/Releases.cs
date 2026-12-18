@@ -48,6 +48,9 @@ public sealed class BotState
     /// <summary>The info channel set with /multiball-admin channel (null: the Bot__ChannelId setting).</summary>
     public string? ChannelId { get; set; }
 
+    /// <summary>The channel the "How Multiball works" card was last posted in (posted again only in a new channel).</summary>
+    public string? GuideChannel { get; set; }
+
     /// <summary>The newest profiles bundle looked at, and each game's table codes in it (null until the first look).</summary>
     public long ProfilesSerial { get; set; }
     public Dictionary<string, List<string>>? ProfileTables { get; set; }

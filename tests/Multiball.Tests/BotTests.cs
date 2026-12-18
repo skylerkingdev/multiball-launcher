@@ -78,11 +78,35 @@ public class BotTests
         {
             var options = new BotOptions("1", "00", "t", "g", "111", "o/r", Path.Combine(dir.FullName, "state.json"), TimeSpan.FromMinutes(15));
             var store = new StateStore(options);
+            var discord = new FakeDiscord();
             Assert.Equal("111", await store.ChannelAsync());
-            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, "222", default));
+            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, "222", discord, null, default));
             Assert.Equal("222", await store.ChannelAsync());
-            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, null, default));
+            Assert.Equal(new[] { "222" }, discord.Posts); // the guide card, once
+            await Interactions.SetChannelAsync(store, options, "222", discord, null, default);
+            Assert.Single(discord.Posts);                  // not again in the same channel
+            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, null, discord, null, default));
+
+            // a channel the bot may not post in is refused, and nothing changes
+            discord.Refuse = "333";
+            Assert.Contains("can't post", await Interactions.SetChannelAsync(store, options, "333", discord, null, default));
+            Assert.Equal("222", await store.ChannelAsync());
         }
         finally { dir.Delete(true); }
+    }
+
+    sealed class FakeDiscord : IDiscordApi
+    {
+        public List<string> Posts { get; } = new();
+        public string? Refuse { get; set; }
+
+        public Task<string> PostMessageAsync(string channelId, System.Text.Json.Nodes.JsonObject message, CancellationToken ct = default)
+        {
+            if (channelId == Refuse) throw new DiscordRestException(System.Net.HttpStatusCode.Forbidden, "Missing Access");
+            Posts.Add(channelId);
+            return Task.FromResult("1");
+        }
+
+        public Task RegisterGuildCommandsAsync(string applicationId, string guildId, System.Text.Json.Nodes.JsonArray commands, CancellationToken ct = default) => Task.CompletedTask;
     }
 }
