@@ -57,6 +57,11 @@ where each kind of file goes; a file no rule covers is asked about once. Nothing
 and removed files go to the archive (Cabinet → Archive) and can be put back. A table's page has its Files, Add files,
 Test launch and Remove game.
 
+To update a table, open it and use **Add files** with the new version. A table file under another name (a new
+version number in it, say) replaces the old one: the old file goes to the archive, the table's backglass and settings
+files are renamed to match, and the table keeps its pictures, plays, favorites and playlists. Untick **Replace** to keep
+both as separate tables.
+
 ## Install
 
 Download `MultiballLauncherSetup.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)

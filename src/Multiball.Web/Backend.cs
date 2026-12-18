@@ -105,13 +105,22 @@ public sealed class PlanRequest
     public string? Manufacturer { get; set; }
     public int? Year { get; set; }
     public string? Rom { get; set; }
+    /// <summary>
+    /// For an existing table given a table file with another name: keep the old table and add the new file as a table
+    /// of its own. False (the default): the new file replaces the old one, and the table keeps its history.
+    /// </summary>
+    public bool KeepOldTable { get; set; }
 }
 
 public sealed record PlanItem(string Key, string Name, long Size, string? Pattern, string? Destination, bool Replaces, bool Skip, bool Unknown, bool Main);
 
 public sealed record PlanDto(
     string? Error, bool IsNew, string? GameId, string? List, string? Name, string? Manufacturer, int? Year, string? Rom,
-    string? GameFolder, string? Parent, List<string> Parents, List<PlanItem> Items, List<string> Targets, bool GameRunning);
+    string? GameFolder, string? Parent, List<string> Parents, List<PlanItem> Items, List<string> Targets, bool GameRunning,
+    /// <summary>An existing table's file that a new table file under another name replaces (or would, with KeepOldTable).</summary>
+    string? OldTable = null, bool KeepOldTable = false,
+    /// <summary>The old table's own files (backglass, settings...) renamed to go with the new table file.</summary>
+    List<string>? Renamed = null);
 
 public sealed record CommitResult(string? Error, bool Queued, string? GameId, int Placed, int Archived);
 

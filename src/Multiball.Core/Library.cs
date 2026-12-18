@@ -234,6 +234,34 @@ public sealed partial class Library
         return true;
     }
 
+    /// <summary>
+    /// A table replaced by a new version under another file name (table updates often carry the version in it): the
+    /// game follows the new file and keeps what is its own: settings, pictures, plays, favorites and playlists. Its id
+    /// is "list:file", so the id moves too, everywhere it is used.
+    /// </summary>
+    public void MoveToFile(Game game, string newFile)
+    {
+        var newId = $"{game.List}:{newFile}";
+        var oldId = game.Id;
+        if (newId.Equals(oldId, StringComparison.OrdinalIgnoreCase)) { game.File = newFile; return; }
+        Data.Games.RemoveAll(g => g != game && g.Id.Equals(newId, StringComparison.OrdinalIgnoreCase));
+        if (CaptureFolder != null)
+        {
+            var from = Path.Combine(CaptureFolder, SafeName(oldId));
+            var to = Path.Combine(CaptureFolder, SafeName(newId));
+            try { if (Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"pictures of {game.Name} not moved: {e.Message}"); }
+        }
+        if (Stats.Games.Remove(oldId, out var stats)) Stats.Games[newId] = stats;
+        foreach (var p in Data.Playlists)
+            for (int i = 0; i < p.Games.Count; i++)
+                if (p.Games[i].Equals(oldId, StringComparison.OrdinalIgnoreCase)) p.Games[i] = newId;
+        game.Id = newId;
+        game.File = newFile;
+        game.Missing = false;
+        ClearMediaCache();
+    }
+
     /// <summary>Records a finished play or a failure. Returns true if the game just hid itself.</summary>
     public bool Record(string gameId, LaunchResult result)
     {

@@ -89,7 +89,11 @@ static partial class Program
 
     // ------------------------------------------------------------------ the plan (main thread)
 
-    sealed record Planned(PlanDto Dto, List<(Staged Item, string? Destination)> Moves, Game? Game, GameList? List, string? MainDestination);
+    sealed record Planned(PlanDto Dto, List<(Staged Item, string? Destination)> Moves, Game? Game, GameList? List, string? MainDestination)
+    {
+        /// <summary>The old table file the new one replaces (archived), when an update comes under another file name.</summary>
+        public string? OldTable { get; init; }
+    }
 
     static Planned MakePlan(PlanRequest r, List<Staged> staged, string? foundRom)
     {
@@ -106,8 +110,13 @@ static partial class Program
         bool isNew = game == null;
         if (isNew && mainItem == null) return new(Fail($"No game file ({source.Pattern}) among the files."), new(), null, list, null);
         var mains = staged.Where(i => Placement.Matches(source.Pattern, i.Name)).ToList();
-        if (isNew && mains.Count > 1)
+        if (mains.Count > 1)
             return new(Fail($"These files hold {mains.Count} games ({string.Join(", ", mains.Select(m => m.Name))}): add one game at a time."), new(), null, list, null);
+        // A new version of an existing table under another file name: it replaces the old file (archived), unless asked
+        // to keep both.
+        string? oldTable = !isNew && mainItem != null && game!.File != null
+            && !string.Equals(Path.GetFileName(game.File), mainItem.Name, StringComparison.OrdinalIgnoreCase) ? game.File : null;
+        bool replaceTable = oldTable != null && !r.KeepOldTable;
 
         // Where the game's own folder is.
         var parents = new List<string> { source.Folder };
@@ -165,17 +174,37 @@ static partial class Program
                 continue;
             }
             var dest = Path.Combine(dir, i.Name);
-            if (isMain) mainDest = isNew ? dest : game!.File;
-            items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, dest, File.Exists(dest), false, false, isMain));
+            if (isMain) mainDest = isNew || replaceTable ? dest : game!.File;
+            items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, dest, File.Exists(dest) || (isMain && replaceTable), false, false, isMain));
             moves.Add((i, dest));
+        }
+        // Replacing: the old table's own files (named like it) that no new file replaces follow the new name, so VPX
+        // still finds the backglass and the table's settings.
+        var renamed = new List<string>();
+        if (replaceTable && mainDest != null)
+        {
+            var oldBase = Path.GetFileNameWithoutExtension(oldTable!);
+            var newBase = Path.GetFileNameWithoutExtension(mainDest);
+            var dir = Path.GetDirectoryName(oldTable!)!;
+            foreach (var ext in SidecarExtensions)
+            {
+                var from = Path.Combine(dir, oldBase + ext);
+                var to = Path.Combine(dir, newBase + ext);
+                if (File.Exists(from) && !File.Exists(to) && !moves.Any(m => string.Equals(m.Item2, to, StringComparison.OrdinalIgnoreCase)))
+                    renamed.Add(Path.GetFileName(from));
+            }
         }
         var targets = list.Placement.Select(p => p.Target).Where(t => t.Length > 0).Append("{GameFolder}").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? error = items.Any(i => i.Unknown) ? "Some files have no place yet: choose where they go."
             : items.Any(i => !i.Skip && i.Destination == null) ? (rom == null ? "The ROM name is needed for some files: type it in." : "Some files have no place.")
             : null;
-        var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle);
-        return new(dto, moves, game, list, mainDest);
+        var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle,
+            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed);
+        return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null };
     }
+
+    /// <summary>A table's own files beside it, named like it: they go with a renamed table file.</summary>
+    static readonly string[] SidecarExtensions = { ".directb2s", ".ini", ".vbs", ".pov", ".txt", ".pdf" };
 
     static async Task<PlanDto> PlanAsync(PlanRequest r)
     {
@@ -215,12 +244,30 @@ static partial class Program
         try
         {
             var replaced = moves.Select(m => m.Destination!).Where(File.Exists).ToList();
+            if (plan.OldTable != null && File.Exists(plan.OldTable)) replaced.Add(plan.OldTable);
+            // The old table's own files go with the new name (the plan listed them), before anything else moves.
+            if (plan.OldTable != null && dto.Renamed is { Count: > 0 } && plan.MainDestination != null)
+            {
+                var dir = Path.GetDirectoryName(plan.OldTable)!;
+                var newBase = Path.GetFileNameWithoutExtension(plan.MainDestination);
+                foreach (var name in dto.Renamed)
+                {
+                    var to = Path.Combine(dir, newBase + Path.GetExtension(name));
+                    if (!File.Exists(to)) File.Move(Path.Combine(dir, name), to);
+                }
+            }
             if (replaced.Count > 0)
                 archived = _archive.Stash(replaced, $"replaced by new files for {dto.Name}")?.Files.Count ?? 0;
             foreach (var (item, dest) in moves)
             {
                 Placement.MoveInto(item.Path, dest!);
                 placed++;
+            }
+            // The table follows its new file, with its pictures, plays and playlists.
+            if (plan.OldTable != null && plan.Game != null && plan.MainDestination != null)
+            {
+                _lib.MoveToFile(plan.Game, plan.MainDestination);
+                Log.Info($"{dto.Name}: {Path.GetFileName(plan.OldTable)} replaced by {Path.GetFileName(plan.MainDestination)} (archived; renamed: {string.Join(", ", dto.Renamed ?? new())})");
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
