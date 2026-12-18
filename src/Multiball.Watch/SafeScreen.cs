@@ -16,6 +16,7 @@ sealed class SafeScreen : Form
 
     SafeScreen(string reason)
     {
+        AutoScaleMode = AutoScaleMode.None; // sizes below are in pixels, worked out from the bounds
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Bounds = Program.SafeScreenBounds();
@@ -98,6 +99,10 @@ sealed class SafeScreen : Form
 
     public static SafeChoice Show(string reason, WaitHandle stop)
     {
+        // Real pixels on every screen: the bounds come from the app's settings (physical pixels) and the fonts and
+        // layout are sized from them, so Windows must not scale the window again at 150% or 200%. Before any window
+        // exists (a second showing keeps the mode the first one set).
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         using var form = new SafeScreen(reason);
         using var timer = new System.Windows.Forms.Timer { Interval = 500 };
