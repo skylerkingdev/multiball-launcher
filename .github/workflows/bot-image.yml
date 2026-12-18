@@ -1,0 +1,38 @@
+# The Discord bot's container image, built on GitHub (a NAS has no git or SDK to build it) and pulled by
+# deploy/bot/docker-compose.yml. Rebuilt whenever the bot or the code it uses changes on main.
+name: bot-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/Multiball.Bot/**
+      - src/Multiball.Core/**
+      - deploy/bot/Dockerfile
+      - Directory.Build.props
+      - .github/workflows/bot-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/bot/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/multiball-bot:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
