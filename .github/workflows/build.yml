@@ -1,0 +1,29 @@
+# Builds the solution and runs the tests on Windows for every push and pull request. Packages are restored in
+# locked mode: a change to a package needs its packages.lock.json committed too.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore Multiball.sln --locked-mode
+      - name: Build
+        run: dotnet build Multiball.sln -c Release --no-restore
+      - name: Test
+        run: dotnet test tests/Multiball.Tests -c Release --no-build --logger "console;verbosity=normal"

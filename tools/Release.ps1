@@ -7,6 +7,8 @@
   and the release key's signature over them). Cabinets install only releases signed with the key whose public half is
   built into them (src\Multiball.Core\Updates.cs); the private key is keys\update-signing.pem, never committed.
 
+  The tests (tests\Multiball.Tests) run first; a failure stops the release before anything is built or signed.
+
   -GitHub    publishes the release on GitHub as tag v<version> on the pushed HEAD (needs a clean, pushed main;
              signs in with the GitHub credentials git already uses). Cabinets on "early" take it at their next check
              (every 6 hours, or Check now in the companion), "stable" ones after 2 days. Delete a bad release on GitHub
@@ -61,6 +63,10 @@ if ($GitHub) {
         if ($head -ne (& $git rev-parse origin/main).Trim()) { throw 'push first: HEAD is not origin/main' }
     } finally { Pop-Location }
 }
+
+# No release without passing tests: they run before anything is built or signed.
+& $dotnet test (Join-Path $root 'tests\Multiball.Tests') -c Release -nologo
+if ($LASTEXITCODE -ne 0) { throw 'the tests failed: nothing was built or signed' }
 
 $publishArgs = @{}
 foreach ($k in 'SignCertificate', 'SignCommand', 'TimestampUrl') { if ($PSBoundParameters[$k]) { $publishArgs[$k] = $PSBoundParameters[$k] } }

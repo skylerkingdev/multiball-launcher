@@ -1,4 +1,4 @@
-﻿<Project>
+<Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -7,5 +7,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>0.9.50</Version>
     <Product>Multiball Launcher</Product>
+    <!-- Package versions are pinned in each project's packages.lock.json (committed); CI restores in locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <!-- The app is published self-contained for win-x64 (tools\Publish.ps1), which restores it and every project it uses
+       for that runtime: their lock files cover it too, so a publish leaves them unchanged. Not the bot (Linux). -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Multiball.Bot'">
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
 </Project>
