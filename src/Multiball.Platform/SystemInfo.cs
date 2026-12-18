@@ -16,12 +16,57 @@ public static class SystemInfo
     /// Whether Windows signs in by itself after a restart: the auto-logon switch (Autologon, netplwiz), or a cabinet
     /// whose only enabled local account is this one and has no password (Windows then signs it in on its own).
     /// </summary>
-    public static bool AutoLogonEnabled()
+    /// <param name="cacheDir">
+    /// Where the answer of the blank-password check is kept (the data folder): the logon attempt is made at most once
+    /// per Windows start, since each one is a failed sign-in in the security log when the account has a password.
+    /// </param>
+    public static bool AutoLogonEnabled(string? cacheDir = null)
     {
         using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon");
         if ((k?.GetValue("AutoAdminLogon") as string) == "1") return true;
-        try { return OnlyEnabledLocalAccount(Environment.UserName) && HasBlankPassword(Environment.UserName); }
+        try { return OnlyEnabledLocalAccount(Environment.UserName) && BlankPasswordOncePerBoot(Environment.UserName, cacheDir); }
         catch (Exception) { return false; }
+    }
+
+    const string BlankPasswordCache = "blank-password-check.txt";
+
+    /// <summary>When Windows last started, to the minute (from the time since boot, which sleep does not stop).</summary>
+    public static DateTime BootTimeUtc()
+    {
+        var t = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        return new DateTime(t.Ticks - t.Ticks % TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+    }
+
+    static bool BlankPasswordOncePerBoot(string user, string? cacheDir)
+    {
+        var boot = BootTimeUtc();
+        // The account by a hash of its name: the file says nothing about who uses the PC.
+        var account = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(user.ToLowerInvariant())))[..16];
+        var key = $"{boot:O}|{account}";
+        var file = cacheDir == null ? null : Path.Combine(cacheDir, BlankPasswordCache);
+        if (ReadCachedAnswer(file, key, boot) is { } cached) return cached;
+        bool blank = HasBlankPassword(user);
+        if (file != null)
+            try { File.WriteAllText(file, $"{key}\n{(blank ? "blank" : "set")}\n"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return blank;
+    }
+
+    /// <summary>The cached answer for this boot and user; a boot time a minute off (rounding) still counts.</summary>
+    public static bool? ReadCachedAnswer(string? file, string key, DateTime boot)
+    {
+        try
+        {
+            if (file == null || !File.Exists(file)) return null;
+            var lines = File.ReadAllLines(file);
+            if (lines.Length < 2) return null;
+            var parts = lines[0].Split('|');
+            var wanted = key.Split('|');
+            if (parts.Length != 2 || parts[1] != wanted[1]) return null;
+            if (!DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) || Math.Abs((at - boot).TotalMinutes) > 2) return null;
+            return lines[1].Trim() switch { "blank" => true, "set" => false, _ => null };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     static bool OnlyEnabledLocalAccount(string user)

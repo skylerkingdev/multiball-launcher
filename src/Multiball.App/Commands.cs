@@ -184,7 +184,7 @@ static class Commands
         Console.WriteLine($"this copy:      {Version}  ({AppContext.BaseDirectory.TrimEnd('\\')})");
         Console.WriteLine($"running:        app {(Instance.IsRunning(Instance.AppMutex) ? "yes" : "no")}, supervisor {(Instance.IsRunning(Instance.WatchMutex) ? "yes" : "no")}");
         Console.WriteLine($"start at login: {(File.Exists(StartupShortcut) ? "yes" : "no")}");
-        Console.WriteLine($"auto-logon:     {(SystemInfo.AutoLogonEnabled() ? "on" : "off (Windows waits at the sign-in screen after a restart)")}");
+        Console.WriteLine($"auto-logon:     {(SystemInfo.AutoLogonEnabled(f.Root) ? "on" : "off (Windows waits at the sign-in screen after a restart)")}");
         Console.WriteLine($"data:           {f.Root}");
         return 0;
     }

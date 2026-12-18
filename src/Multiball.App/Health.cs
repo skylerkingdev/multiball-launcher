@@ -93,7 +93,7 @@ static class Health
 
         if (!settings.Desktop)
         {
-            r.Items.Add(SystemInfo.AutoLogonEnabled()
+            r.Items.Add(SystemInfo.AutoLogonEnabled(DataFolder.DefaultRoot())
                 ? new HealthItem("Startup", HealthStatus.Ok, "Windows signs in by itself")
                 : new HealthItem("Startup", HealthStatus.NeedsUser,
                     "auto-logon is off: after a restart Windows waits at the sign-in screen. Turn it on with Sysinternals Autologon or netplwiz (needs your Windows password)"));

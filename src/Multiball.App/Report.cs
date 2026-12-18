@@ -60,7 +60,7 @@ static class Report
         sb.AppendLine($".NET {Environment.Version}, {(Environment.Is64BitProcess ? "64" : "32")}-bit");
         foreach (var g in SystemInfo.GpuDrivers()) sb.AppendLine($"GPU {g}");
         foreach (var d in Displays.Current()) sb.AppendLine($"Display {d} ({d.GdiName})");
-        sb.AppendLine($"Auto-logon {(SystemInfo.AutoLogonEnabled() ? "on" : "off")}, starts at sign-in {(File.Exists(Commands.StartupShortcut) ? "yes" : "no")}");
+        sb.AppendLine($"Auto-logon {(SystemInfo.AutoLogonEnabled(f.Root) ? "on" : "off")}, starts at sign-in {(File.Exists(Commands.StartupShortcut) ? "yes" : "no")}");
         sb.AppendLine($"Installed {AppFolder.Active(Commands.AppDir(f)) ?? "no"}");
         return sb.ToString();
     }
