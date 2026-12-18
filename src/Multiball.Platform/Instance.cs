@@ -72,7 +72,12 @@ public static class Instance
         return !IsRunning(AppMutex);
     }
 
-    /// <summary>Written by the app every frame; read by the supervisor.</summary>
+    /// <summary>
+    /// Written by the app every frame; read by the supervisor. Bytes 8-15 hold the beat's time on Windows' unbiased
+    /// interrupt clock (100 ns since boot, not counting sleep), which a clock change or a time sync cannot move. Bytes
+    /// 0-7 keep the wall-clock time for supervisors of 0.9.50 and earlier, which read only that (one is still running
+    /// while an update starts the new app); a supervisor reading an app of 0.9.50 or earlier falls back to it.
+    /// </summary>
     public sealed class Heartbeat : IDisposable
     {
         readonly MemoryMappedFile _map;
@@ -80,20 +85,32 @@ public static class Instance
 
         Heartbeat(MemoryMappedFile map) { _map = map; _view = map.CreateViewAccessor(0, 16); }
 
-        public static Heartbeat Create() => new(MemoryMappedFile.CreateOrOpen(HeartbeatName, 16));
+        public static Heartbeat Create(string name = HeartbeatName) => new(MemoryMappedFile.CreateOrOpen(name, 16));
 
         /// <summary>Null when no app has created the heartbeat yet.</summary>
-        public static Heartbeat? Open()
+        public static Heartbeat? Open(string name = HeartbeatName)
         {
-            try { return new Heartbeat(MemoryMappedFile.OpenExisting(HeartbeatName)); }
+            try { return new Heartbeat(MemoryMappedFile.OpenExisting(name)); }
             catch (FileNotFoundException) { return null; }
         }
 
-        public void Beat() => _view.Write(0, DateTime.UtcNow.Ticks);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool QueryUnbiasedInterruptTime(out long time);
+
+        /// <summary>Windows' unbiased interrupt time: 100 ns units since boot, sleep left out, never set back.</summary>
+        static long Clock() => QueryUnbiasedInterruptTime(out var t) ? t : 0;
+
+        public void Beat()
+        {
+            _view.Write(0, DateTime.UtcNow.Ticks);
+            _view.Write(8, Clock());
+        }
 
         /// <summary>Time since the last beat; null if the app never beat.</summary>
         public TimeSpan? Age()
         {
+            long beat = _view.ReadInt64(8);
+            if (beat != 0 && Clock() is var now and not 0) return TimeSpan.FromTicks(Math.Max(0, now - beat));
             long ticks = _view.ReadInt64(0);
             return ticks == 0 ? null : DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc);
         }
