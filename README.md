@@ -52,3 +52,7 @@ More: [Using Multiball Launcher](docs/USING.md) (the companion, adding and updat
 
 Requires Windows and the .NET 10 SDK. See [Development](docs/DEVELOPMENT.md) and
 [The Discord bot](docs/DISCORD-BOT.md). Issues and pull requests are welcome.
+
+## License
+
+MIT.
