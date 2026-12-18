@@ -69,6 +69,12 @@ static class Updater
     }
     static volatile bool _asked;
 
+    /// <summary>
+    /// Seconds before an update can be installed: none are, in the first minute after a start, while this version
+    /// checks that it works (installing then would leave no confirmed version to go back to). 0 once that is done.
+    /// </summary>
+    public static int WaitBeforeInstall(double now) => _confirmed ? 0 : Math.Max(1, (int)Math.Ceiling(ConfirmAfterSeconds - now));
+
     /// <summary>Every frame on the wheel. True: an update was switched in and the app must restart now.</summary>
     public static bool Tick(double now, Func<double, bool> idleFor)
     {

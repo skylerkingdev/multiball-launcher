@@ -800,9 +800,18 @@ unsafe static partial class Program
         bool can = Updater.Installed && Updater.Ring() != "off";
         var m = new Menu("Updates", new[]
         {
-            new MenuItem(() => Updater.Ready is { } v ? $"Install {v} now" : Updater.Checking ? "Checking…" : "Check now", () =>
+            new MenuItem(() => Updater.Ready is { } v
+                ? (Updater.WaitBeforeInstall(Now) is > 0 and var w ? $"Install {v} (in {w} s)" : $"Install {v} now")
+                : Updater.Checking ? "Checking…" : "Check now", () =>
             {
-                if (Updater.Ready != null) { Updater.InstallNow = true; _menus.Clear(); }
+                if (Updater.Ready is { } ready)
+                {
+                    Updater.InstallNow = true;
+                    _menus.Clear();
+                    // Just after a start the install waits for this version's one-minute check: say so, or nothing seems to happen.
+                    if (Updater.WaitBeforeInstall(Now) is > 0 and var w)
+                        Toast($"{ready} installs in {w} seconds, once Multiball Launcher has finished checking itself after starting", error: false);
+                }
                 else if (!Updater.Checking) { Updater.CheckSoon(Now, asked: true); ProfileUpdates.CheckSoon(Now); }
             }, can),
             new MenuItem("Back", null),
