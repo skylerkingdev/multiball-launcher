@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Multiball.Core;
@@ -224,12 +224,7 @@ unsafe static partial class Program
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
-        try { _folder.Save(_lib); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error($"library could not be saved: {e.Message}");
-            Health.Note("Disk", $"The library could not be saved ({e.Message}). Is the disk full?");
-        }
+        SaveLibrary();
         _collections = _lib.Collections();
         // No games yet (a first start): the wheel says how to add them from the companion.
         if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
@@ -351,7 +346,7 @@ unsafe static partial class Program
             if (Updater.Unhealthy) { _exitCode = ExitCodes.UpdateFailed; break; } // the supervisor rolls the update back
             if (_test == null && ProfileUpdates.Tick(Now) is { } profiles && SyncProfiles(profiles, toast: true))
             {
-                _folder.Save(_lib);
+                SaveLibrary();
                 Refresh();
                 Changed("library");
             }
@@ -363,7 +358,7 @@ unsafe static partial class Program
             _frames++;
             if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
         }
-        _folder.SaveStats(_lib);
+        SaveStats();
         SaveWheelState();
         StopCompanion();
         _images.Dispose();
@@ -671,7 +666,7 @@ unsafe static partial class Program
         items.Add(new(() => game.Favorite ? "Remove from Favorites" : "Add to Favorites", () =>
         {
             game.Favorite = !game.Favorite;
-            _folder.Save(_lib);
+            SaveLibrary();
             Toast(game.Favorite ? $"{game.Name} added to Favorites" : $"{game.Name} removed from Favorites", error: false);
             _menus.Clear();
             Refresh();
@@ -791,7 +786,7 @@ unsafe static partial class Program
             {
                 var s = _lib.StatsFor(g.Id);
                 s.AutoHidden = false; s.FailuresInARow = 0;
-                _folder.SaveStats(_lib);
+                SaveStats();
                 Log.Info($"{g.Name} shown again from the System menu");
                 _menus.Clear();
                 Refresh();
@@ -893,11 +888,29 @@ unsafe static partial class Program
             return;
         }
         Log.Info(restart ? "restarting the cabinet" : "shutting down the cabinet");
-        _folder.SaveStats(_lib);
+        SaveStats();
         _platform.Power(restart);
         _exitCode = ExitCodes.Power;
         _quit = true;
     }
+
+    /// <summary>
+    /// Saves on the main thread that a full or locked disk must not crash: the error is logged and shown on the
+    /// Problems page, and the next save tries again.
+    /// </summary>
+    static bool SaveSafely(Action save, string what)
+    {
+        try { save(); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"{what} could not be saved: {e.Message}");
+            Health.Note("Disk", $"The {what} could not be saved ({e.Message}). Is the disk full?");
+            return false;
+        }
+    }
+
+    static bool SaveLibrary() => SaveSafely(() => _folder.Save(_lib), "library");
+    static bool SaveStats() => SaveSafely(() => _folder.SaveStats(_lib), "play counts");
 
     static void Toast(string text, bool error) { _toast = (error ? "!" : "") + text; _toastAt = Now; }
 
@@ -1034,7 +1047,7 @@ unsafe static partial class Program
         // table (they are listed, or shown as the test's result).
         bool testing = _trial is { Phase: not "done" } t && t.GameId == id;
         bool hid = _batch == null && !testing && _lib.Record(id, r);
-        _folder.SaveStats(_lib);
+        SaveStats();
         var clock = Stopwatch.StartNew();
         LogDisplays();
         CheckScreensQuietly("after the game"); // a game in exclusive full screen may have left a different mode
