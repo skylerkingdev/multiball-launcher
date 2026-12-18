@@ -122,7 +122,9 @@ static partial class Program
         const float shrink = 0.22f, smallest = 0.35f, gap = 0.10f;
         const float knee = (1 - smallest) / shrink;
         static float Along(float a) => (a <= knee ? a - shrink / 2 * a * a : knee - shrink / 2 * knee * knee + smallest * (a - knee)) + gap * a;
-        for (int k = -span; k <= span; k++)
+        // Each game once: a wheel shorter than the 11 places shows just its games around the middle, never repeats.
+        int n = _games.Count, from = n > 2 * span ? -span : -(n - 1) / 2, to = n > 2 * span ? span : n / 2;
+        for (int k = from; k <= to; k++)
         {
             int idx = (int)Math.Round(_pos) + k;
             float off = idx - _pos;
