@@ -57,7 +57,7 @@ already up, then reopens as the installed copy:
 
 - Start menu: **Multiball Launcher** (cabinet mode), **Multiball Launcher (desktop)** and **Multiball Launcher
   companion** (the companion page on this PC);
-- a desktop icon in this PC's mode (one screen: desktop, two or three: cabinet), and on a cabinet, start with Windows;
+- a desktop icon in this PC's mode (three screens: cabinet, otherwise desktop), and on a cabinet, start with Windows;
 - an entry in Settings → Apps with Uninstall (the library, media and settings stay);
 - self-updates (see below).
 
@@ -157,7 +157,7 @@ closes games** is on: then holding the pad's View (Share) button 1.5 s closes th
 
 **Cabinet mode** fills the playfield, backglass and DMD screens; **desktop mode** is the wheel in a window. Each has
 its Start menu shortcut (`--cabinet`, `--desktop`), like Steam's Big Picture, and the mode holds through restarts
-and updates. On its first start a PC with one screen gets desktop mode, two or three screens cabinet mode; started
+and updates. On its first start a PC with three screens gets cabinet mode, any other desktop mode (a two-screen cabinet uses the cabinet shortcut); started
 without a shortcut, System → Mode switches. Both modes offer restart and shut down (of "this PC" in desktop mode).
 
 Other options: `--no-power` (power actions only show a message), `--test "<game>" [--close-after s]` (launch, close

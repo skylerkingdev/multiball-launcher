@@ -262,6 +262,7 @@ static partial class Program
         Game? game = _view switch { View.Attract => _attractGame, View.Collections or View.Kinds => null, _ => Current };
         Tex? t;
         if (game != null) t = MediaOrCard(s, game, type, s.CanvasW, s.CanvasH);
+        else if (_collections.Count == 0) t = null; // no games yet: the playfield says what to do, the others stay dark
         else
         {
             var c = _collections[Math.Clamp(_colSel, 0, _collections.Count - 1)];

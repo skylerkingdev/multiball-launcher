@@ -15,6 +15,8 @@ sealed class AppSettings
     public int SchemaVersion { get; set; } = 1;
     public int PlayfieldRotation { get; set; } = 270;
     public bool Desktop { get; set; }
+    /// <summary>The mode was set: by the first start's guess (from the screens), a shortcut or System > Mode.</summary>
+    public bool ModeChosen { get; set; }
     /// <summary>Key names (SDL names, e.g. "Left Shift") per button: Left, Right, PrevPage, NextPage, Start, Exit.</summary>
     public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
     /// <summary>Controller inputs per button ("Pad a", "Joy button 3"...): see Input.</summary>
@@ -175,7 +177,6 @@ unsafe static partial class Program
 
     static int Run(string[] args, Instance.Heartbeat heartbeat, EventWaitHandle stop)
     {
-        bool firstStart = !File.Exists(Path.Combine(_folder.Root, "settings.json"));
         _settings = AppSettingsStore.Load(_folder);
         AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
         // The Start menu shortcuts say the mode (--cabinet, --desktop): it holds through restarts and updates, as the
@@ -183,7 +184,7 @@ unsafe static partial class Program
         _modeFromShortcut = args.Contains("--desktop") || args.Contains("--cabinet");
         if (args.Contains("--desktop")) _settings.Desktop = true;
         else if (args.Contains("--cabinet")) _settings.Desktop = false;
-        if (_modeFromShortcut) AppSettingsStore.Save(_folder, _settings);
+        if (_modeFromShortcut) { _settings.ModeChosen = true; AppSettingsStore.Save(_folder, _settings); }
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
         Updater.Init(_folder, _settings);
         ProfileUpdates.Init(_folder, _settings);
@@ -228,19 +229,23 @@ unsafe static partial class Program
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
-        // First start: a PC with one screen (a laptop, a desktop) gets desktop mode, a window; a cabinet (two or three
-        // screens) gets cabinet mode. System > Mode switches later.
-        if (firstStart && !_settings.Desktop && !args.Contains("--cabinet"))
+        // First start: desktop mode (a window) unless the PC has three screens (playfield, backglass, DMD). Two screens
+        // are as often a desk as a cabinet, and a window on a cabinet does no harm where taking over a desk's monitors
+        // does: a two-screen cabinet uses the cabinet shortcut (or System > Mode).
+        // An install from before ModeChosen existed keeps the mode it runs in (a cabinet waking a screen late at boot
+        // must not become a window).
+        if (!_settings.ModeChosen)
         {
-            int n;
-            var ids = SDL_GetDisplays(&n);
-            SDL_free(ids);
-            if (n == 1)
+            _settings.ModeChosen = true;
+            if (!Updater.Installed)
             {
-                _settings.Desktop = true;
-                AppSettingsStore.Save(_folder, _settings);
-                Log.Info("first start on a PC with one screen: desktop mode (System > Mode changes it)");
+                int n;
+                var ids = SDL_GetDisplays(&n);
+                SDL_free(ids);
+                _settings.Desktop = n < 3;
+                Log.Info($"first start on a PC with {n} screen{(n == 1 ? "" : "s")}: {(_settings.Desktop ? "desktop" : "cabinet")} mode (the other shortcut or System > Mode changes it)");
             }
+            AppSettingsStore.Save(_folder, _settings);
         }
         Controllers.Start(_settings.PadExitInGames); // stopped while games run, unless pads may close games
         _input.DeviceChanged += () => _hintsAt = Now; // the hints come back in the new device's words
