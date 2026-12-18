@@ -131,7 +131,7 @@ unsafe static partial class Program
     static float _colPos;
     static readonly List<Menu> _menus = new();
 
-    static bool _hidden, _quit, _noPower;
+    static bool _hidden, _quit, _noPower, _modeFromShortcut;
     static int _exitCode;
     static string? _toast;
     static double _toastAt, _letterAt;
@@ -157,6 +157,7 @@ unsafe static partial class Program
         _folder = new DataFolder(DataFolder.DefaultRoot());
         Log.Init(_folder.Logs);
         if (args.Length > 0 && !args[0].StartsWith("--")) return Commands.Run(args, _folder);
+        if (OpenInstalled(args)) return 0;
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"CRASH: {e.ExceptionObject}");
         bool afterCrash = args.Contains("--after-crash");
@@ -177,7 +178,12 @@ unsafe static partial class Program
         bool firstStart = !File.Exists(Path.Combine(_folder.Root, "settings.json"));
         _settings = AppSettingsStore.Load(_folder);
         AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
+        // The Start menu shortcuts say the mode (--cabinet, --desktop): it holds through restarts and updates, as the
+        // supervisor passes it on, and becomes the mode a plain start uses.
+        _modeFromShortcut = args.Contains("--desktop") || args.Contains("--cabinet");
         if (args.Contains("--desktop")) _settings.Desktop = true;
+        else if (args.Contains("--cabinet")) _settings.Desktop = false;
+        if (_modeFromShortcut) AppSettingsStore.Save(_folder, _settings);
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
         Updater.Init(_folder, _settings);
         ProfileUpdates.Init(_folder, _settings);
@@ -236,7 +242,6 @@ unsafe static partial class Program
                 Log.Info("first start on a PC with one screen: desktop mode (System > Mode changes it)");
             }
         }
-        if (_settings.Desktop) _noPower = true; // a window on someone's PC never restarts or shuts that PC down
         Controllers.Start(_settings.PadExitInGames); // stopped while games run, unless pads may close games
         _input.DeviceChanged += () => _hintsAt = Now; // the hints come back in the new device's words
         CreateScreens();
@@ -246,6 +251,8 @@ unsafe static partial class Program
         _problemCount = UnseenProblems();
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
+        if (Updater.Installed) Commands.InstalledStart(_folder);
+        StartFirstRun(args);
 
         var frameClock = Stopwatch.StartNew();
         while (!_quit)
@@ -258,6 +265,7 @@ unsafe static partial class Program
             _main.Pump();
             RunPendingAction();
             TickTest();
+            TickFirstRun();
             TickBatch();
             RunWaitingSetups();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
@@ -624,12 +632,14 @@ unsafe static partial class Program
         items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
         items.Add(new("Utilities", () => _menus.Add(UtilitiesMenu())));
         items.Add(new("Controls", () => _menus.Add(ControlsMenu())));
+        // Started from a cabinet or desktop shortcut: that shortcut is the mode (the other shortcut is the other mode).
+        if (!_modeFromShortcut)
         items.Add(new(() => $"Mode:  {(_settings.Desktop ? "desktop (a window)" : "cabinet (full screen)")}", () => _menus.Add(Menu.Confirm(
             _settings.Desktop
                 ? "Switch to cabinet mode? The wheel fills the screens (playfield, backglass, DMD). Multiball Launcher restarts."
                 : "Switch to desktop mode? The wheel becomes a window. Multiball Launcher restarts.",
             "Switch", () => { _settings.Desktop = !_settings.Desktop; AppSettingsStore.Save(_folder, _settings); RestartSelf($"mode: {(_settings.Desktop ? "desktop" : "cabinet")}"); }))));
-        items.Add(new(_settings.Desktop ? "Exit" : "Power", () => _menus.Add(PowerMenu())));
+        items.Add(new("Power", () => _menus.Add(PowerMenu())));
         _menus.Add(new Menu("System", items));
     }
 
@@ -656,16 +666,15 @@ unsafe static partial class Program
 
     static Menu PowerMenu()
     {
-        var items = new List<MenuItem>();
-        // Desktop mode is a window on someone's PC: restarting or shutting that PC down is not the wheel's business.
-        if (!_settings.Desktop)
+        // As Big Picture does, both modes offer the PC's power; desktop mode says "this PC".
+        var pc = _settings.Desktop ? "this PC" : "the cabinet";
+        return new Menu("Power", new List<MenuItem>
         {
-            items.Add(new MenuItem("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
-            items.Add(new MenuItem("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
-        }
-        items.Add(new MenuItem("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
-        items.Add(new MenuItem("Back", null));
-        return new Menu(_settings.Desktop ? "Exit" : "Power", items);
+            new($"Restart {pc}", () => _menus.Add(Menu.Confirm($"Restart {pc}?", "Yes, restart", () => PowerAction(restart: true)))),
+            new($"Shut down {pc}", () => _menus.Add(Menu.Confirm($"Shut down {pc}?", "Yes, shut down", () => PowerAction(restart: false)))),
+            new("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))),
+            new("Back", null),
+        });
     }
 
     /// <summary>

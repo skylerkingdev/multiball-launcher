@@ -52,11 +52,18 @@ Test launch and Remove game.
 ## Install
 
 Download `MultiballLauncher.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
-and run it: nothing to install, no .NET needed. On a PC with one screen it opens as a window (desktop mode, see below).
-With no games yet it shows the companion's address; add games there (Games → Add a game). To have it update itself
-(and, on a cabinet, start with Windows): System menu (hold Exit) → Status and upkeep →
-Updates → Install on this PC, or `MultiballLauncher.exe install`. Both fetch the matching signed release and install
-that (the release zip; the one-file exe is not what updates use).
+and run it (no .NET needed). It sets itself up for your Windows user (no admin, no questions) while its wheel is
+already up, then reopens as the installed copy:
+
+- Start menu: **Multiball Launcher** (cabinet mode), **Multiball Launcher (desktop)** and **Multiball Launcher
+  companion** (the companion page on this PC);
+- a desktop icon in this PC's mode (one screen: desktop, two or three: cabinet), and on a cabinet, start with Windows;
+- an entry in Settings → Apps with Uninstall (the library, media and settings stay);
+- self-updates (see below).
+
+Running the download again just opens the installed copy. `MultiballLauncher.exe --portable` runs it without setting
+up anything. With no games yet the wheel shows the companion's address; add games there (Games → Add a game). Setting
+up fetches the matching signed release and installs that (the release zip; the one-file exe is not what updates use).
 
 From the source:
 
@@ -148,12 +155,11 @@ closes games** is on: then holding the pad's View (Share) button 1.5 s closes th
 
 ## Desktop and cabinet modes
 
-On its first start, a PC with one screen gets **desktop mode** (the wheel in a window; no restart or shut down
-buttons; installing does not start it with Windows) and a PC with two or three screens gets **cabinet mode** (full
-screen on the playfield, backglass and DMD). System → Mode switches. `--desktop` forces desktop mode for one run,
-`--cabinet` skips the first-start choice.
+**Cabinet mode** fills the playfield, backglass and DMD screens; **desktop mode** is the wheel in a window. Each has
+its Start menu shortcut (`--cabinet`, `--desktop`), like Steam's Big Picture, and the mode holds through restarts
+and updates. On its first start a PC with one screen gets desktop mode, two or three screens cabinet mode; started
+without a shortcut, System → Mode switches. Both modes offer restart and shut down (of "this PC" in desktop mode).
 
 Other options: `--no-power` (power actions only show a message), `--test "<game>" [--close-after s]` (launch, close
 and return self-test). The System menu has Volume, Pair a phone or computer, Status and upkeep (Status, Updates,
-Health check, games hidden after failing), Utilities, Controls, Mode and Power (restart, shut down, exit Multiball;
-in desktop mode only Exit).
+Health check, games hidden after failing), Utilities, Controls, Mode and Power (restart, shut down, exit Multiball).

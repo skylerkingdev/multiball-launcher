@@ -72,11 +72,15 @@ static class Commands
     public static string CurrentDir(DataFolder f) => Path.Combine(AppDir(f), "current");
     public static string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Multiball Launcher.lnk");
     public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher.lnk");
+    public static string MenuDesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher (desktop).lnk");
+    public static string CompanionShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher companion.url");
     /// <summary>On the desktop, to start Multiball again after closing it (Exit Multiball in the System menu).</summary>
     public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Multiball Launcher.lnk");
     static string Version => typeof(Commands).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
-    static int Install(DataFolder f, bool autostart, bool start)
+    /// <param name="fromSetup">the first-run setup of the running one-file download: it is the copy running, so it
+    /// is not stopped, and it starts the installed copy itself once it has closed</param>
+    public static int Install(DataFolder f, bool autostart, bool start, bool fromSetup = false)
     {
         var source = AppContext.BaseDirectory.TrimEnd('\\');
         string? fetched = null;
@@ -86,17 +90,17 @@ static class Commands
             fetched = Path.Combine(f.Root, "updates", "install");
             source = Updater.FetchForInstall(AppSettingsStore.Load(f).UpdateFeed, Version, fetched).GetAwaiter().GetResult();
         }
-        try { return InstallFrom(f, source, autostart, start); }
+        try { return InstallFrom(f, source, autostart, start, fromSetup); }
         finally { if (fetched != null) try { Directory.Delete(fetched, recursive: true); } catch (IOException) { } }
     }
 
-    static int InstallFrom(DataFolder f, string source, bool autostart, bool start)
+    static int InstallFrom(DataFolder f, string source, bool autostart, bool start, bool fromSetup = false)
     {
         var target = Path.Combine(AppDir(f), Version);
         bool fromInstalled = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
                              || string.Equals(Junction.Resolve(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
 
-        if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
+        if (!fromSetup && !StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
         if (!fromInstalled)
         {
             // Copy into a temporary folder first, then move it in place: a half copy never becomes a version.
@@ -109,11 +113,8 @@ static class Commands
         }
         Junction.Set(CurrentDir(f), target);
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
-        RemoveOldShortcuts();
-        CreateShortcut(MenuShortcut, watch, "Multiball Launcher: pinball cabinet frontend");
-        CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher (the pinball cabinet frontend)");
-        if (autostart) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in"); Log.Info("Multiball Launcher starts when Windows signs in (Startup folder)"); }
-        else if (File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
+        MakeShortcuts(f, autostart);
+        RegisterApp(f, Version);
         Log.Info($"installed Multiball Launcher {Version}");
         if (start)
         {
@@ -126,9 +127,10 @@ static class Commands
     static int Uninstall(DataFolder f)
     {
         if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
-        foreach (var s in new[] { StartupShortcut, MenuShortcut, DesktopShortcut })
+        foreach (var s in new[] { StartupShortcut, MenuShortcut, MenuDesktopShortcut, CompanionShortcut, DesktopShortcut })
             if (File.Exists(s)) { File.Delete(s); Log.Info($"removed {s}"); }
         RemoveOldShortcuts();
+        try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
         var running = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (Directory.Exists(AppDir(f)))
         {
@@ -211,7 +213,82 @@ static class Commands
         }
     }
 
-    static void CreateShortcut(string path, string target, string description)
+    /// <summary>
+    /// Two ways to start it, as Big Picture has: cabinet mode (full screen on the cabinet's screens) and desktop mode
+    /// (a window), plus the companion. The desktop icon and the start with Windows use this PC's mode.
+    /// </summary>
+    /// <param name="autostart">start with Windows; null leaves it as it is</param>
+    static void MakeShortcuts(DataFolder f, bool? autostart)
+    {
+        var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
+        RemoveOldShortcuts();
+        var settings = AppSettingsStore.Load(f);
+        string mode = settings.Desktop ? "--desktop" : "--cabinet";
+        CreateShortcut(MenuShortcut, watch, "Multiball Launcher in cabinet mode: full screen on the cabinet's screens", "--cabinet");
+        CreateShortcut(MenuDesktopShortcut, watch, "Multiball Launcher in desktop mode: the wheel in a window", "--desktop");
+        CreateCompanionLink(CompanionShortcut, settings.CompanionPort, Path.Combine(CurrentDir(f), "multiball.exe"));
+        CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher", mode);
+        if (autostart == true) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", mode); Log.Info("Multiball Launcher starts when Windows signs in (Startup folder)"); }
+        else if (autostart == false && File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
+        else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", mode);
+    }
+
+    /// <summary>
+    /// An installed copy starting: keeps its Settings → Apps entry on this version, and gives installs from before
+    /// 0.9.26 (one Start menu shortcut) the cabinet, desktop and companion shortcuts once.
+    /// </summary>
+    public static void InstalledStart(DataFolder f)
+    {
+        RegisterApp(f, Version);
+        if (!File.Exists(MenuDesktopShortcut))
+        {
+            try { MakeShortcuts(f, autostart: null); Log.Info("added the cabinet, desktop and companion shortcuts"); }
+            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or COMException) { Log.Warn($"shortcuts: {e.Message}"); }
+        }
+    }
+
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MultiballLauncher";
+
+    /// <summary>
+    /// The entry in Settings → Apps (per user, no admin): name, version, icon, and Uninstall running
+    /// "multiball.exe uninstall" (the library, media and settings stay). Updated with each version that starts.
+    /// </summary>
+    public static void RegisterApp(DataFolder f, string version)
+    {
+        try
+        {
+            var current = CurrentDir(f);
+            var exe = Path.Combine(current, "multiball.exe");
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(UninstallKey);
+            k.SetValue("DisplayName", "Multiball Launcher");
+            k.SetValue("DisplayVersion", version);
+            k.SetValue("Publisher", "Multiball Launcher");
+            k.SetValue("DisplayIcon", exe + ",0");
+            k.SetValue("InstallLocation", AppDir(f));
+            k.SetValue("UninstallString", $"\"{exe}\" uninstall");
+            k.SetValue("URLInfoAbout", "https://github.com/skylerkingdev/multiball-launcher");
+            k.SetValue("NoModify", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            k.SetValue("NoRepair", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            if (k.GetValue("InstallDate") == null) k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            Log.Warn($"could not list Multiball Launcher in Settings > Apps: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// A Start menu link that opens the companion in the browser on this PC (paired like any other device: the code
+    /// shows on the wheel). Not made when the companion is off.
+    /// </summary>
+    static void CreateCompanionLink(string path, int port, string iconExe)
+    {
+        if (port <= 0) { if (File.Exists(path)) File.Delete(path); return; }
+        File.WriteAllText(path, $"[InternetShortcut]\r\nURL=http://localhost:{port}/\r\n" +
+            (File.Exists(iconExe) ? $"IconFile={iconExe}\r\nIconIndex=0\r\n" : ""));
+    }
+
+    static void CreateShortcut(string path, string target, string description, string arguments = "")
     {
         var type = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host is not available");
         dynamic shell = Activator.CreateInstance(type)!;
@@ -219,6 +296,7 @@ static class Commands
         {
             dynamic link = shell.CreateShortcut(path);
             link.TargetPath = target;
+            link.Arguments = arguments;
             link.WorkingDirectory = Path.GetDirectoryName(target);
             link.Description = description;
             var exe = Path.Combine(Path.GetDirectoryName(target)!, "multiball.exe");

@@ -69,9 +69,9 @@ if ($GitHub) {
     if (-not $token) { throw 'no GitHub sign-in found for git' }
     $repo = 'skylerkingdev/multiball-launcher'
     $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'multiball-release' }
-    $intro = "**Download ``MultiballLauncher.exe`` below and run it**: no installing needed. To have it start with Windows " +
-             "and update itself, choose System (hold Exit) > Status and upkeep > Updates > Install on this PC. " +
-             "(The .zip and .json files are what installed copies update from.)`n`nWindows may say it protected your PC " +
+    $intro = "**Download ``MultiballLauncher.exe`` below and run it.** It sets itself up for your Windows user (no admin, " +
+             "no questions): Start menu shortcuts for cabinet mode, desktop mode and the companion, an entry in " +
+             "Settings > Apps, and updates by itself. (The .zip and .json files are what it updates from.)`n`nWindows may say it protected your PC " +
              "the first time (the download is not code-signed): More info, then Run anyway.`n`n## What changed`n"
     $body = @{ tag_name = "v$version"; target_commitish = $head; name = "Multiball Launcher $version"
                body = $intro + (($Notes | ForEach-Object { "- $_" }) -join "`n"); draft = $false; prerelease = $false } | ConvertTo-Json
