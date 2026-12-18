@@ -208,6 +208,23 @@ unsafe sealed class ImageLoader : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// Gives back the GPU memory of every cached image not drawn in the last frame (a game is starting: its video
+    /// memory is worth more than our cache). What was on screen stays, so the wheel comes back without a blank frame.
+    /// </summary>
+    public long Trim(Screen screen)
+    {
+        long freed = 0;
+        foreach (var (key, t) in screen.Textures.Where(kv => kv.Value != null && kv.Value.LastUsed < Frame).Select(kv => (kv.Key, kv.Value!)).ToList())
+        {
+            SDL_DestroyTexture(t.Ptr);
+            screen.TextureBytes -= t.Bytes;
+            freed += t.Bytes;
+            screen.Textures.Remove(key);
+        }
+        return freed;
+    }
+
     /// <summary>Drops every cached image whose key starts with prefix (e.g. a media file that was replaced).</summary>
     public void Forget(Screen screen, string prefix)
     {

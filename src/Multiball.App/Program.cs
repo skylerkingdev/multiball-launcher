@@ -1009,8 +1009,9 @@ unsafe static partial class Program
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn($"priority: {e.Message}"); }
         if (on)
         {
+            long freed = _screens.Sum(s => _images.Trim(s));
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            Log.Info($"in the background while the game runs ({GC.GetTotalMemory(false) / (1 << 20)} MB managed)");
+            Log.Info($"in the background while the game runs ({GC.GetTotalMemory(false) / (1 << 20)} MB managed, {freed >> 20} MB of pictures given back)");
         }
     }
 
