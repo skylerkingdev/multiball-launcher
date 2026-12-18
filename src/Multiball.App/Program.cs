@@ -656,7 +656,10 @@ unsafe static partial class Program
         }));
     }
 
-    /// <summary>System → Settings: what is set once (controls, pairing, the mode).</summary>
+    /// <summary>
+    /// System → Settings: what is set once (controls, pairing). The mode is not here: it is the shortcut Multiball
+    /// Launcher was started with (cabinet or desktop), as the installer made them.
+    /// </summary>
     static Menu SettingsMenu()
     {
         var items = new List<MenuItem>
@@ -664,13 +667,6 @@ unsafe static partial class Program
             new("Controls", () => _menus.Add(ControlsMenu())),
             new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }),
         };
-        // Started from a cabinet or desktop shortcut: that shortcut is the mode (the other shortcut is the other mode).
-        if (!_modeFromShortcut)
-            items.Add(new(() => $"Mode:  {(_settings.Desktop ? "desktop (a window)" : "cabinet (full screen)")}", () => _menus.Add(Menu.Confirm(
-                _settings.Desktop
-                    ? "Switch to cabinet mode? The wheel fills the screens (playfield, backglass, DMD). Multiball Launcher restarts."
-                    : "Switch to desktop mode? The wheel becomes a window. Multiball Launcher restarts.",
-                "Switch", () => { _settings.Desktop = !_settings.Desktop; AppSettingsStore.Save(_folder, _settings); RestartSelf($"mode: {(_settings.Desktop ? "desktop" : "cabinet")}"); }))));
         items.Add(new("Back", null));
         var m = new Menu("Settings", items);
         m.Lines.Add("Everything else is in the companion (the address is under Status and upkeep).");
