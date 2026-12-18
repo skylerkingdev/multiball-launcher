@@ -504,8 +504,8 @@ unsafe static partial class Program
         public Task<string?> DeleteRule(string listId, int index) => _main.Run(() => Program.DeleteRule(listId, index));
         public Task<GameFilesDto?> GameFiles(string gameId) => _main.Run(() => Program.GameFiles(gameId));
         public Task<string?> GameFilePath(string gameId, string path) => _main.Run(() => OwnedPath(gameId, path));
-        public Task<string?> RemoveGameFile(string gameId, string path) => _main.Run(() => Program.RemoveGameFile(gameId, path));
-        public Task<string?> RemoveGame(string gameId) => _main.Run(() => Program.RemoveGame(gameId));
+        public Task<string?> RemoveGameFile(string gameId, string path) => Program.RemoveGameFile(gameId, path);
+        public Task<string?> RemoveGame(string gameId) => Program.RemoveGame(gameId);
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
         public Task<List<ProfileDto>> Profiles() => _main.Run(() => ProfileUpdates.Current.Profiles.Select(p =>
             new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, ProfileSync.FieldsHere(p),
@@ -651,7 +651,7 @@ unsafe static partial class Program
 
         public Task<List<ArchiveEntryDto>> Archive() => Task.Run(() => _archive.Entries()
             .Select(e => new ArchiveEntryDto(e.Id, e.At, e.Reason, e.Size, e.Files.Select(f => f.Original).ToList())).ToList());
-        public Task<string?> RestoreArchive(string id) => _main.Run(() => Program.RestoreArchive(id));
+        public Task<string?> RestoreArchive(string id) => Program.RestoreArchive(id);
         public Task<string?> DeleteArchive(string id) => Task.Run<string?>(() =>
         {
             try { _archive.Delete(id); return null; }

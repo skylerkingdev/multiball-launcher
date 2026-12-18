@@ -121,7 +121,7 @@ static partial class Program
         if (_launcher.State == LaunchState.Idle)
         {
             if (b.Stop) { FinishBatch(); return; }
-            if (Now < b.NextAt) return;
+            if (Now < b.NextAt || FileWorkBusy) return; // the next table waits for files the companion is moving
             while (++b.Index < b.Ids.Count)
             {
                 var g = _lib.GetGame(b.Ids[b.Index]);

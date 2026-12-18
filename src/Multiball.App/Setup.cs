@@ -232,24 +232,67 @@ static partial class Program
         var (staged, error) = await Task.Run(() => StageUploads(r.Uploads));
         if (error != null) return new(error, false, null, 0, 0);
         var rom = string.IsNullOrWhiteSpace(r.Rom) ? await Task.Run(() => RomOf(staged)) : r.Rom;
-        return await _main.Run(() =>
+        var (early, plan, pictures) = await _main.Run<(CommitResult?, Planned?, string?)>(() =>
         {
-            var plan = MakePlan(r, staged, rom);
-            if (plan.Dto.Error != null) return new CommitResult(plan.Dto.Error, false, null, 0, 0);
+            var p = MakePlan(r, staged, rom);
+            if (p.Dto.Error != null) return (new CommitResult(p.Dto.Error, false, null, 0, 0), null, null);
             if (_launcher.State != LaunchState.Idle)
             {
                 var id = Guid.NewGuid().ToString("N")[..8];
                 _waiting.Add((id, r));
-                AddJob(new JobDto(id, $"Place the files of {plan.Dto.Name}", "waiting", "Waiting for the game on the cabinet to end", plan.Dto.GameId, DateTime.Now));
-                Log.Info($"setup of {plan.Dto.Name} waits for the game to end");
-                return new CommitResult(null, true, null, 0, 0);
+                AddJob(new JobDto(id, $"Place the files of {p.Dto.Name}", "waiting", "Waiting for the game on the cabinet to end", p.Dto.GameId, DateTime.Now));
+                Log.Info($"setup of {p.Dto.Name} waits for the game to end");
+                return (new CommitResult(null, true, null, 0, 0), null, null);
             }
-            return Place(plan, r);
+            BeginFileWork();
+            return (null, p, p.NewPictures && p.Game != null ? _lib.CaptureDir(p.Game) : null);
         });
+        if (early != null) return early;
+        return await WithFileWork(() => PlaceFiles(plan!, pictures), moved => moved.Error != null
+            ? new CommitResult(moved.Error, false, null, moved.Placed, moved.Archived)
+            : Placed(plan!, r, moved));
     }
 
-    /// <summary>Moves the files into place (main thread, no game running). Replaced files go to the archive first.</summary>
-    static CommitResult Place(Planned plan, PlanRequest r)
+    // ------------------------------------------------------------------ file work (off the main thread)
+
+    // Moves for the companion (placing, removing, restoring) run on a worker thread, one at a time, so a big table
+    // never stalls the wheel. While one runs no game may start (Launch says why); the library changes that follow
+    // are made back on the main thread.
+    static int _fileWork; // main thread only
+    static readonly SemaphoreSlim _fileGate = new(1, 1);
+    static bool FileWorkBusy => _fileWork > 0;
+
+    /// <summary>Main thread: counts a file job before it is handed to <see cref="WithFileWork"/>.</summary>
+    static void BeginFileWork() => _fileWork++;
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on a worker thread (after <see cref="BeginFileWork"/> on the main thread), then
+    /// <paramref name="then"/> on the main thread with its result. Returns when both are done.
+    /// </summary>
+    static async Task<T> WithFileWork<TWork, T>(Func<TWork> work, Func<TWork, T> then)
+    {
+        bool ended = false;
+        try
+        {
+            TWork done;
+            await _fileGate.WaitAsync();
+            try { done = await Task.Run(work); }
+            finally { _fileGate.Release(); }
+            return await _main.Run(() => { _fileWork--; ended = true; return then(done); });
+        }
+        finally
+        {
+            if (!ended) _ = _main.Run(() => { _fileWork--; });
+        }
+    }
+
+    sealed record Moved(string? Error, int Placed, int Archived, bool PicturesArchived);
+
+    /// <summary>
+    /// Moves the files into place (worker thread, no game running). Replaced files go to the archive first; with new
+    /// pictures asked for, the table's old pictures (<paramref name="pictures"/>) go to the archive after the moves.
+    /// </summary>
+    static Moved PlaceFiles(Planned plan, string? pictures)
     {
         var dto = plan.Dto;
         var moves = plan.Moves.Where(m => m.Destination != null).ToList();
@@ -276,17 +319,41 @@ static partial class Program
                 Placement.MoveInto(item.Path, dest!);
                 placed++;
             }
-            // The table follows its new file, with its pictures, plays and playlists.
-            if (plan.OldTable != null && plan.Game != null && plan.MainDestination != null)
-            {
-                _lib.MoveToFile(plan.Game, plan.MainDestination);
-                Log.Info($"{dto.Name}: {Path.GetFileName(plan.OldTable)} replaced by {Path.GetFileName(plan.MainDestination)} (archived; renamed: {string.Join(", ", dto.Renamed ?? new())})");
-            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error($"placing files for {dto.Name}: {e.Message}");
-            return new CommitResult($"Could not place the files: {e.Message} ({placed} placed; replaced files are in the archive).", false, null, placed, archived);
+            return new($"Could not place the files: {e.Message} ({placed} placed; replaced files are in the archive).", placed, archived, false);
+        }
+        // New pictures for the new version: the old ones go to the archive (restorable), the next play takes them.
+        bool picturesArchived = false;
+        if (pictures != null && Directory.Exists(pictures))
+        {
+            try
+            {
+                archived += _archive.Stash(new[] { pictures }, $"pictures of {dto.Name}, taken again after the update")?.Files.Count ?? 0;
+                picturesArchived = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"pictures of {dto.Name} not archived: {e.Message}"); }
+        }
+        return new(null, placed, archived, picturesArchived);
+    }
+
+    /// <summary>After <see cref="PlaceFiles"/> (main thread): the library follows the new files.</summary>
+    static CommitResult Placed(Planned plan, PlanRequest r, Moved moved)
+    {
+        var dto = plan.Dto;
+        var moves = plan.Moves.Where(m => m.Destination != null).ToList();
+        // The table follows its new file, with its plays and playlists (and its pictures, unless they were archived).
+        if (plan.OldTable != null && plan.Game != null && plan.MainDestination != null)
+        {
+            _lib.MoveToFile(plan.Game, plan.MainDestination);
+            Log.Info($"{dto.Name}: {Path.GetFileName(plan.OldTable)} replaced by {Path.GetFileName(plan.MainDestination)} (archived; renamed: {string.Join(", ", dto.Renamed ?? new())})");
+        }
+        if (moved.PicturesArchived)
+        {
+            _lib.ClearMediaCache();
+            CaptureJob.CapturesSaved = true; // the wheel drops the old pictures it has loaded
         }
 
         _lib.Scan();
@@ -304,24 +371,13 @@ static partial class Program
             foreach (var (_, dest) in moves)
                 if (!Placement.IsBelowOrSame(Path.GetDirectoryName(dest!)!, folder) && !game.Files.Contains(dest!, StringComparer.OrdinalIgnoreCase))
                     game.Files.Add(dest!);
-            // New pictures for the new version: the old ones go to the archive (restorable), the next play takes them.
-            if (plan.NewPictures && _lib.CaptureDir(game) is { } pictures && Directory.Exists(pictures))
-            {
-                try
-                {
-                    archived += _archive.Stash(new[] { pictures }, $"pictures of {dto.Name}, taken again after the update")?.Files.Count ?? 0;
-                    _lib.ClearMediaCache();
-                    CaptureJob.CapturesSaved = true; // the wheel drops the old pictures it has loaded
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"pictures of {dto.Name} not archived: {e.Message}"); }
-            }
         }
         _folder.Save(_lib);
         foreach (var id in r.Uploads) _uploads.Delete(id);
-        Log.Info($"{(plan.Game == null ? "added" : "updated")} {dto.Name}: {placed} file(s) placed, {archived} archived");
+        Log.Info($"{(plan.Game == null ? "added" : "updated")} {dto.Name}: {moved.Placed} file(s) placed, {moved.Archived} archived");
         Refresh();
         Changed("uploads", "archive");
-        return new CommitResult(null, false, game?.Id, placed, archived);
+        return new CommitResult(null, false, game?.Id, moved.Placed, moved.Archived);
     }
 
     static void AddJob(JobDto job)
@@ -416,50 +472,97 @@ static partial class Program
         return OwnedFiles(g, out _).FirstOrDefault(f => string.Equals(Path.GetFullPath(f), full, StringComparison.OrdinalIgnoreCase));
     }
 
-    static string? RemoveGameFile(string gameId, string path)
+    const string GameRunning = "A game is running on the cabinet; try again once it has ended.";
+
+    static async Task<string?> RemoveGameFile(string gameId, string path)
     {
-        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
-        var g = _lib.GetGame(gameId);
-        var f = OwnedPath(gameId, path);
-        if (g == null || f == null) return "That file does not belong to the game.";
-        if (g.File != null && string.Equals(Path.GetFullPath(g.File), Path.GetFullPath(f), StringComparison.OrdinalIgnoreCase))
-            return "This is the game's own file: remove the game instead.";
-        _archive.Stash(new[] { f }, $"{Path.GetFileName(f)} removed from {g.Name}");
-        g.Files.RemoveAll(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase));
-        _folder.Save(_lib);
-        Refresh();
-        return null;
+        var (error, g, f) = await _main.Run<(string?, Game?, string?)>(() =>
+        {
+            if (_launcher.State != LaunchState.Idle) return (GameRunning, null, null);
+            var game = _lib.GetGame(gameId);
+            var file = OwnedPath(gameId, path);
+            if (game == null || file == null) return ("That file does not belong to the game.", null, null);
+            if (game.File != null && string.Equals(Path.GetFullPath(game.File), Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase))
+                return ("This is the game's own file: remove the game instead.", null, null);
+            BeginFileWork();
+            return (null, game, file);
+        });
+        if (error != null) return error;
+        return await WithFileWork<string?, string?>(() =>
+        {
+            try { _archive.Stash(new[] { f! }, $"{Path.GetFileName(f)} removed from {g!.Name}"); return null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not move the file to the archive: {e.Message}"; }
+        }, moveError =>
+        {
+            if (!File.Exists(f)) g!.Files.RemoveAll(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase));
+            _folder.Save(_lib);
+            Refresh();
+            Changed("archive");
+            return moveError;
+        });
     }
 
-    static string? RemoveGame(string gameId)
+    static async Task<string?> RemoveGame(string gameId)
     {
-        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
-        var g = _lib.GetGame(gameId);
-        if (g == null) return "No such game.";
-        var paths = new List<string>();
-        var folder = Placement.GameFolder(_lib, g);
-        if (folder != null) paths.Add(folder);
-        else paths.AddRange(OwnedFiles(g, out _).Where(f => !g.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
-        // Files placed elsewhere go too, unless another game uses them (a ROM can be shared).
-        paths.AddRange(g.Files.Where(f => !_lib.Data.Games.Any(o => o != g && o.Files.Contains(f, StringComparer.OrdinalIgnoreCase))));
-        // Its pictures go with it: back with the game if the entry is restored, gone if the entry is deleted.
-        if (_lib.CaptureDir(g) is { } pictures) paths.Add(pictures);
-        try { _archive.Stash(paths, $"{g.Name} removed", System.Text.Json.JsonSerializer.Serialize(g, Json.Options)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not move the files to the archive: {e.Message}"; }
-        _lib.Data.Games.Remove(g);
-        foreach (var p in _lib.Data.Playlists) p.Games.Remove(g.Id);
-        _folder.Save(_lib);
-        Log.Info($"{g.Name} removed (files archived)");
-        Refresh();
-        return null;
+        var (error, g, paths) = await _main.Run<(string?, Game?, List<string>?)>(() =>
+        {
+            if (_launcher.State != LaunchState.Idle) return (GameRunning, null, null);
+            var game = _lib.GetGame(gameId);
+            if (game == null) return ("No such game.", null, null);
+            var list = new List<string>();
+            var folder = Placement.GameFolder(_lib, game);
+            if (folder != null) list.Add(folder);
+            else list.AddRange(OwnedFiles(game, out _).Where(x => !game.Files.Contains(x, StringComparer.OrdinalIgnoreCase)));
+            // Files placed elsewhere go too, unless another game uses them (a ROM can be shared).
+            list.AddRange(game.Files.Where(x => !_lib.Data.Games.Any(o => o != game && o.Files.Contains(x, StringComparer.OrdinalIgnoreCase))));
+            // Its pictures go with it: back with the game if the entry is restored, gone if the entry is deleted.
+            if (_lib.CaptureDir(game) is { } pictures) list.Add(pictures);
+            BeginFileWork();
+            return (null, game, list);
+        });
+        if (error != null) return error;
+        var record = System.Text.Json.JsonSerializer.Serialize(g!, Json.Options);
+        return await WithFileWork<string?, string?>(() =>
+        {
+            try { _archive.Stash(paths!, $"{g!.Name} removed", record); return null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not move the files to the archive: {e.Message}"; }
+        }, moveError =>
+        {
+            if (moveError != null)
+            {
+                // What did move is in the archive (and can be put back); the game stays listed.
+                Changed("archive");
+                return moveError;
+            }
+            _lib.Data.Games.Remove(g!);
+            foreach (var p in _lib.Data.Playlists) p.Games.Remove(g!.Id);
+            _folder.Save(_lib);
+            Log.Info($"{g!.Name} removed (files archived)");
+            Refresh();
+            Changed("archive");
+            return null;
+        });
     }
 
-    static string? RestoreArchive(string id)
+    static async Task<string?> RestoreArchive(string id)
     {
-        if (_launcher.State != LaunchState.Idle) return "A game is running on the cabinet; try again once it has ended.";
-        ArchiveEntry entry;
-        try { entry = _archive.Restore(id); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return e.Message; }
+        var busy = await _main.Run<string?>(() =>
+        {
+            if (_launcher.State != LaunchState.Idle) return GameRunning;
+            BeginFileWork();
+            return null;
+        });
+        if (busy != null) return busy;
+        return await WithFileWork<(ArchiveEntry? Entry, string? Error), string?>(() =>
+        {
+            try { return (_archive.Restore(id), null); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return (null, e.Message); }
+        }, done => done.Error ?? Restored(done.Entry!));
+    }
+
+    /// <summary>After an archive entry's files are back (main thread): the library finds them again.</summary>
+    static string? Restored(ArchiveEntry entry)
+    {
         _lib.Scan();
         if (entry.Game != null && System.Text.Json.JsonSerializer.Deserialize<Game>(entry.Game, Json.Options) is { } saved)
         {
@@ -479,6 +582,7 @@ static partial class Program
     static string? TestLaunch(string gameId)
     {
         if (_launcher.State != LaunchState.Idle) return "A game is already running on the cabinet.";
+        if (FileWorkBusy) return "Files are still being moved on the cabinet; try again in a moment.";
         var g = _lib.GetGame(gameId);
         if (g == null) return "No such game.";
         if (g.Missing) return "The game's file is missing.";

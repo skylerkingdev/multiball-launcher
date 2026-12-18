@@ -969,6 +969,13 @@ unsafe static partial class Program
 
     static void Launch(Game game, LaunchOption? option)
     {
+        // Files moved for the companion (a table added, removed or put back) must not change under a running game.
+        if (FileWorkBusy)
+        {
+            Toast("Moving table files from the companion: try again in a moment", error: true);
+            Log.Info($"launch of {game.Name} refused: files are being moved");
+            return;
+        }
         _lastGameId = game.Id;
         _launchedAt = DateTime.Now.AddSeconds(-2);
         _captureKeyNote = null;
