@@ -22,7 +22,8 @@ static class Updater
     const string ManifestName = "multiball-release.json";
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
-    static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
+    /// <summary>A download with no data for this long is given up (and tried again at a later check).</summary>
+    static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static DataFolder _folder = null!;
     static AppSettings _settings = null!;
@@ -285,17 +286,27 @@ static class Updater
     static async Task Download(string url, string path)
     {
         if (File.Exists(url)) { File.Copy(url, path, overwrite: true); return; }
-        // A stalled download gives up after 15 minutes (the client's own timeout only covers the headers), and leaves
-        // no half file behind.
-        using var cts = new CancellationTokenSource(DownloadTimeout);
+        // A stalled download gives up once no data has come for a minute (the client's own timeout only covers the
+        // headers), however long a slow link takes in all, and leaves no half file behind.
+        using var stall = new CancellationTokenSource(StallTimeout);
         var part = path + ".part";
         try
         {
             using var req = Request(url, "application/octet-stream");
-            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, stall.Token);
             resp.EnsureSuccessStatusCode();
+            await using (var body = await resp.Content.ReadAsStreamAsync(stall.Token))
             await using (var file = File.Create(part))
-                await resp.Content.CopyToAsync(file, cts.Token);
+            {
+                var buffer = new byte[1 << 16];
+                int n;
+                stall.CancelAfter(StallTimeout);
+                while ((n = await body.ReadAsync(buffer, stall.Token)) > 0)
+                {
+                    await file.WriteAsync(buffer.AsMemory(0, n), stall.Token);
+                    stall.CancelAfter(StallTimeout); // data came: the minute starts again
+                }
+            }
             File.Move(part, path, overwrite: true);
         }
         catch
