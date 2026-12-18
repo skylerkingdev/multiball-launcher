@@ -4,13 +4,15 @@
 
 Choose a game (Visual Pinball X, Pinball FX…), then a playlist, then a table. A game with nothing to choose opens its
 wheel directly. After a while without input the wheel fades away and leaves the table's playfield picture; any button
-brings it back. With nothing pressed for longer, attract mode shows the tables one after another.
+brings it back. With nothing pressed for longer, attract mode shows the tables one after another; a menu left open
+closes first.
 
 Hold **Start** on a table for its options: other ways to play it (if its game has any), favorite, reset its pictures.
 Hold **Exit** for the System menu:
 
 - **Volume**
-- **Pictures:** take pictures for every table on the open wheel, one after another.
+- **Pictures:** take pictures for every table on the open wheel, one after another. Exit stops the run; tables that
+  got no pictures are listed under Problems.
 - **Status and upkeep:** version, the companion's address, updates, the health check, a report to send when
   something is wrong.
 - **Settings:** **Screens** (cabinet mode), **Controls** (which keys and buttons do what, how games are closed, the

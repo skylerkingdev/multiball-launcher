@@ -914,6 +914,9 @@ unsafe static partial class Program
         if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
         if (_menus.Count > 0)
         {
+            // The pairing screen says how long its code works, and nobody touches the cabinet while pairing: it stays
+            // until the code has been used or has run out.
+            if (_pairMenu != null && _menus.Contains(_pairMenu) && _companion?.Pairing.CurrentCode != null) return;
             // A menu left open on an unattended cabinet (a picture run's summary, say) is a still picture for hours:
             // TVs dim it or start their own screensaver, and it can burn in. Close it as Exit would.
             Log.Info($"closing the {_menus[^1].Title} menu after {_settings.AttractAfterSeconds} s without input");
