@@ -40,21 +40,33 @@ public sealed class FileArchive
         var entry = new ArchiveEntry { Id = $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}", At = DateTime.Now, Reason = reason, Game = game };
         var dir = Path.Combine(Root, entry.Id);
         Directory.CreateDirectory(dir);
-        int n = 0;
-        foreach (var path in existing)
-        {
-            var files = Directory.Exists(path) ? Directory.GetFiles(path, "*", SearchOption.AllDirectories) : new[] { path };
-            foreach (var f in files)
-            {
-                var stored = Path.Combine($"{n++}", Path.GetFileName(f));
-                var target = Path.Combine(dir, stored);
-                var size = new FileInfo(f).Length;
-                Placement.MoveInto(f, target);
-                entry.Files.Add(new ArchivedFile { Original = f, Stored = stored, Size = size });
-            }
-            if (Directory.Exists(path)) TryDeleteEmpty(path);
-        }
+        // The manifest is written before the first move and after each one, so an entry cut short (a file in use, a
+        // full drive) lists exactly the files it holds and can be put back.
         SaveManifest(entry);
+        int n = 0;
+        try
+        {
+            foreach (var path in existing)
+            {
+                var files = Directory.Exists(path) ? Directory.GetFiles(path, "*", SearchOption.AllDirectories) : new[] { path };
+                foreach (var f in files)
+                {
+                    var stored = Path.Combine($"{n++}", Path.GetFileName(f));
+                    var target = Path.Combine(dir, stored);
+                    var size = new FileInfo(f).Length;
+                    Placement.MoveInto(f, target);
+                    entry.Files.Add(new ArchivedFile { Original = f, Stored = stored, Size = size });
+                    SaveManifest(entry);
+                }
+                if (Directory.Exists(path)) TryDeleteEmpty(path);
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"archiving ({reason}) stopped after {entry.Files.Count} file(s): {e.Message}");
+            if (entry.Files.Count == 0) { try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+            throw;
+        }
         Log.Info($"archived {entry.Files.Count} file(s) ({reason}) to {dir}");
         return entry;
     }

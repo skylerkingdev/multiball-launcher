@@ -48,6 +48,29 @@ public class SetupTests
     }
 
     [Fact]
+    public void An_archive_cut_short_lists_what_it_holds_and_can_be_put_back()
+    {
+        using var t = new TempDir();
+        var a = Path.Combine(t.Path, "Tables", "a.vpx");
+        var b = Path.Combine(t.Path, "Tables", "b.ini");
+        var c = Path.Combine(t.Path, "Tables", "c.vbs");
+        Directory.CreateDirectory(Path.GetDirectoryName(a)!);
+        File.WriteAllText(a, "a"); File.WriteAllText(b, "b"); File.WriteAllText(c, "c");
+        var archive = new FileArchive(Path.Combine(t.Path, "archive"));
+        using (new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.None)) // in use: its move fails
+            Assert.ThrowsAny<IOException>(() => archive.Stash(new[] { a, b, c }, "removed"));
+
+        var entry = Assert.Single(archive.Entries());
+        Assert.Equal(a, Assert.Single(entry.Files).Original);
+        Assert.False(File.Exists(a));
+        Assert.True(File.Exists(b) && File.Exists(c));
+
+        archive.Restore(entry.Id);
+        Assert.Equal("a", File.ReadAllText(a));
+        Assert.Empty(archive.Entries());
+    }
+
+    [Fact]
     public void Archive_stashes_and_restores()
     {
         using var t = new TempDir();
