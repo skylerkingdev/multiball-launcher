@@ -1,4 +1,5 @@
 using Multiball.Core;
+using Multiball.Platform;
 
 namespace Multiball.App;
 
@@ -20,6 +21,7 @@ static partial class Program
                 () => SetExitTap(!_settings.ExitTapClosesGames)),
             new(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
                 () => SetPadExitInGames(!_settings.PadExitInGames)),
+            new(() => $"Take pictures during a game:  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey),
             new("Back", null),
         });
         m.LiveLines = () =>
@@ -76,9 +78,62 @@ static partial class Program
         Changed("controls");
     }
 
+    // ------------------------------------------------------------------ the Take pictures key
+
+    // Read during games from Windows' own key state, so it is learned the same way: by watching for a key going down.
+    // That also catches keys the wheel never sees as key events (media keys). Esc cancels.
+    static bool _learningCapture;
+    static HashSet<int> _downAtLearnStart = new();
+
+    static void StartLearningCaptureKey()
+    {
+        _learningCapture = true;
+        _learnUntil = Now + LearnSeconds;
+        _downAtLearnStart = Enumerable.Range(1, 254).Where(_platform.IsKeyDown).ToHashSet();
+        var m = new Menu("Press the Take pictures key", Array.Empty<MenuItem>());
+        m.LiveLines = () => new[]
+        {
+            "Press the key that takes a table's pictures during a game.",
+            "Pick one the game does not use. Esc cancels.",
+            $"Waiting {Math.Max(0, Math.Ceiling(_learnUntil - Now)):0} s (nothing changes if you wait)",
+        };
+        _menus.Add(m);
+        _input.Learner = _ => { }; // the press is the key's, not a wheel button's
+        Changed("controls");
+    }
+
+    static void TickCaptureLearning()
+    {
+        if (!_learningCapture) return;
+        _downAtLearnStart.RemoveWhere(vk => !_platform.IsKeyDown(vk));
+        int pressed = Enumerable.Range(1, 254).FirstOrDefault(vk => !_downAtLearnStart.Contains(vk) && _platform.IsKeyDown(vk) && vk is not (>= 0x01 and <= 0x07));
+        if (pressed == 0 && Now < _learnUntil)
+        {
+            _input.Learner ??= _ => { };
+            return;
+        }
+        _learningCapture = false;
+        _input.Learner = null;
+        if (_menus.Count > 0 && _menus[^1].Items.Count == 0) _menus.RemoveAt(_menus.Count - 1);
+        if (pressed == 0 || pressed == 0x1B) Toast("Nothing changed", error: false);
+        else if (SetCaptureKey(pressed) is { } why) Toast(why, error: true);
+        else Toast($"{KeyNames.Name(pressed)} now takes a table's pictures during a game", error: false);
+        Changed("controls");
+    }
+
+    /// <summary>Sets the Take pictures key (a Windows virtual-key code). Null, or why not.</summary>
+    public static string? SetCaptureKey(int vk)
+    {
+        if (!KeyNames.Usable(vk)) return $"{KeyNames.Name(vk)} can't take pictures: games use it all the time";
+        _settings.CaptureVirtualKey = vk;
+        SaveControls($"take pictures key: {KeyNames.Name(vk)}");
+        return null;
+    }
+
     /// <summary>Called every frame: learning gives up after a while.</summary>
     static void TickLearning()
     {
+        TickCaptureLearning();
         if (_learning == null || Now < _learnUntil) return;
         _input.Learner = null;
         CloseLearning();
@@ -95,20 +150,24 @@ static partial class Program
     /// <summary>Learning from the companion: the cabinet waits for the button (its menu shows it).</summary>
     public static string? LearnFromCompanion(string act)
     {
-        if (!Enum.TryParse<Act>(act, true, out var a)) return "No such button.";
+        bool capture = act.Equals("Capture", StringComparison.OrdinalIgnoreCase);
+        if (!capture && !Enum.TryParse<Act>(act, true, out _)) return "No such button.";
         if (_launcher.State != Multiball.Launch.LaunchState.Idle || _hidden) return "A game is running: try again on the wheel.";
         if (_batch != null) return "A picture run is going: try again after it.";
         _input.Learner = null;
         if (_learning != null) CloseLearning();
+        if (_learningCapture) { _learningCapture = false; if (_menus.Count > 0 && _menus[^1].Items.Count == 0) _menus.RemoveAt(_menus.Count - 1); }
         if (_view == View.Attract) LeaveAttract();
-        StartLearning(a);
+        if (capture) StartLearningCaptureKey();
+        else StartLearning(Enum.Parse<Act>(act, true));
         return null;
     }
 
     public static Multiball.Web.ControlsDto ControlsDto() => new(
         Enum.GetValues<Act>().Select(a => new Multiball.Web.ControlDto(a.ToString(), Input.ActName(a),
             Bindings(a).Select(n => new Multiball.Web.InputDto(n, Input.Pretty(n))).ToList())).ToList(),
-        Controllers.Connected(), _learning?.ToString(), _settings.PadExitInGames, PadExitName(), _settings.ExitTapClosesGames);
+        Controllers.Connected(), _learningCapture ? "Capture" : _learning?.ToString(), _settings.PadExitInGames, PadExitName(), _settings.ExitTapClosesGames,
+        KeyNames.Name(_settings.CaptureVirtualKey));
 
     /// <summary>
     /// How Exit closes a running game: held for ExitHoldSeconds (the default: a tap is the game's own, Esc in VPX
@@ -174,6 +233,7 @@ static partial class Program
         _settings.Keys = Input.DefaultBindings();
         _settings.Pad = Input.DefaultPadBindings();
         _settings.ControlsVersion = Input.ControlsVersion;
+        _settings.CaptureVirtualKey = new AppSettings().CaptureVirtualKey;
         SaveControls("back to the original controls");
     }
 

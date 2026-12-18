@@ -12,7 +12,7 @@ Hold **Start** on a table for its options: other ways to play it (if its game ha
 - **Pictures:** take pictures for every table on the open wheel, one after another.
 - **Status and upkeep:** version, the companion's address, updates, the health check, a report to send when
   something is wrong.
-- **Controls:** which keys and buttons do what, and how games are closed.
+- **Controls:** which keys and buttons do what, how games are closed, and the Take pictures key.
 - **Pair a phone or computer:** shows a code and a QR code to scan. **Open in browser** opens the companion on this PC.
 - **Power:** restart or shut down the PC, or exit Multiball Launcher.
 
@@ -78,8 +78,13 @@ Nothing is deleted outright: replaced and removed files go to the archive (Cabin
 ## Pictures
 
 Multiball Launcher can take pictures of each table's playfield, backglass and DMD while it is played, and shows them
-on the wheel. Turn this on per game in the companion's Games tab. To take them yourself, press the media *next track* key during
-a game. Tables without pictures show a plain card with their name.
+on the wheel. Turn this on per game in the companion's Games tab.
+
+To take them yourself, press the **Take pictures** key during a game, at a moment the table looks right. It is the
+media *next track* key until you choose your own in Controls (on the cabinet or in the companion). Pick a key the game
+does not use: F12, for example, opens VPX's in-game menu.
+
+Tables without pictures show a plain card with their name.
 
 ## Updates
 

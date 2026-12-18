@@ -3,12 +3,12 @@
 A frontend for virtual pinball cabinets and desktop PCs.
 
 Pick a table on the wheel and play. When you quit the game you are back on the wheel. Tables, playlists and settings
-are managed from your phone or another computer.
+are managed from your phone or any computer on your network.
 
 - **Any game:** Visual Pinball X, Pinball FX, Pinball FX Classic and Pinball FX Midnight are built in. Anything else
   (another emulator, a Steam game, any program) can be added too.
-- **Managed from your phone:** add and update tables, make playlists, see what is running. Pair a phone by scanning a
-  code on the cabinet.
+- **Managed from your phone or computer:** add and update tables, make playlists, see what is running. Pair a device
+  by scanning a code on the cabinet.
 - **Pictures:** it can take its own pictures of each table's playfield, backglass and DMD while you play.
 - **Updates:** it updates itself while the wheel sits idle. Nothing to do.
 - **Stays out of the way:** it uses no CPU or graphics memory while a game runs, and restarts itself if anything
@@ -37,7 +37,7 @@ To uninstall, use **Settings → Apps** in Windows. Your tables, pictures and se
 | Exit | Esc | B | back; **hold**: System menu |
 
 - **Closing a game:** hold Exit (Esc) for a second.
-- **Pictures:** press the media *next track* key during a game to take that table's pictures.
+- **Pictures:** press the Take pictures key during a game (media *next track* until you set your own in Controls).
 - **Your own buttons:** System → Controls, or Cabinet → Controls in the companion.
 
 More: [Using Multiball Launcher](docs/USING.md) (the companion, adding and updating tables, updates, all controls).

@@ -184,7 +184,9 @@ public sealed record ProfileDto(string Id, string Name, string Description, bool
 /// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>
 /// <param name="PadExitName">that button's name on the pad used last ("View", "Share"...)</param>
 /// <param name="ExitTap">a tap of Exit closes a game (off: Exit must be held, and a tap is the game's)</param>
-public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning, bool PadExitInGames, string PadExitName, bool ExitTap);
+/// <param name="CaptureKey">the key that takes a table's pictures during a game; Learning is "Capture" while it is learned</param>
+public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning, bool PadExitInGames, string PadExitName, bool ExitTap,
+    string CaptureKey);
 /// <summary>The options to change; those left out stay as they are.</summary>
 public sealed record ControlOptionsDto(bool? PadExitInGames, bool? ExitTap);
 public sealed record ControlDto(string Id, string Name, List<InputDto> Inputs);
