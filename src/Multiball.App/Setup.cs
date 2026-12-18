@@ -93,6 +93,8 @@ static partial class Program
     {
         /// <summary>The old table file the new one replaces (archived), when an update comes under another file name.</summary>
         public string? OldTable { get; init; }
+        /// <summary>The table's pictures go to the archive and are taken again (a new table file was given).</summary>
+        public bool NewPictures { get; init; }
     }
 
     static Planned MakePlan(PlanRequest r, List<Staged> staged, string? foundRom)
@@ -204,9 +206,14 @@ static partial class Program
         string? error = items.Any(i => i.Unknown) ? "Some files have no place yet: choose where they go."
             : items.Any(i => !i.Skip && i.Destination == null) ? (rom == null ? "The ROM name is needed for some files: type it in." : "Some files have no place.")
             : null;
+        // A new table file (same name or not) for a table that has pictures: ask whether they are taken again. Not when
+        // the new file becomes a table of its own: the old table keeps its pictures, the new one gets its own.
+        bool hasPictures = !isNew && mainItem != null && !(oldTable != null && r.KeepOldTable)
+            && MediaTypes.Screens.Any(t => _lib.FindCapture(game!, t) != null);
+        bool newPictures = hasPictures && (r.NewPictures ?? true);
         var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle,
-            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed);
-        return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null };
+            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed, hasPictures, newPictures);
+        return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null, NewPictures = newPictures };
     }
 
     /// <summary>A table's own files beside it, named like it: they go with a renamed table file.</summary>
@@ -297,6 +304,17 @@ static partial class Program
             foreach (var (_, dest) in moves)
                 if (!Placement.IsBelowOrSame(Path.GetDirectoryName(dest!)!, folder) && !game.Files.Contains(dest!, StringComparer.OrdinalIgnoreCase))
                     game.Files.Add(dest!);
+            // New pictures for the new version: the old ones go to the archive (restorable), the next play takes them.
+            if (plan.NewPictures && _lib.CaptureDir(game) is { } pictures && Directory.Exists(pictures))
+            {
+                try
+                {
+                    archived += _archive.Stash(new[] { pictures }, $"pictures of {dto.Name}, taken again after the update")?.Files.Count ?? 0;
+                    _lib.ClearMediaCache();
+                    CaptureJob.CapturesSaved = true; // the wheel drops the old pictures it has loaded
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"pictures of {dto.Name} not archived: {e.Message}"); }
+            }
         }
         _folder.Save(_lib);
         foreach (var id in r.Uploads) _uploads.Delete(id);

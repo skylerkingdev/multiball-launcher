@@ -110,6 +110,11 @@ public sealed class PlanRequest
     /// of its own. False (the default): the new file replaces the old one, and the table keeps its history.
     /// </summary>
     public bool KeepOldTable { get; set; }
+    /// <summary>
+    /// For an existing table given a new table file: its pictures go to the archive and are taken again on the next
+    /// play (a new version often looks different). Null: the default, on.
+    /// </summary>
+    public bool? NewPictures { get; set; }
 }
 
 public sealed record PlanItem(string Key, string Name, long Size, string? Pattern, string? Destination, bool Replaces, bool Skip, bool Unknown, bool Main);
@@ -120,7 +125,9 @@ public sealed record PlanDto(
     /// <summary>An existing table's file that a new table file under another name replaces (or would, with KeepOldTable).</summary>
     string? OldTable = null, bool KeepOldTable = false,
     /// <summary>The old table's own files (backglass, settings...) renamed to go with the new table file.</summary>
-    List<string>? Renamed = null);
+    List<string>? Renamed = null,
+    /// <summary>A new table file for a table with pictures: whether they are taken again (asked only then).</summary>
+    bool HasPictures = false, bool NewPictures = false);
 
 public sealed record CommitResult(string? Error, bool Queued, string? GameId, int Placed, int Archived);
 

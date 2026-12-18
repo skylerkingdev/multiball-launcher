@@ -768,6 +768,7 @@ function renderAdd() {
   if (sel) sel.onchange = () => { a.list = sel.value; a.plan = null; replan(); };
   for (const el of main.querySelectorAll('[data-form]')) el.oninput = el.onchange = () => { a.form[el.dataset.form] = el.value; if (el.dataset.form === 'rom' || el.dataset.form === 'parent') replanSoon(); };
   for (const el of main.querySelectorAll('[data-keepold]')) el.onchange = () => { a.keepOldTable = !el.checked; replanSoon(); };
+  for (const el of main.querySelectorAll('[data-newpics]')) el.onchange = () => { a.newPictures = el.checked; replanSoon(); };
   for (const el of main.querySelectorAll('[data-place]')) el.onchange = () => placeUnknown(el);
 }
 
@@ -802,6 +803,11 @@ function planHtml(p) {
         ? 'Off: the new file becomes a table of its own, and the old one stays.'
         : `The old file goes to the archive; the table keeps its pictures, plays and playlists.${p.renamed?.length ? ` Renamed to go with the new file: ${p.renamed.map(esc).join(', ')}.` : ''}`}</span></span>
       <input type="checkbox" data-keepold ${p.keepOldTable ? '' : 'checked'}></label></div>` : ''}
+    ${p.hasPictures ? `<div class="card">
+      <label class="switch"><span>Take new pictures<span class="muted small" style="display:block">${p.newPictures
+        ? 'The old pictures go to the archive; new ones are taken the next time the table is played.'
+        : 'Off: the table keeps the pictures it has.'}</span></span>
+      <input type="checkbox" data-newpics ${p.newPictures ? 'checked' : ''}></label></div>` : ''}
     <h3>Where the files go</h3>
     <ul class="placements">${p.items.map(i => `
       <li class="${i.unknown ? 'ask' : ''}"><div class="name">${esc(i.name)} <span class="muted small">${size(i.size)}</span></div>
@@ -879,7 +885,7 @@ function request() {
   return {
     list: a.gameId ? null : a.list, gameId: a.gameId, uploads: a.files.filter(x => x.state === 'ready').map(x => x.id),
     name: f.name || null, manufacturer: f.manufacturer || null, year: f.year ? parseInt(f.year, 10) : null,
-    rom: f.rom || null, parent: f.parent || null, keepOldTable: !!a.keepOldTable,
+    rom: f.rom || null, parent: f.parent || null, keepOldTable: !!a.keepOldTable, newPictures: a.newPictures ?? null,
   };
 }
 
