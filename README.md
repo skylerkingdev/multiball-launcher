@@ -14,7 +14,9 @@ are managed from your phone or any computer on your network.
 
 ## Why
 
-It was built for a home cabinet, to get rid of what kept getting in the way:
+It was built for a home cabinet. The frontends out there each handled some of this, but none handled all of it, and
+most were built around one emulator and assumed a dedicated cabinet. Multiball Launcher works with any game, on a
+cabinet or a desktop PC, and gets rid of what kept getting in the way:
 
 - **Setup that takes a weekend.** Databases, scripts and media packs to configure before anything works. Here you add
   a game, drop in tables and play.
