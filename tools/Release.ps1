@@ -67,6 +67,10 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $zip = Join-Path $out "multiball-$version.zip"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $root 'publish\multiball'), $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+# One bullet per note. Notes given as one block of lines are split; their own headings and "- " marks are dropped
+# (this script writes the "What changed" heading and the bullets itself).
+$Notes = @($Notes | ForEach-Object { $_ -split "`r?`n" } | ForEach-Object { ($_.Trim() -replace '^[-*]\s+', '').Trim() } |
+    Where-Object { $_ -and $_ -notmatch '^#' })
 $notesFile = Join-Path $out 'notes.txt'
 [IO.File]::WriteAllLines($notesFile, [string[]]$Notes)
 $manifest = Join-Path $out 'multiball-release.json'

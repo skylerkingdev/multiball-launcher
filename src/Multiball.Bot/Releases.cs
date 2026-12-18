@@ -85,7 +85,7 @@ public static class Releases
         var lines = body.Replace("\r", "").Split('\n');
         int start = Array.FindIndex(lines, l => l.TrimStart().StartsWith("## What changed", StringComparison.OrdinalIgnoreCase));
         var from = start >= 0 ? lines.Skip(start + 1).TakeWhile(l => !l.TrimStart().StartsWith("## ")) : lines;
-        return from.Select(l => l.Trim()).Where(l => l.StartsWith("- ") || l.StartsWith("* ")).Select(l => l[2..].Trim()).Where(l => l.Length > 0).ToList();
+        return from.Select(l => l.Trim()).Where(l => l.StartsWith("- ") || l.StartsWith("* ")).Select(l => l[2..].Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
     }
 
     /// <summary>

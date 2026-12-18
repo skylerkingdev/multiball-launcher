@@ -13,6 +13,7 @@ public class BotTests
         var body = "Run it, then open...\r\n\r\n## What changed\r\n- Hold Exit to close games\r\n- Playlist export\r\n\r\n## Assets\r\n- not this";
         Assert.Equal(new[] { "Hold Exit to close games", "Playlist export" }, Releases.Changes(body));
         Assert.Equal(new[] { "a", "b" }, Releases.Changes("- a\n* b\nplain"));
+        Assert.Equal(new[] { "only this" }, Releases.Changes("## What changed\n- ## What changed\n- only this")); // a heading made a bullet
         Assert.Equal(new Version(0, 9, 37), Releases.VersionOf("v0.9.37"));
         Assert.Null(Releases.VersionOf("profiles"));
     }
