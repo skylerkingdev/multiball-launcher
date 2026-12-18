@@ -31,6 +31,7 @@ static class Program
         using var stop = Instance.StopSignal();
         var extraArgs = string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
 
+        RepairCutShortSwitch();
         WaitForScreens(stop);
         bool afterCrash = false;
         while (true)
@@ -139,27 +140,69 @@ static class Program
             var appDir = Path.Combine(_folder.Root, "app");
             var previous = Path.Combine(appDir, p.Previous);
             var running = AppFolder.Active(appDir);
-            if (running == null || !Path.GetFileName(running).Equals(p.Version, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(previous, "multiball.exe")))
+            // A switch cut short (app\current with no version marker) is repaired from the version before, or the
+            // newest complete one.
+            bool cut = running == null && AppFolder.NeedsRepair(appDir);
+            var back = cut ? AppFolder.RepairSource(appDir, previous)
+                : running != null && Path.GetFileName(running).Equals(p.Version, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(previous, "multiball.exe")) ? previous
+                : null;
+            if (back == null)
             {
                 Log.Warn($"update {p.Version} unconfirmed but no way back to {p.Previous}; ignoring it");
                 state.Pending = null;
                 state.Save(_folder);
                 return false;
             }
-            AppFolder.Activate(appDir, previous); // app\current holds the version before again (this supervisor's own files are set aside)
+            AppFolder.Activate(appDir, back); // app\current holds the version before again (this supervisor's own files are set aside)
             if (!state.Refused.Contains(p.Version)) state.Refused.Add(p.Version);
             state.Pending = null;
-            state.LastProblem = $"The update to {p.Version} {what}; Multiball Launcher went back to {p.Previous} and will not install {p.Version} again.";
+            var backName = Path.GetFileName(back.TrimEnd('\\'));
+            state.LastProblem = cut
+                ? $"The switch to {p.Version} was cut short and it {what}; Multiball Launcher repaired its program folder with {backName} and will not install {p.Version} again."
+                : $"The update to {p.Version} {what}; Multiball Launcher went back to {p.Previous} and will not install {p.Version} again.";
             state.LastCheckUtc = DateTime.UtcNow;
             state.Save(_folder);
             ClearCrashes();
-            Log.Error($"update {p.Version} {what}: rolled back to {p.Previous}");
+            Log.Error($"update {p.Version} {what}: rolled back to {backName}");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error($"rollback failed: {e.Message}");
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Before the app starts: an app\current left with no version marker (a switch cut short by a power cut or a
+    /// crash) may hold files of two versions. It is made whole again from the version that ran before the switch, or
+    /// the newest complete version, and the Problems page says so. Only for the installed copy.
+    /// </summary>
+    static void RepairCutShortSwitch()
+    {
+        try
+        {
+            var appDir = Path.Combine(_folder.Root, "app");
+            var current = Path.GetFullPath(AppFolder.Current(appDir)).TrimEnd('\\');
+            if (!Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\').Equals(current, StringComparison.OrdinalIgnoreCase)) return;
+            if (!AppFolder.NeedsRepair(appDir)) return;
+            var state = UpdateState.Load(_folder);
+            var pending = state.Pending;
+            var source = AppFolder.RepairSource(appDir, pending == null ? null : Path.Combine(appDir, pending.Previous));
+            if (source == null) { Log.Error("app\\current is incomplete and no version folder can repair it"); return; }
+            var name = Path.GetFileName(source.TrimEnd('\\'));
+            Log.Warn($"app\\current was left half switched{(pending == null ? "" : $" (to {pending.Version})")}: repairing it from {name}");
+            AppFolder.Activate(appDir, source);
+            state.Pending = null; // the switch never finished: the update is not refused, it is installed again later
+            state.LastProblem = pending == null
+                ? $"Multiball Launcher's program folder was left incomplete; it was repaired with {name}."
+                : $"The switch to {pending.Version} was cut short; Multiball Launcher repaired its program folder with {name} and will try the update again later.";
+            state.LastCheckUtc = DateTime.UtcNow;
+            state.Save(_folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"repairing app\\current failed: {e.Message}");
         }
     }
 

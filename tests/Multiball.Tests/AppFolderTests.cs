@@ -115,6 +115,58 @@ public class AppFolderTests : IDisposable
         Assert.Equal(1, AppFolder.CleanUp(_app));
     }
 
+    // A switch cut short: app\current holds files of both versions and no marker.
+    void CutShortSwitch(string from, string to)
+    {
+        AppFolder.Activate(_app, from);
+        File.Delete(Cur(".version"));
+        File.Copy(Path.Combine(to, "multiball.exe"), Cur("multiball.exe"), overwrite: true);
+        File.WriteAllText(Cur("half.dll"), "half");
+    }
+
+    [Fact]
+    public void ACutShortSwitchIsRepairedFromTheVersionBefore()
+    {
+        var a = Version("1.0.0", ("lib.dll", "a"));
+        var b = Version("1.0.1", ("lib.dll", "b"), ("half.dll", "b"));
+        Version("1.0.2"); // newest, but the version before the switch wins
+        CutShortSwitch(a, b);
+        Assert.True(AppFolder.NeedsRepair(_app));
+        Assert.Null(AppFolder.Active(_app));
+
+        var source = AppFolder.RepairSource(_app, a);
+        Assert.Equal(a, source);
+        AppFolder.Activate(_app, source!);
+
+        Assert.False(AppFolder.NeedsRepair(_app));
+        Assert.Equal(a, AppFolder.Active(_app));
+        Assert.Equal("exe 1.0.0", File.ReadAllText(Cur("multiball.exe")));
+        Assert.Equal("a", File.ReadAllText(Cur("lib.dll")));
+        Assert.False(File.Exists(Cur("half.dll")));
+    }
+
+    [Fact]
+    public void WithoutAUsableVersionBeforeTheNewestCompleteVersionIsUsed()
+    {
+        var a = Version("1.0.0", ("lib.dll", "a"));
+        var b = Version("1.0.9", ("lib.dll", "b"));
+        var broken = Path.Combine(_app, "1.0.10"); // newest, but holds no multiball.exe
+        Directory.CreateDirectory(broken);
+        Directory.CreateDirectory(Path.Combine(_app, "1.0.11.installing"));
+        CutShortSwitch(a, b);
+
+        Assert.Equal(b, AppFolder.RepairSource(_app, Path.Combine(_app, "0.9.0"))); // the version before is gone
+        Assert.Equal(b, AppFolder.RepairSource(_app, null));
+    }
+
+    [Fact]
+    public void AFinishedSwitchNeedsNoRepair()
+    {
+        Assert.False(AppFolder.NeedsRepair(_app)); // no app\current at all
+        AppFolder.Activate(_app, Version("1.0.0"));
+        Assert.False(AppFolder.NeedsRepair(_app));
+    }
+
     [Fact]
     public void AnUpdateFromAJunctionLeavesTheOldVersionAlone()
     {

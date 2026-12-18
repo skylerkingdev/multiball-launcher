@@ -86,6 +86,29 @@ public static class AppFolder
     }
 
     /// <summary>
+    /// True when app\current is a folder without a version marker: a switch was cut short (a power cut, a crash) and it
+    /// may hold files of two versions.
+    /// </summary>
+    public static bool NeedsRepair(string appDir) =>
+        new DirectoryInfo(Current(appDir)) is { Exists: true, LinkTarget: null } && !File.Exists(Path.Combine(Current(appDir), Marker));
+
+    /// <summary>
+    /// The version folder to repair a cut-short app\current from: <paramref name="preferred"/> (the version that ran
+    /// before the switch) when it holds multiball.exe, else the newest app\&lt;version&gt; that does. Null if none.
+    /// </summary>
+    public static string? RepairSource(string appDir, string? preferred)
+    {
+        if (preferred != null && File.Exists(Path.Combine(preferred, "multiball.exe"))) return Path.GetFullPath(preferred);
+        if (!Directory.Exists(appDir)) return null;
+        return Directory.GetDirectories(appDir)
+            .Select(d => (Dir: d, Ok: Version.TryParse(Path.GetFileName(d), out var v), V: v))
+            .Where(x => x.Ok && File.Exists(Path.Combine(x.Dir, "multiball.exe")))
+            .OrderByDescending(x => x.V)
+            .Select(x => Path.GetFullPath(x.Dir))
+            .FirstOrDefault();
+    }
+
+    /// <summary>
     /// An older install's app\current junction becomes a folder holding the same version: copied beside it first, then
     /// swapped in with one rename, so app\current is never half there. The running app and supervisor are unaffected
     /// (they run from app\&lt;version&gt;); their next start is from the fixed folder.
