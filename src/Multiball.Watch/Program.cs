@@ -154,6 +154,14 @@ static class Program
                 return false;
             }
             AppFolder.Activate(appDir, back); // app\current holds the version before again (this supervisor's own files are set aside)
+            // The data files as they were before the switch: the failed version may have saved them in a newer form,
+            // which the version before would set aside and replace with empty ones.
+            try
+            {
+                if (DataSnapshot.Restore(_folder, p.Version) is > 0 and var restored)
+                    Log.Info($"put back {restored} data file(s) saved before the switch to {p.Version}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"data files from before {p.Version} not put back: {e.Message}"); }
             if (!state.Refused.Contains(p.Version)) state.Refused.Add(p.Version);
             state.Pending = null;
             var backName = Path.GetFileName(back.TrimEnd('\\'));

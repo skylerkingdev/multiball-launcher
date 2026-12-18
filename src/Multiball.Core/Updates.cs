@@ -142,6 +142,56 @@ public sealed class UpdateState
     }
 }
 
+/// <summary>
+/// The data files as they were before an update switched versions (updates\data-snapshot). A new version may write
+/// them in a newer schema; if it is rolled back, the version before would set those aside and start empty, so the
+/// supervisor puts these copies back. One snapshot is kept: each update replaces it.
+/// </summary>
+public static class DataSnapshot
+{
+    public static readonly string[] Names = { "settings.json", "library.json", "stats.json", "devices.json" };
+    const string ForFile = "for-version.txt";
+
+    public static string Dir(DataFolder f) => Path.Combine(UpdateState.Folder(f), "data-snapshot");
+
+    /// <summary>Copies the data files, for a rollback from <paramref name="forVersion"/>. Throws when it cannot.</summary>
+    public static void Take(DataFolder f, string forVersion)
+    {
+        var dir = Dir(f);
+        var temp = dir + ".new";
+        if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        Directory.CreateDirectory(temp);
+        foreach (var name in Names)
+        {
+            var src = Path.Combine(f.Root, name);
+            if (File.Exists(src)) File.Copy(src, Path.Combine(temp, name));
+        }
+        File.WriteAllText(Path.Combine(temp, ForFile), forVersion);
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        Directory.Move(temp, dir);
+    }
+
+    /// <summary>
+    /// Puts the snapshot taken before switching to <paramref name="forVersion"/> back (the app must not be running).
+    /// Returns how many files came back; 0 when there is no snapshot for that version.
+    /// </summary>
+    public static int Restore(DataFolder f, string forVersion)
+    {
+        var dir = Dir(f);
+        var marker = Path.Combine(dir, ForFile);
+        if (!File.Exists(marker) || File.ReadAllText(marker).Trim() != forVersion) return 0;
+        int n = 0;
+        foreach (var name in Names)
+        {
+            var copy = Path.Combine(dir, name);
+            if (!File.Exists(copy)) continue;
+            AtomicFile.WriteAllText(Path.Combine(f.Root, name), File.ReadAllText(copy));
+            n++;
+        }
+        return n;
+    }
+}
+
 /// <param name="Version">the version the update installed</param>
 /// <param name="Previous">the version that ran before (still in app\), to go back to if this one fails</param>
 public sealed record PendingUpdate(string Version, string Previous, DateTime AtUtc);

@@ -314,6 +314,14 @@ static class Updater
         var target = Path.Combine(_appDir!, version);
         var previous = AppFolder.Active(_appDir!);
         if (!Directory.Exists(target) || previous == null || !Directory.Exists(previous)) { Message = $"{version} or the running version is gone from {_appDir}"; return false; }
+        // The data files as this version wrote them, for the supervisor to put back if the new version is rolled back.
+        try { DataSnapshot.Take(_folder, version); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"updates: could not copy the data files before switching to {version}: {e.Message}");
+            Message = $"Could not install {version}: {e.Message}";
+            return false;
+        }
         var state = UpdateState.Load(_folder);
         state.Pending = new PendingUpdate(version, Path.GetFileName(previous), DateTime.UtcNow);
         try
