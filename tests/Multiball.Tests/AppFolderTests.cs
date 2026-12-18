@@ -7,6 +7,8 @@ public class AppFolderTests : IDisposable
 {
     readonly string _app = Path.Combine(Path.GetTempPath(), "mb-appfolder-" + Guid.NewGuid().ToString("N")[..8]);
 
+    int _versions;
+
     public AppFolderTests() => Directory.CreateDirectory(_app);
     public void Dispose() { try { Directory.Delete(_app, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
@@ -21,6 +23,11 @@ public class AppFolderTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
             File.WriteAllText(p, text);
         }
+        // AppFolder takes a file with the same size and write time for the same file. Versions written moments apart
+        // can share a clock tick (they did on CI), so each version's files get a write time of their own, a minute
+        // after the last version's: same-length files ("exe 1.0.0", "exe 1.0.1") then always count as changed.
+        var written = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(_versions++);
+        foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f, written);
         return dir;
     }
 
