@@ -19,11 +19,14 @@
                       Condition="Exists('..\..\publish\profiles-bundle\multiball-profiles.json')" />
   </ItemGroup>
   <!-- SkiaSharp's native package puts libSkiaSharp.pdb (about 96 MB, a quarter of the release zip) beside
-       libSkiaSharp.dll. Nothing loads it: it only helps a native debugger. Publish leaves it out; builds keep it.
+       libSkiaSharp.dll. Nothing loads it: it only helps a native debugger. It is taken out of the package's native
+       files before the dependency file is written, so a win-x64 build or publish neither carries it nor lists it in
+       multiball.deps.json. (Taken out of the publish alone it stayed listed, and the .NET host refuses to start an
+       app with a listed file missing where it checks them: a PC with a servicing folder or a shared store.)
        Our own symbols are embedded in the assemblies (Publish.ps1, DebugType=embedded) and are not affected. -->
-  <Target Name="LeaveOutSkiaSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+  <Target Name="LeaveOutSkiaSymbols" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb'" />
     </ItemGroup>
   </Target>
   <ItemGroup>
