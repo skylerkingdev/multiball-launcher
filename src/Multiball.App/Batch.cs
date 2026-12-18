@@ -178,6 +178,13 @@ static partial class Program
         _menus.Add(m);
         _input.Reset(Now);
         Log.Info($"picture run {(b.Stop ? "stopped" : "done")}: {b.WithPictures} of {b.Started} tables got pictures, {b.Failed.Count} problems");
+        foreach (var f in b.Failed) Log.Warn($"picture run: {f}");
+        // The summary closes by itself on an unattended cabinet: what went wrong stays under Problems until the next run.
+        Health.ClearNotes("Pictures");
+        if (b.Failed.Count > 0)
+            Health.Note("Pictures", $"Picture run ({b.Scope}): {b.Failed.Count} {(b.Failed.Count == 1 ? "table" : "tables")} got no pictures. "
+                + string.Join("; ", b.Failed.Take(3)) + (b.Failed.Count > 3 ? $"; and {b.Failed.Count - 3} more (see the log)." : "."));
+        RunHealth();
         Changed("status", "library");
     }
 
