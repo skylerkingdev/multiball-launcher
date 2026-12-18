@@ -1,8 +1,8 @@
 ; Multiball Launcher setup: MultiballLauncherSetup.exe. Built by tools\Publish.ps1 with Inno Setup 7
 ; (ISCC /DAppVersion=x.y.z /DSourceDir=publish\multiball /DOutputDir=publish).
 ;
-; A thin wrapper round "multiball.exe install": the setup unpacks the build into a temporary folder, asks the two
-; questions that matter (cabinet or desktop, start with Windows), and runs the install command from there. That
+; A thin wrapper round "multiball.exe install": the setup unpacks the build into a temporary folder, asks about the
+; desktop icon and starting with Windows, and runs the install command from there. That
 ; command does what it always did (copies the version into %LOCALAPPDATA%\Multiball\app, the shortcuts, the entry in
 ; Settings > Apps, self-updates), so a setup install and an updated install are the same thing. Per user, no admin.
 ; Uninstall is in Settings > Apps (the entry the install command writes): the setup itself keeps no uninstaller.
@@ -54,42 +54,27 @@ Source: "{#SourceDir}\*"; DestDir: "{tmp}\multiball"; Flags: recursesubdirs igno
 
 [Code]
 var
-  ModePage: TInputOptionWizardPage;
   OptionsPage: TInputOptionWizardPage;
 
 function GetSystemMetrics(nIndex: Integer): Integer; external 'GetSystemMetrics@user32.dll stdcall';
 
+{ Both modes get a Start menu shortcut ("(cabinet)" and "(desktop)"), so nothing to choose: the desktop icon opens it
+  the way it was last used. Starting with Windows is for a cabinet: on by default on a PC with three screens. }
 procedure InitializeWizard;
-var
-  Screens: Integer;
 begin
-  Screens := GetSystemMetrics(80); { SM_CMONITORS }
-  ModePage := CreateInputOptionPage(wpWelcome, 'How will you use it?',
-    'Multiball Launcher can fill a pinball cabinet''s screens or run in a window.',
-    'Both get a Start menu shortcut, so you can use either later. Choose the one for this PC:', True, False);
-  ModePage.Add('Pinball cabinet: full screen on the playfield, backglass and DMD screens');
-  ModePage.Add('Desktop: the wheel in a window on this PC');
-  if Screens >= 3 then ModePage.SelectedValueIndex := 0 else ModePage.SelectedValueIndex := 1;
-
-  OptionsPage := CreateInputOptionPage(ModePage.ID, 'Options', '', '', False, False);
-  OptionsPage.Add('Start Multiball Launcher when Windows signs in');
+  OptionsPage := CreateInputOptionPage(wpWelcome, 'Options',
+    'The Start menu gets Multiball Launcher (cabinet), (desktop) and its companion.', '', False, False);
   OptionsPage.Add('Desktop icon');
-  OptionsPage.Values[1] := True;
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  { A cabinet starts with Windows; a PC with a window usually does not. }
-  if CurPageID = OptionsPage.ID then
-    OptionsPage.Values[0] := ModePage.SelectedValueIndex = 0;
+  OptionsPage.Add('Start in cabinet mode when Windows signs in (for a pinball cabinet)');
+  OptionsPage.Values[0] := True;
+  OptionsPage.Values[1] := GetSystemMetrics(80) >= 3; { SM_CMONITORS }
 end;
 
 function InstallArgs: String;
 begin
   Result := 'install --no-start';
-  if ModePage.SelectedValueIndex = 0 then Result := Result + ' --mode cabinet' else Result := Result + ' --mode desktop';
-  if not OptionsPage.Values[0] then Result := Result + ' --no-autostart';
-  if not OptionsPage.Values[1] then Result := Result + ' --no-desktop-icon';
+  if not OptionsPage.Values[1] then Result := Result + ' --no-autostart';
+  if not OptionsPage.Values[0] then Result := Result + ' --no-desktop-icon';
 end;
 
 function WatchExe: String;
@@ -142,10 +127,5 @@ begin
       ExpandConstant('{localappdata}\Multiball\logs') + '.', mbError, MB_OK);
 end;
 
-function ModeArg(Param: String): String;
-begin
-  if ModePage.SelectedValueIndex = 0 then Result := '--cabinet' else Result := '--desktop';
-end;
-
 [Run]
-Filename: "{localappdata}\Multiball\app\current\multiball-watch.exe"; Parameters: "{code:ModeArg}"; WorkingDir: "{localappdata}\Multiball\app\current"; Description: "Start Multiball Launcher"; Flags: postinstall nowait skipifsilent; Check: Installed
+Filename: "{localappdata}\Multiball\app\current\multiball-watch.exe"; WorkingDir: "{localappdata}\Multiball\app\current"; Description: "Start Multiball Launcher"; Flags: postinstall nowait skipifsilent; Check: Installed

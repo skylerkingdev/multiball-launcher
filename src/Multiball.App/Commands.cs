@@ -241,15 +241,16 @@ static class Commands
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
         RemoveOldShortcuts();
         var settings = AppSettingsStore.Load(f);
-        string mode = settings.Desktop ? "--desktop" : "--cabinet";
         CreateShortcut(MenuShortcut, watch, "Multiball Launcher in cabinet mode: full screen on the cabinet's screens", "--cabinet");
         CreateShortcut(MenuDesktopShortcut, watch, "Multiball Launcher in desktop mode: the wheel in a window", "--desktop");
         CreateCompanionLink(CompanionShortcut, settings.CompanionPort, Path.Combine(CurrentDir(f), "multiball.exe"));
-        if (desktopIcon == true || (desktopIcon == null && File.Exists(DesktopShortcut))) CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher", mode);
+        // The desktop icon opens it the way it was last used (no mode of its own); starting with Windows is for a
+        // cabinet, so that one is cabinet mode.
+        if (desktopIcon == true || (desktopIcon == null && File.Exists(DesktopShortcut))) CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher");
         else if (desktopIcon == false && File.Exists(DesktopShortcut)) File.Delete(DesktopShortcut);
-        if (autostart == true) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", mode); Log.Info("Multiball Launcher starts when Windows signs in (Startup folder)"); }
+        if (autostart == true) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet"); Log.Info("Multiball Launcher starts in cabinet mode when Windows signs in (Startup folder)"); }
         else if (autostart == false && File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
-        else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", mode);
+        else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet");
     }
 
     /// <summary>

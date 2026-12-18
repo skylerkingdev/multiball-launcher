@@ -24,8 +24,8 @@ $ErrorActionPreference = 'Stop'
 function Get-ReleaseIntro([string]$repo, [string]$version) {
     $setupUrl = "https://github.com/$repo/releases/download/v$version/MultiballLauncherSetup.exe"
     return "## [Download Multiball Launcher $version for Windows]($setupUrl)`n`n" +
-        "Run it and choose **Pinball cabinet** or **Desktop**. It installs for your Windows user (no admin), adds Start " +
-        "menu shortcuts, and keeps itself up to date.`n`n" +
+        "Run it, then open **Multiball Launcher (cabinet)** or **(desktop)** from the Start menu. It installs for " +
+        "your Windows user (no admin) and keeps itself up to date.`n`n" +
         "Windows may say it protected your PC (the download is not code-signed): click **More info**, then **Run anyway**.`n`n" +
         "<details><summary>Other files</summary>`n`n" +
         "- ``MultiballLauncherSetup.exe``: the download above.`n" +

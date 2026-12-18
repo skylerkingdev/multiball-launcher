@@ -6,7 +6,7 @@ updates and recovers itself, and is managed from a phone or desktop through a bu
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
 
-Run it and choose **Pinball cabinet** or **Desktop**; it installs for your Windows user and keeps itself up to date.
+Run it; it installs for your Windows user and keeps itself up to date. Open **Multiball Launcher (cabinet)** or **(desktop)** from the Start menu.
 Windows may say it protected your PC (the download is not code-signed): **More info**, then **Run anyway**. More in
 [Install](#install).
 
@@ -58,11 +58,11 @@ Test launch and Remove game.
 ## Install
 
 Download `MultiballLauncherSetup.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
-and run it (no .NET needed, no admin). It asks two things, cabinet or desktop (preselected from the screens: three is
-a cabinet) and whether to start with Windows (on for a cabinet), and installs for your Windows user:
+and run it (no .NET needed, no admin). It asks only about a desktop icon and starting with Windows (in cabinet mode,
+on by default on a PC with three screens), and installs for your Windows user:
 
 - Start menu: **Multiball Launcher (cabinet)**, **Multiball Launcher (desktop)** and **Multiball Launcher
-  companion** (the companion page on this PC); optionally a desktop icon in the chosen mode;
+  companion** (the companion page on this PC); optionally a desktop icon, which opens it in the mode used last;
 - an entry in Settings → Apps with Uninstall (the library, media and settings stay);
 - self-updates (see below). Running a newer setup over it is fine too; games and settings are kept.
 

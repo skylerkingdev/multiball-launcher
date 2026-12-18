@@ -236,7 +236,11 @@ unsafe static partial class Program
         if (!_settings.ModeChosen)
         {
             _settings.ModeChosen = true;
-            if (!Updater.Installed)
+            // An install that has been updated before (more than one version folder) keeps its mode; a fresh install or
+            // a portable copy guesses it.
+            bool updated = Updater.Installed && Directory.GetDirectories(Commands.AppDir(_folder))
+                .Count(d => !Path.GetFileName(d).Equals("current", StringComparison.OrdinalIgnoreCase)) > 1;
+            if (!updated)
             {
                 int n;
                 var ids = SDL_GetDisplays(&n);
