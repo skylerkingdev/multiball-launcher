@@ -95,7 +95,13 @@ static partial class Program
             case Act.NextPage when IsMove(g): _colSel = rows[^1]; break;
             case Act.Start when g == Gesture.Tap:
                 var c = _collections[_colSel];
-                if (_view == View.Kinds && c.Kind == CollectionKind.List && !SingleMenu)
+                if (_view == View.Kinds && DirectGame(c) is { } only)
+                {
+                    // A program with nothing to choose (one entry, no playlists) starts from here; no wheel of one.
+                    Log.Info($"{only.Name}: started from the game menu (its only entry)");
+                    Launch(only, null);
+                }
+                else if (_view == View.Kinds && c.Kind == CollectionKind.List && !SingleMenu)
                 {
                     // A kind with nothing but "All games" goes straight to its wheel.
                     _kindList = c.ListId;
@@ -115,6 +121,19 @@ static partial class Program
                 else _view = View.Wheel; // the kinds are the top: Exit goes back to the wheel you came from
                 break;
         }
+    }
+
+    /// <summary>
+    /// The game a menu entry stands for when there is nothing to choose: a game (list) with one entry on the wheel and
+    /// no playlists of its own, such as a program added by itself. Null otherwise.
+    /// </summary>
+    static Game? DirectGame(Collection c)
+    {
+        if (c.Kind != CollectionKind.List || c.ListId == null) return null;
+        // Its own playlists count; Favorites, Recently played and Most played of a single entry do not.
+        if (_collections.Any(x => x.Kind == CollectionKind.Playlist && x.ListId != null && x.ListId.Equals(c.ListId, StringComparison.OrdinalIgnoreCase))) return null;
+        var games = _lib.Visible(c.ListId);
+        return games.Count == 1 ? games[0] : null;
     }
 
     /// <summary>Magna saves on the playlists level: the previous or next kind of game, on its last-used playlist.</summary>
@@ -160,6 +179,8 @@ static partial class Program
         if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
         OpenCollection(idx, game);
         var c = _collections.Count > 0 ? _collections[_col] : null;
+        // Last used was a program started straight from the game menu: start on that menu, not on a wheel of one.
+        if (c != null && DirectGame(c) != null && !SingleMenu) { OpenKinds(_col); return; }
         if (c?.ListId != null) _lastColIn[c.ListId] = c.Id;
         if (_lib.Data.Wheel.StartOn == "top" && c != null)
             OpenKinds(SingleMenu || c.ListId == null ? _col : Math.Max(0, _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == c.ListId)));
