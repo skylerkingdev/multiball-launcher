@@ -66,8 +66,26 @@ begin
     'The Start menu gets Multiball Launcher (cabinet), (desktop) and its companion.', '', False, False);
   OptionsPage.Add('Desktop icon');
   OptionsPage.Add('Start in cabinet mode when Windows signs in (for a pinball cabinet)');
+  OptionsPage.Add('Let phones and other computers connect (Windows asks for permission once)');
   OptionsPage.Values[0] := True;
   OptionsPage.Values[1] := GetSystemMetrics(80) >= 3; { SM_CMONITORS }
+  { Asked at a first install; an update has its answer already (System > Settings has it too). }
+  OptionsPage.Values[2] := not FileExists(ExpandConstant('{localappdata}\Multiball\app\current\multiball-watch.exe'));
+end;
+
+{ Windows Firewall: one allow rule for the installed program, on every network type (Windows calls new home networks
+  Public). Any rule left by a cancelled firewall prompt is removed first: a block rule would win. Needs admin, so
+  Windows asks (UAC); the rest of the setup does not. }
+procedure AllowThroughFirewall;
+var
+  Exe, Params: String;
+  Code: Integer;
+begin
+  Exe := ExpandConstant('{localappdata}\Multiball\app\current\multiball.exe');
+  Params := '/c netsh advfirewall firewall delete rule name=all dir=in program="' + Exe + '" >nul & ' +
+    'netsh advfirewall firewall add rule name="Multiball Launcher" dir=in action=allow program="' + Exe + '" protocol=tcp profile=any enable=yes';
+  if not ShellExec('runas', ExpandConstant('{cmd}'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    MsgBox('Windows did not let phones connect (' + SysErrorMessage(Code) + '). You can do it later on the cabinet: System > Settings > Let phones connect.', mbInformation, MB_OK);
 end;
 
 function InstallArgs: String;
@@ -124,7 +142,12 @@ begin
   if not Started or (Code <> 0) or not Installed then
     MsgBox('Multiball Launcher could not be installed (' + Why + ').' + #13#10#13#10 + LogErrors + #13#10 +
       'If a game is running, close it and run the setup again. The full log is in ' +
-      ExpandConstant('{localappdata}\Multiball\logs') + '.', mbError, MB_OK);
+      ExpandConstant('{localappdata}\Multiball\logs') + '.', mbError, MB_OK)
+  else if OptionsPage.Values[2] then
+  begin
+    WizardForm.StatusLabel.Caption := 'Asking Windows to let phones connect...';
+    AllowThroughFirewall;
+  end;
 end;
 
 [Run]

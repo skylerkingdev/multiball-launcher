@@ -98,6 +98,31 @@ public static class Displays
         return new();
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct MonitorInfoEx
+    {
+        public int Size;
+        public int L, T, R, B, WL, WT, WR, WB;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfoEx info);
+
+    /// <summary>
+    /// The GDI name (\\.\DISPLAY2) of the monitor at a point, in this process's own coordinates: whatever the DPI
+    /// scaling, a window library's display bounds and this agree, where they may not agree with QueryDisplayConfig.
+    /// </summary>
+    public static string? GdiNameAt(int x, int y)
+    {
+        var m = MonitorFromPoint(new POINT { X = x, Y = y }, 0 /* MONITOR_DEFAULTTONULL */);
+        if (m == IntPtr.Zero) return null;
+        var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>(), Device = "" };
+        return GetMonitorInfoW(m, ref info) ? info.Device : null;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct SdrWhiteInfo { public uint Type, Size; public LUID Adapter; public uint Id; public uint Level; }
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SdrWhiteInfo info);

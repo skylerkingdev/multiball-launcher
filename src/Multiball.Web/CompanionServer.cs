@@ -320,6 +320,13 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapDelete("/api/controls/{button}", async (string button, string input) => Done(await _backend.RemoveControl(button, input), "controls"));
         app.MapPost("/api/controls/reset", async () => Done(await _backend.ResetControls(), "controls"));
         app.MapPut("/api/controls/options", async (ControlOptionsDto o) => Done(await _backend.SetControlOptions(o), "controls"));
+        app.MapGet("/api/screens", async () => Results.Json(await _backend.Screens()));
+        app.MapPut("/api/screens/rotation", async (RotationDto r) => Done(await _backend.SetScreenRotation(r.Degrees), "screens"));
+        app.MapPost("/api/screens/identify", async () => Done(await _backend.IdentifyScreens(), "screens"));
+        app.MapPost("/api/screens/find", async () => Done(await _backend.FindScreensAgain(), "screens"));
+        app.MapPut("/api/screens/options", async (ScreenOptionsDto o) => Done(await _backend.SetScreenOptions(o), "screens"));
+        app.MapPost("/api/screens/remember", async () => Done(await _backend.RememberScreenSettings(), "screens"));
+        app.MapPut("/api/screens/{role}", async (string role, ScreenChoiceDto c) => Done(await _backend.SetScreen(role, c.DevicePath), "screens"));
         app.MapDelete("/api/lists/{id}", async (string id) => Done(await _backend.RemoveList(id), "library"));
         app.MapGet("/api/lists/{id}/setup", async (string id) => await _backend.ListSetup(id) is { } s ? Results.Json(s) : Results.NotFound());
         app.MapPut("/api/lists/{id}/setup", async (string id, ListSetup s) => Done(await _backend.SaveListSetup(id, s), "library"));

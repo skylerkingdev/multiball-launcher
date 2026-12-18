@@ -10,7 +10,7 @@ namespace Multiball.App;
 ///   install [--no-autostart] [--no-start]   copy this build (or, from the one-file MultiballLauncher.exe, this
 ///                                           version's signed release) to app\&lt;version&gt;, point app\current at it,
 ///                                           Start menu and desktop shortcuts, start with Windows (Startup folder), start it
-///   uninstall                               stop, remove shortcuts and app\ (library, media and logs stay)
+///   uninstall [--quiet]                     stop, remove shortcuts and app\ (library, media and logs stay); says so in a box
 ///   status                                  installed version, running, autostart, auto-logon
 ///   health                                  run the health check and print it
 ///   report                                  write a report zip (logs, settings, health, versions; no secrets)
@@ -30,7 +30,7 @@ static class Commands
             {
                 "install" => Install(folder, autostart: !args.Contains("--no-autostart"), start: !args.Contains("--no-start"),
                     desktop: ModeFrom(args), desktopIcon: !args.Contains("--no-desktop-icon")),
-                "uninstall" => Uninstall(folder),
+                "uninstall" => Uninstall(folder, args),
                 "status" => Status(folder),
                 "health" => HealthCommand(folder),
                 "report" => ReportCommand(folder),
@@ -138,9 +138,15 @@ static class Commands
         return 0;
     }
 
-    static int Uninstall(DataFolder f)
+    static int Uninstall(DataFolder f, string[] args)
     {
-        if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
+        if (!StopAll())
+        {
+            Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel");
+            if (!args.Contains("--quiet"))
+                MessageBoxW(IntPtr.Zero, "Multiball Launcher is busy: a game is running. Close the game, then uninstall again.", "Multiball Launcher", 0x30 /* MB_ICONWARNING */);
+            return 1;
+        }
         foreach (var s in new[] { StartupShortcut, MenuShortcut, MenuDesktopShortcut, CompanionShortcut, DesktopShortcut })
             if (File.Exists(s)) { File.Delete(s); Log.Info($"removed {s}"); }
         RemoveOldShortcuts();
@@ -148,18 +154,28 @@ static class Commands
         var running = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (Directory.Exists(AppDir(f)))
         {
+            if (AppFolder.IsLink(AppDir(f)) && !running.StartsWith(Path.GetFullPath(CurrentDir(f)), StringComparison.OrdinalIgnoreCase))
+                Directory.Delete(CurrentDir(f)); // an older install's junction: the link only
             if (running.StartsWith(Path.GetFullPath(AppDir(f)), StringComparison.OrdinalIgnoreCase))
-                Log.Warn($"run uninstall from a copy outside {AppDir(f)} to remove the program files (this one is running from there)");
+            {
+                // Settings > Apps runs this copy, from the folder being removed: it goes once this copy has ended.
+                AppFolder.DeleteAfterExit(AppDir(f), Environment.ProcessId);
+                Log.Info($"{AppDir(f)} is removed once this copy has closed");
+            }
             else
             {
-                if (AppFolder.IsLink(AppDir(f))) Directory.Delete(CurrentDir(f)); // an older install's junction: the link only
                 Directory.Delete(AppDir(f), recursive: true);
                 Log.Info($"removed {AppDir(f)}");
             }
         }
         Log.Info($"uninstalled; the library, media, captures and logs are still in {f.Root}");
+        if (!args.Contains("--quiet"))
+            MessageBoxW(IntPtr.Zero, $"Multiball Launcher is uninstalled.\n\nYour games, pictures and settings are kept in\n{f.Root}\nso a new install picks them up. Delete that folder to remove them too.",
+                "Multiball Launcher", 0x40 /* MB_ICONINFORMATION */);
         return 0;
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
 
     static int Status(DataFolder f)
     {

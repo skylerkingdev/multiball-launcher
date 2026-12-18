@@ -6,15 +6,17 @@ Choose a game (Visual Pinball X, Pinball FX…), then a playlist, then a table. 
 wheel directly. After a while without input the wheel fades away and leaves the table's playfield picture; any button
 brings it back. With nothing pressed for longer, attract mode shows the tables one after another.
 
-Hold **Start** on a table for its options: other ways to play it (if its game has any), favorite, reset its pictures. Hold **Exit** for the System menu:
+Hold **Start** on a table for its options: other ways to play it (if its game has any), favorite, reset its pictures.
+Hold **Exit** for the System menu:
 
 - **Volume**
 - **Pictures:** take pictures for every table on the open wheel, one after another.
 - **Status and upkeep:** version, the companion's address, updates, the health check, a report to send when
   something is wrong.
-- **Controls:** which keys and buttons do what, how games are closed, and the Take pictures key.
+- **Settings:** **Screens** (cabinet mode), **Controls** (which keys and buttons do what, how games are closed, the
+  Take pictures key), and **Let phones connect** when the Windows Firewall is blocking the companion.
 - **Pair a phone or computer:** shows a code and a QR code to scan. **Open in browser** opens the companion on this PC.
-- **Power:** restart or shut down the PC, or exit Multiball Launcher.
+- **Power:** restart or shut down the PC, restart Multiball Launcher, or exit it.
 
 ## Controls
 
@@ -30,10 +32,12 @@ the screen follow whatever you pressed last.
 | Exit | Esc, Backspace | B, View | back; **hold**: System menu | back |
 | Menu | | Menu | System menu | close the menus |
 
-System → Controls adds or removes keys and buttons for each one, or puts the originals back.
+System → Settings → Controls adds or removes keys and buttons for each one, or puts the originals back.
 
-**Closing a game:** hold Exit (Esc) for a second; the game is asked to close. Hold it 3 more seconds to end it at
-once. A short tap goes to the game, since many games use Esc for their own menu. Controls can change this to a tap.
+**Closing a game:** hold Exit (Esc, or a key you added to Exit) for a second; the game is asked to close. Hold it 3
+more seconds to end it at once. A short tap goes to the game, since many games use Esc for their own menu. Controls
+can change this to a tap. Backspace backs out of menus but does not close games. Exit also works while a game is
+still starting, to cancel it.
 
 Gamepads are left alone while a game runs. Turn on **Gamepad closes games** in Controls to close games by holding the
 gamepad's View button instead.
@@ -41,11 +45,31 @@ gamepad's View button instead.
 **Mouse (desktop mode):** click a menu row to choose it. Click the middle table to play it (hold for its options),
 or another table to move to it. Scroll to move, right-click to go back, hold right-click for the System menu.
 
+## Screens
+
+In cabinet mode the biggest screen is the playfield, the next the backglass, then the DMD. Multiball Launcher
+remembers each screen by its monitor, so the roles stay put when Windows renumbers or moves them. To change them,
+open System → Settings → **Screens** (or Cabinet → Screens in the companion):
+
+- Choose the monitor for each role. Picking one that another role uses swaps the two. Multiball Launcher restarts.
+- **Turn the wheel** until it reads upright on the playfield.
+- **Show which screen is which** puts each screen's name on it for a few seconds.
+- **Put back resolution and refresh rate** (on by default): when Windows or a game changes a screen, it is set back.
+  Turn it off if you change them yourself, or use **Remember the screens' settings** after changing them.
+- **Find the screens again** starts over from the biggest screen.
+
+At startup Multiball Launcher waits up to a minute for screens that are still off (a TV waking up, for example),
+then starts on the screens it has. When a missing screen turns on, it restarts and uses it.
+
 ## The companion
 
 Open the address shown in Status and upkeep (for example `http://192.168.1.20:8642`) on a phone or computer on the
 same network, and pair it with the code from System → Pair a phone or computer. Pair as many devices as you like;
 remove them under Cabinet → Paired devices.
+
+If phones cannot connect, the Windows Firewall is likely blocking it: System → Settings → **Let phones connect** asks
+Windows to allow it. If port 8642 is taken by another program, the companion uses the next free one and the address
+changes; Problems says so.
 
 In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) and **Tables** are what you play in them.
 
@@ -60,6 +84,13 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Multiball Launcher fills in the rest. For
 anything else, choose **Something else**: the program, its arguments, and its entries (just the program, every file
 in a folder, or a list you type).
+
+- **Visual Pinball X** needs 10.9 or later, with each table in its own folder.
+- **Pinball FX** versions are found in any Steam library folder. Every table is listed, including ones you do not
+  own; hide those in Tables.
+- **Something else** started through a link, a shortcut or a batch file (`steam://…`, `.lnk`, `.url`, `.bat`) needs
+  the name of the program it starts, in **Process to watch**. Otherwise Multiball Launcher cannot tell when the game
+  ends.
 
 ## Adding and updating tables
 
@@ -102,10 +133,14 @@ Windows. Desktop mode is a window. Both can restart or shut down the PC from the
 ## Where things are kept
 
 Everything is in `%LOCALAPPDATA%\Multiball`: the program in `app\`, table pictures in `captures\`, the archive in
-`archive\`, logs in `logs\`, and the library and settings beside them. Uninstalling removes only `app\`.
+`archive\`, logs in `logs\`, and the library and settings beside them. Uninstalling (Settings → Apps) removes `app\`
+and the shortcuts and says where the rest is. A new install picks it up; delete the folder to remove it too.
 
 ## When something goes wrong
 
-- System → Status and upkeep → **Health check** shows what needs attention.
+- Anything that needs you shows as **!** on the wheel, is listed under **Problems** in the companion, and the first one
+  is shown once at startup: a missing screen, a game program that moved, a settings file that could not be read (it
+  is set aside and its last good copy used), a full disk.
+- System → Status and upkeep → **Health check** runs the checks again.
 - A game that fails to start 3 times in a row is hidden; Status and upkeep lists it.
 - **Make a report** saves a zip of the logs and settings to the desktop, to attach to an issue.

@@ -57,6 +57,7 @@ const loaders = {
   update: async () => (S.update = await api('GET', '/api/update')),
   pictures: async () => (S.pictures = await api('GET', '/api/pictures')),
   controls: async () => (S.controls = await api('GET', '/api/controls')),
+  screens: async () => (S.screens = await api('GET', '/api/screens')),
 };
 
 async function load(...what) {
@@ -81,7 +82,7 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
     if (msg.changed.includes('library')) S.pictures = null; // its counts are worked out again when shown
-    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update) && (k !== 'controls' || S.controls));
+    const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update) && (k !== 'controls' || S.controls) && (k !== 'screens' || S.screens));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
       // These views hold typed values and uploads in progress: update their live parts only.
@@ -98,7 +99,7 @@ function connect() {
     retry = Math.min(retry * 2, 5000);
   };
 }
-const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update', 'controls'] };
+const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update', 'controls', 'screens'] };
 async function refreshAll() { await attempt(() => load('status', 'library', 'problems')); render(); }
 const dialogOpen = () => $('#dialog').open;
 
@@ -684,6 +685,10 @@ const actions = {
   removeControl: t => attempt(() => api('DELETE', `/api/controls/${encodeURIComponent(t.dataset.button)}?input=${encodeURIComponent(t.dataset.input)}`), 'Removed'),
   resetControls: () => confirmDialog('Back to the original controls?', 'The original keys and gamepad buttons come back; keys and buttons you added are forgotten.', 'Go back',
     () => attempt(() => api('POST', '/api/controls/reset'), 'Controls are back to the original ones')),
+  rememberScreens: () => attempt(() => api('POST', '/api/screens/remember'), 'Remembered: these resolutions and refresh rates are kept'),
+  identifyScreens: () => attempt(() => api('POST', '/api/screens/identify'), 'Each screen shows its name for a few seconds'),
+  findScreens: () => confirmDialog('Find the screens again?', 'The biggest screen becomes the playfield, then the backglass, then the DMD. Multiball Launcher restarts.', 'Find them again',
+    () => attempt(() => api('POST', '/api/screens/find'), 'Restarting with the screens found again')),
   pictureStop: () => attempt(() => api('POST', '/api/pictures/stop'), 'Stopping after this table'),
   restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',
     () => attempt(() => api('POST', '/api/actions/restart-multiball'), 'Multiball Launcher is restarting')),
@@ -1065,8 +1070,42 @@ function controlsHtml() {
     <p style="margin-bottom:0"><button class="btn small" data-action="resetControls">Back to the original controls</button></p>`;
 }
 
+// Which monitor is which. A change restarts Multiball Launcher on the cabinet; turning the wheel applies at once.
+function screensHtml() {
+  const c = S.screens;
+  if (!c) { load('screens').then(render).catch(() => {}); return '<p class="muted">Loading…</p>'; }
+  const idle = S.status.state === 'wheel';
+  const label = d => `${esc(d.name)} · ${d.width}×${d.height}`;
+  return `<p class="muted small">Which screen shows what. Changing one restarts Multiball Launcher. <b>Show which is which</b> puts each screen's name on it.</p>
+    ${c.roles.map(r => `<label class="field"><span>${esc(r.name)}${r.devicePath && !r.connected ? ` <span class="tag bad">${esc(r.monitorName || 'its screen')} is not connected</span>` : ''}</span>
+      <select data-screen="${esc(r.id)}" ${idle ? '' : 'disabled'}>
+        ${r.id === 'Playfield' ? '' : `<option value="" ${r.devicePath ? '' : 'selected'}>None</option>`}
+        ${r.devicePath && !r.connected ? `<option value="${esc(r.devicePath)}" selected disabled>${esc(r.monitorName || 'Not connected')} (not connected)</option>` : ''}
+        ${c.displays.map(d => `<option value="${esc(d.devicePath)}" ${d.devicePath === r.devicePath ? 'selected' : ''}>${label(d)}</option>`).join('')}
+      </select></label>`).join('')}
+    <label class="field"><span>Turn the wheel (until it reads upright on the playfield)</span>
+      <select id="screen-rotation">${[0, 90, 180, 270].map(d => `<option value="${d}" ${d === c.rotation ? 'selected' : ''}>${d}°</option>`).join('')}</select></label>
+    <label class="switch"><span>Put back resolution and refresh rate<span class="muted small" style="display:block">When Windows or a game changes a screen, it is set back the way it was. Turn off if you change them yourself.</span></span>
+      <input type="checkbox" id="screen-restore" ${c.restore ? 'checked' : ''}></label>
+    <p style="margin-bottom:0"><button class="btn small" data-action="identifyScreens" ${idle ? '' : 'disabled'}>Show which is which</button>
+      <button class="btn small" data-action="rememberScreens" ${idle ? '' : 'disabled'}>Remember the current settings</button>
+      <button class="btn small" data-action="findScreens" ${idle ? '' : 'disabled'}>Find the screens again</button></p>`;
+}
+
 document.addEventListener('change', e => {
   if (e.target.id === 'picture-scope') { S.pictureScope = e.target.value; render(); }
+  if (e.target.dataset?.screen) {
+    const role = e.target.dataset.screen, devicePath = e.target.value || null;
+    attempt(() => api('PUT', `/api/screens/${encodeURIComponent(role)}`, { devicePath }), 'Saved: Multiball Launcher restarts with the new screens');
+  }
+  if (e.target.id === 'screen-restore') {
+    const restore = e.target.checked;
+    attempt(() => api('PUT', '/api/screens/options', { restore }), restore ? 'Screens are set back when changed' : 'Screens are left as they are');
+  }
+  if (e.target.id === 'screen-rotation') {
+    const degrees = Number(e.target.value);
+    attempt(() => api('PUT', '/api/screens/rotation', { degrees }), `Wheel turned ${degrees}°`);
+  }
   if (e.target.id === 'pad-exit') {
     const on = e.target.checked;
     attempt(() => api('PUT', '/api/controls/options', { padExitInGames: on }),
@@ -1142,6 +1181,8 @@ function renderCabinet() {
     ${jobsHtml()}
     <h3>Pictures</h3>
     <div class="card">${picturesHtml()}</div>
+    ${S.screens?.desktop ? '' : `<h3>Screens</h3>
+    <div class="card">${screensHtml()}</div>`}
     <h3>Controls</h3>
     <div class="card">${controlsHtml()}</div>
     <h3>Updates</h3>

@@ -2,46 +2,42 @@
 
 A frontend for virtual pinball games.
 
-Pick a table on the wheel and play. When you quit the game you are back on the wheel. Tables, playlists and settings
-are managed from your phone or any computer on your network.
-
-- **Any game:** Visual Pinball X, Pinball FX, Pinball FX Classic and Pinball FX Midnight are built in. Anything else
-  (another emulator, a Steam game, any program) can be added too.
-- **Managed from your phone or computer:** add and update tables, make playlists, see what is running. Pair a device
-  by scanning a code on the cabinet.
+Pick a table and play. Quit the game and you are back on the wheel. Made for cabinets, and just as easy on a desktop
+PC.
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
 
 ## Why
 
-It was built for a home cabinet. The frontends out there each handled some of this, but none handled all of it, and
-most were built around one emulator and assumed a dedicated cabinet. Multiball Launcher works with any game, on a
-cabinet or a desktop PC, and gets rid of what kept getting in the way:
+Most pinball frontends are built around one emulator and take a weekend of databases, scripts and media packs before
+the first game. Multiball Launcher is the opposite: install it, add a game, play. It does a few things and does them
+reliably.
 
-- **Setup that takes a weekend.** Databases, scripts and media packs to configure before anything works. Here you add
-  a game, drop in tables and play.
-- **Windows in the wrong place.** Games opening behind the frontend, the mouse pointer on screen, a backglass left up
-  after a game. Each game starts in front, the pointer stays hidden, and the wheel comes back when the game closes.
-- **Hunting for media.** Wheel images and backglass and DMD videos to find for every table. Multiball Launcher takes
-  its own pictures from the table while you play.
-- **Copying files by hand.** Tables, ROMs and backglasses each in their own folder. The companion puts each file where
-  its game expects it, and keeps replaced files in an archive.
-- **Upkeep.** Updates to install, and screens and settings that change after a Windows update. It updates itself
-  while the wheel is idle, its health check puts screens and settings back, and it restarts itself if it crashes.
-- **A frontend that slows games down.** While a game runs it uses no CPU or graphics memory.
+- **Fast.** The wheel is up seconds after Windows signs in, and the game starts the moment you pick a table.
+- **Out of the way.** While you play, it frees its graphics memory and sleeps. Games in exclusive full screen get
+  their screens to themselves; when the game closes, the wheel, backglass and DMD come back where they were.
+- **Cabinet controls.** Flippers, magna saves, Start and Exit run everything, from a keyboard encoder or a gamepad.
+  Restart or shut down the cabinet from the wheel.
+- **Any game.** Visual Pinball X, Pinball FX, Pinball FX Classic and Pinball FX Midnight are built in. Anything else
+  (another emulator, a Steam game, any program) can be added.
+- **Managed from your phone or computer.** Add and update tables, make playlists and see what is running. Each file
+  goes where its game expects it, and replaced files are kept in an archive.
+- **Pictures taken for you.** It takes each table's playfield, backglass and DMD pictures while you play.
+- **Looks after itself.** It updates while the wheel is idle and goes back if an update fails, puts the screens back
+  when Windows moves them, and restarts after a crash. Anything it cannot fix is listed under Problems.
 
 ## Install
 
 1. Run `MultiballLauncherSetup.exe`. If Windows warns about it (*Windows protected your PC*), choose
-   **More info → Run anyway**. No admin rights are needed.
+   **More info → Run anyway**. Windows then asks once whether phones and other computers may connect: say yes.
 2. Open **Multiball Launcher (cabinet)** or **Multiball Launcher (desktop)** from the Start menu. Cabinet fills the
-   playfield, backglass and DMD screens; desktop is a window.
-3. With no games yet, the wheel shows an address. Open it on a phone or computer on the same network, pair with the
-   code shown on the cabinet, and add your games.
+   playfield, backglass and DMD screens and can start with Windows; desktop is a window.
+3. The wheel shows an address. Open it on a phone or computer on the same network (in desktop mode, click it), pair
+   with the code from **System → Pair a phone or computer**, and add your games.
 
 To uninstall, use **Settings → Apps** in Windows. Your tables, pictures and settings are kept.
 
-## Using it
+## Controls
 
 | Button | Keyboard | Gamepad | On the wheel |
 |---|---|---|---|
@@ -50,17 +46,15 @@ To uninstall, use **Settings → Apps** in Windows. Your tables, pictures and se
 | Start | Enter, 1 | A | play; **hold**: options and favorites |
 | Exit | Esc | B | back; **hold**: System menu |
 
-- **Closing a game:** hold Exit (Esc) for a second.
-- **Pictures:** press the Take pictures key during a game (media *next track* until you set your own in Controls).
-- **Your own buttons:** System → Controls, or Cabinet → Controls in the companion.
+Hold Exit for a second to close a game. Change any button in System → Settings → Controls, or in the companion.
 
-More: [Using Multiball Launcher](docs/USING.md) (the companion, adding and updating tables, updates, all controls).
+More: [Using Multiball Launcher](docs/USING.md).
 
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- The games themselves (Visual Pinball X, Pinball FX…), installed as usual.
-- For the companion: a phone or computer on the same home network.
+- The games themselves, installed as usual. Visual Pinball X needs version 10.9 or later.
+- For the companion: a phone or computer on the same network.
 
 ## Development
 

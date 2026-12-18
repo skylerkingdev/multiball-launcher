@@ -40,6 +40,7 @@ public sealed class Launcher
     public void Start(LaunchSpec spec)
     {
         if (State != LaunchState.Idle) throw new InvalidOperationException("A game is already running");
+        _lateName = null; // a new start: nothing cancelled is waited for any more
         _spec = spec;
         _forced = _hangKilled = false;
         _watched = null;
@@ -71,6 +72,7 @@ public sealed class Launcher
     public void RequestClose()
     {
         if (State == LaunchState.Idle || _closeAsked.IsRunning) return;
+        if (State == LaunchState.Starting) { Cancel(); return; }
         if (_watched == null) { ForceClose("closed before the game was running"); return; }
         int n = _platform.RequestClose(_watched.Id);
         Log.Info($"asked {_spec!.GameName} to close ({n} windows)");
@@ -81,9 +83,45 @@ public sealed class Launcher
     public void ForceClose(string why = "force closed")
     {
         if (State == LaunchState.Idle) return;
+        if (State == LaunchState.Starting) { Cancel(); return; }
         Log.Info($"{why}: ending {_spec!.GameName}");
         _forced = true;
         Kill(_watched ?? _started);
+    }
+
+    // After a cancel the store (Steam) may still start the game: it is ended when it shows up, until the start timeout.
+    string? _lateName;
+    double _lateUntil;
+    readonly Stopwatch _lateClock = new();
+
+    /// <summary>
+    /// Exit before the game was running (a store still starting it, a login or update dialog in the way): back to the
+    /// wheel now. Our own program is ended; a store that was handed the start is left alone, and the game it starts
+    /// late is ended when it appears.
+    /// </summary>
+    void Cancel()
+    {
+        var spec = _spec!;
+        Log.Info($"{spec.GameName}: start cancelled after {Elapsed:0.0} s");
+        if (spec.WatchProcess == null) Kill(_started);
+        else { _lateName = spec.WatchProcess; _lateUntil = spec.StartTimeout; _latePolled = -1000; _lateClock.Restart(); }
+        Finish(new LaunchResult(LaunchOutcome.Cancelled, Elapsed, "start cancelled"));
+    }
+
+    long _latePolled = -1000;
+
+    void EndLateStart()
+    {
+        if (_lateName == null || _lateClock.ElapsedMilliseconds - _latePolled < 1000) return;
+        _latePolled = _lateClock.ElapsedMilliseconds;
+        if (_lateClock.Elapsed.TotalSeconds > _lateUntil) { _lateName = null; return; }
+        if (_platform.FindProcess(_lateName) is { } p)
+        {
+            Log.Info($"{_lateName} started after its start was cancelled: ending it");
+            Kill(p);
+            p.Dispose();
+            _lateName = null;
+        }
     }
 
     static void Kill(Process? p)
@@ -93,7 +131,8 @@ public sealed class Launcher
 
     public void Tick()
     {
-        if (State == LaunchState.Idle || _spec == null) return;
+        if (State == LaunchState.Idle) { EndLateStart(); return; }
+        if (_spec == null) return;
         long now = _clock.ElapsedMilliseconds;
         if (now - _lastPoll < PollMs) return;
         _lastPoll = now;
@@ -164,6 +203,11 @@ public sealed class Launcher
         double ran = secs - _runningAt;
         if (code is { } c && c != 0 && ran < _spec!.MinRunTime && !_closeAsked.IsRunning)
             return new LaunchResult(LaunchOutcome.Crashed, secs, $"ended after {ran:0.0} s with exit code {c}", code);
+        // Gone within seconds and never a window: not a game that was played. Usually a launcher that starts the real
+        // program and exits (a store link, a .bat), which needs that program named as the one to watch.
+        if (GameWindow == IntPtr.Zero && ran < _spec!.MinRunTime && !_closeAsked.IsRunning)
+            return new LaunchResult(LaunchOutcome.ClosedAtOnce, secs,
+                $"closed after {ran:0.0} s without showing a window. If it starts another program, name that program as the one to watch (the game's setup in the companion)", code);
         return new LaunchResult(LaunchOutcome.Played, secs, "played", code);
     }
 

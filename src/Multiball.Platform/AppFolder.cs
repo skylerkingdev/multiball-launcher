@@ -15,6 +15,25 @@ public static class AppFolder
 
     public static string Current(string appDir) => Path.Combine(appDir, "current");
 
+    /// <summary>
+    /// Deletes a folder once a process has ended (uninstall: the program runs from the folder it removes). A hidden
+    /// PowerShell waits for the process, then tries for up to 20 seconds (other files may close a moment later).
+    /// </summary>
+    public static void DeleteAfterExit(string dir, int pid)
+    {
+        var lit = dir.Replace("'", "''");
+        var script = $"Wait-Process -Id {pid} -ErrorAction SilentlyContinue; " +
+                     $"for ($i = 0; $i -lt 20; $i++) {{ Remove-Item -LiteralPath '{lit}' -Recurse -Force -ErrorAction SilentlyContinue; " +
+                     $"if (-not (Test-Path -LiteralPath '{lit}')) {{ break }}; Start-Sleep -Seconds 1 }}";
+        var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath(), // not the folder being deleted
+        };
+        foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script }) psi.ArgumentList.Add(a);
+        System.Diagnostics.Process.Start(psi)?.Dispose();
+    }
+
     /// <summary>True while app\current is still a junction (an install from before the fixed folder).</summary>
     public static bool IsLink(string appDir) => new DirectoryInfo(Current(appDir)) is { Exists: true, LinkTarget: not null };
 

@@ -19,6 +19,7 @@ static partial class Program
         {
             s.Begin();
             if (s.Role == Role.Playfield) DrawPlayfield(s); else DrawSide(s);
+            DrawIdentify(s);
             s.End();
         }
     }
@@ -171,6 +172,13 @@ static partial class Program
         s.Fill(0, 0, w, h, 8, 8, 12, 255);
         Text(s, "Multiball Launcher", h * 0.03f, SKColors.White, 0, h * 0.3f, w, h * 0.05f);
         Text(s, "No games yet", h * 0.02f, Dim, 0, h * 0.37f, w, h * 0.035f);
+        if (_companion == null)
+        {
+            // Games are added in the companion: say so plainly when it is not running, rather than show an address that goes nowhere.
+            Text(s, "The companion (where games are added) could not start.", h * 0.015f, AccentText, w * 0.05f, h * 0.45f, w * 0.9f, h * 0.028f);
+            Text(s, "Hold Exit (Esc) for the System menu, then Power > Restart Multiball Launcher.", h * 0.012f, Dim, w * 0.05f, h * 0.49f, w * 0.9f, h * 0.025f);
+            return;
+        }
         Text(s, "On a phone or computer on this network, open", h * 0.015f, Dim, 0, h * 0.45f, w, h * 0.028f);
         if (_settings.Desktop)
         {

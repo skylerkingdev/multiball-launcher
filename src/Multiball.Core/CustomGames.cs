@@ -136,6 +136,21 @@ public static class CustomGames
         return null;
     }
 
+    /// <summary>
+    /// A link or a launcher (steam://, a shortcut, a .bat) only hands the start to another program and ends: without
+    /// that program to watch, Multiball cannot tell when the game runs or ends. Null, or what to fill in.
+    /// </summary>
+    public static string? NeedsWatch(string? target, string? watchProcess)
+    {
+        if (Blank(target) || !Blank(watchProcess)) return null;
+        var t = Unquote(target!);
+        bool handsOff = t.Contains("://", StringComparison.Ordinal)
+                        || Path.GetExtension(t).ToLowerInvariant() is ".lnk" or ".url" or ".bat" or ".cmd";
+        return handsOff
+            ? "This starts the game through a link or a launcher. Under More, fill in the process to watch: the program that is the game (for example game.exe, as Task Manager shows it)."
+            : null;
+    }
+
     /// <summary>Adds the recipe, the list and (unless they come from a folder) its entries.</summary>
     public static GameList Create(LibraryData lib, CustomGameSpec s)
     {

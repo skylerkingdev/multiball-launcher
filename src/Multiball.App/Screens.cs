@@ -280,7 +280,7 @@ unsafe sealed class ImageLoader : IDisposable
 
     static SKBitmap? DecodeScaled(string path, int maxW, int maxH, int turn = 0)
     {
-        using var decoded = SKBitmap.Decode(path);
+        using var decoded = DecodeFile(path);
         if (decoded == null) return null;
         bool mismatch = (decoded.Width > decoded.Height) != (maxW > maxH) && decoded.Width != decoded.Height;
         using var turned = turn % 180 != 0 && mismatch ? Turn(decoded, turn) : null;
@@ -288,6 +288,13 @@ unsafe sealed class ImageLoader : IDisposable
         float s = Math.Min(1f, Math.Min((float)maxW / src.Width, (float)maxH / src.Height));
         var info = new SKImageInfo(Math.Max(1, (int)(src.Width * s)), Math.Max(1, (int)(src.Height * s)), SKColorType.Rgba8888, SKAlphaType.Unpremul);
         return src.Resize(info, new SKSamplingOptions(SKCubicResampler.Mitchell));
+    }
+
+    /// <summary>An image file, read through .NET (any characters in its path; a file being written is shared).</summary>
+    public static SKBitmap? DecodeFile(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return SKBitmap.Decode(file);
     }
 
     /// <summary>The bitmap turned clockwise by degrees (90, 180 or 270).</summary>

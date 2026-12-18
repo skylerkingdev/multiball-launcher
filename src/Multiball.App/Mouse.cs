@@ -76,7 +76,7 @@ static partial class Program
     static void OpenCompanionHere()
     {
         var code = _companion?.Pairing is { } p ? p.CurrentCode?.Code ?? p.NewCode() : null;
-        var url = $"http://localhost:{_settings.CompanionPort}/";
+        var url = $"http://localhost:{(_companionPort > 0 ? _companionPort : _settings.CompanionPort)}/";
         try
         {
             Process.Start(new ProcessStartInfo(code != null ? $"{url}#pair={code}" : url) { UseShellExecute = true })?.Dispose();

@@ -182,8 +182,8 @@ static class Program
 
     /// <summary>
     /// At sign-in a cabinet TV may still be waking up (e.g. by Wake-on-LAN). Starting before it is on the desktop puts
-    /// the wheel on the wrong screens, so wait (up to 25 minutes, like the cabinet's wake script) until every recorded
-    /// screen is there; then start anyway with what there is.
+    /// the wheel on the wrong screens, so wait up to a minute for every recorded screen; then start with what there is.
+    /// The app says which screen is missing and restarts by itself when it turns on.
     /// </summary>
     static void WaitForScreens(WaitHandle stop)
     {
@@ -191,7 +191,7 @@ static class Program
         if (wanted.Count == 0) return;
         var clock = Stopwatch.StartNew();
         bool told = false;
-        while (clock.Elapsed < TimeSpan.FromMinutes(25))
+        while (clock.Elapsed < TimeSpan.FromSeconds(60))
         {
             var current = Displays.Current();
             var present = current.Select(d => d.DevicePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -209,7 +209,7 @@ static class Program
             }
             if (stop.WaitOne(1000)) return;
         }
-        Log.Warn("gave up waiting for the missing screens; starting with what there is");
+        Log.Warn("missing screens after a minute; starting with what there is (the app restarts when they turn on)");
     }
 
     static List<(string Name, string Path)> RecordedScreens()

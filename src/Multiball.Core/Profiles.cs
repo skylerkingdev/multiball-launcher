@@ -155,10 +155,29 @@ public static class ProfileSync
     /// </summary>
     public static string DefaultHere(Profile p, ProfileField f, Func<string, bool>? exists = null)
     {
+        // Steam installed somewhere else, or the game in another Steam library (another drive): the profile is written
+        // for the default folders, so a default there is moved to where Steam really is.
+        if (f.Kind == "folder" && Steam.IsGameFolder(f.Default))
+        {
+            var dirExists = exists ?? (path => Directory.Exists(path) || File.Exists(path));
+            if (dirExists(Environment.ExpandEnvironmentVariables(f.Default)) && DetectsIn(p, f, f.Default, dirExists)) return f.Default;
+            var folders = Steam.GameFolders();
+            return folders.FirstOrDefault(lib => DetectsIn(p, f, lib, dirExists)) ?? folders.FirstOrDefault() ?? f.Default;
+        }
         exists ??= File.Exists;
+        if (f.Kind == "file" && Steam.Rebase(f.Default) is var rebased && rebased != f.Default && !exists(Environment.ExpandEnvironmentVariables(f.Default)) && exists(rebased))
+            return rebased;
         if (f.Kind != "file" || !p.Detect.Any(d => d.Equals($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))) return f.Default;
         if (exists(Environment.ExpandEnvironmentVariables(f.Default))) return f.Default;
         return p.Detect.Where(d => !d.Contains('%')).FirstOrDefault(d => exists(Environment.ExpandEnvironmentVariables(d))) ?? f.Default;
+    }
+
+    /// <summary>Does a detect path that uses this folder field find the game when the field is this folder?</summary>
+    static bool DetectsIn(Profile p, ProfileField f, string folder, Func<string, bool> exists)
+    {
+        var uses = p.Detect.Where(d => d.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (uses.Count == 0) return true;
+        return uses.Any(d => exists(Environment.ExpandEnvironmentVariables(d.Replace($"%{f.Id}%", folder, StringComparison.OrdinalIgnoreCase))));
     }
 
     /// <summary>The profile's fields with their defaults for this PC, for the companion's form.</summary>

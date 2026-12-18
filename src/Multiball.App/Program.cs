@@ -13,7 +13,10 @@ namespace Multiball.App;
 sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
+    /// <summary>How the wheel is turned on the playfield screen (degrees): 270 for a landscape screen lying in the cabinet.</summary>
     public int PlayfieldRotation { get; set; } = 270;
+    /// <summary>The rotation was set in Screens; otherwise it is guessed when the screens are recorded.</summary>
+    public bool PlayfieldRotationChosen { get; set; }
     public bool Desktop { get; set; }
     /// <summary>The mode was set: by the first start's guess (from the screens), a shortcut or System > Mode.</summary>
     public bool ModeChosen { get; set; }
@@ -101,7 +104,16 @@ static class AppSettingsStore
 {
     public static JsonStore<AppSettings> Store(DataFolder f) => new(Path.Combine(f.Root, "settings.json"), 1);
     public static AppSettings Load(DataFolder f) => Store(f).Load();
-    public static void Save(DataFolder f, AppSettings s) => Store(f).Save(s);
+    /// <summary>Saves; a full disk or a locked file is noted (Problems) rather than ending the program.</summary>
+    public static void Save(DataFolder f, AppSettings s)
+    {
+        try { Store(f).Save(s); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"settings could not be saved: {e.Message}");
+            Health.Note("Disk", $"Settings could not be saved ({e.Message}). Is the disk full?");
+        }
+    }
 }
 
 enum View { Wheel, Collections, Kinds, Attract }
@@ -180,7 +192,15 @@ unsafe static partial class Program
 
     static int Run(string[] args, Instance.Heartbeat heartbeat, EventWaitHandle stop)
     {
-        _settings = AppSettingsStore.Load(_folder);
+        // A settings file that could not be read (a mistake made by hand, a full disk) was set aside and its last good copy
+        // or the defaults used: say so, as screens and controls may be back to how they were at the first start.
+        var settingsStore = AppSettingsStore.Store(_folder);
+        _settings = settingsStore.Load();
+        foreach (var p in settingsStore.Problems)
+        {
+            Log.Warn($"settings: {p}");
+            Health.Note("Settings", $"settings.json: {p}. Screens and controls may need setting again (System > Settings).");
+        }
         AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
         // The Start menu shortcuts say the mode (--cabinet, --desktop): it holds through restarts and updates, as the
         // supervisor passes it on, and becomes the mode a plain start uses.
@@ -199,10 +219,17 @@ unsafe static partial class Program
         }
 
         _lib = _folder.Load();
+        foreach (var p in _folder.LibraryStore.Problems.Concat(_folder.StatsStore.Problems))
+            Health.Note("Library", $"{p}. If tables are missing, the file set aside has them: make a report (System > Status and upkeep) and ask for help.");
         var (added, missing) = _lib.Scan();
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
         SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
-        _folder.Save(_lib);
+        try { _folder.Save(_lib); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"library could not be saved: {e.Message}");
+            Health.Note("Disk", $"The library could not be saved ({e.Message}). Is the disk full?");
+        }
         _collections = _lib.Collections();
         // No games yet (a first start): the wheel says how to add them from the companion.
         if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
@@ -213,7 +240,6 @@ unsafe static partial class Program
         _bound = screenCheck.Bound;
         var deviceItems = DeviceCheck.Check(_settings, repair: true);
         AppSettingsStore.Save(_folder, _settings); // keeps screens and devices recorded at a first start
-        RunHealth(screenCheck.Items, deviceItems);
         _protected = new ProtectedFiles(Path.Combine(_folder.Root, "protected"));
         _launcher = new Launcher(_platform);
         _helpers = new HelperRunner(_platform);
@@ -229,6 +255,7 @@ unsafe static partial class Program
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
         _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
         StartCompanion();
+        RunHealth(screenCheck.Items, deviceItems); // after the companion, so its notes (another port) are listed
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
@@ -261,7 +288,8 @@ unsafe static partial class Program
         // Open on the first list (not a built-in collection), as the wheel did before.
         OpenStartWheel();
         _problemCount = UnseenProblems();
-        _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
+        StartupNotice();
+        _gameExitWasDown = ExitKeyDown(); // a key stuck down at start is not a press
         _input.Reset(Now);
         if (Updater.Installed) Commands.InstalledStart(_folder);
         // Desktop mode with no games: the companion is where they are added, so it opens in the browser, once ever.
@@ -295,6 +323,7 @@ unsafe static partial class Program
             TickMouse();
             WatchGameExit();
             _launcher.Tick();
+            WatchScreens();
             _capture?.Tick(loading: _platform.IsHung(_launcher.GameWindow));
             if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; _quit = true; }
             // A game is running: stay out of its way (below-normal priority, set when hiding), waking only often enough
@@ -393,17 +422,8 @@ unsafe static partial class Program
 
     static void CreateScreens()
     {
-        int count;
-        var ids = SDL_GetDisplays(&count);
-        var displays = new List<(SDL_Rect r, string name)>();
-        for (int i = 0; i < count; i++)
-        {
-            SDL_Rect r;
-            SDL_GetDisplayBounds(ids[i], &r);
-            displays.Add((r, SDL_GetDisplayName(ids[i]) ?? "?"));
-        }
-        SDL_free(ids);
-        foreach (var d in displays) Log.Info($"display {d.name} {d.r.w}x{d.r.h} at {d.r.x},{d.r.y}");
+        var displays = SdlDisplays();
+        foreach (var d in displays) Log.Info($"display {d.name} {d.r.w}x{d.r.h} at {d.r.x},{d.r.y} ({d.gdi})");
         if (_settings.Desktop)
         {
             // A portrait window (the wheel's shape) that fits the main screen, centred on it.
@@ -419,7 +439,11 @@ unsafe static partial class Program
         {
             int idx = -1;
             if (_bound.TryGetValue(role, out var info))
-                idx = displays.FindIndex(d => d.r.x == info.X && d.r.y == info.Y && !used.Contains(displays.IndexOf(d)));
+            {
+                // By the monitor's Windows name (right at any DPI scaling), else by position.
+                idx = displays.FindIndex(d => d.gdi != null && d.gdi.Equals(info.GdiName, StringComparison.OrdinalIgnoreCase) && !used.Contains(displays.IndexOf(d)));
+                if (idx < 0) idx = displays.FindIndex(d => d.r.x == info.X && d.r.y == info.Y && !used.Contains(displays.IndexOf(d)));
+            }
             if (idx < 0 && role == Role.Playfield)
                 idx = displays.Select((d, i) => (d, i)).Where(x => !used.Contains(x.i)).OrderByDescending(x => (long)x.d.r.w * x.d.r.h).Select(x => x.i).DefaultIfEmpty(-1).First();
             if (idx < 0) { Log.Warn($"no screen for the {role}"); continue; }
@@ -428,7 +452,35 @@ unsafe static partial class Program
             Log.Info($"{role} on {displays[idx].name} ({s.OutW}x{s.OutH})");
             _screens.Add(s);
         }
+        // Which recorded screens were off at the start (WatchScreens restarts when one turns on) and which are on now.
+        var now = Displays.Current();
+        _missingAtStart = Roles.Where(r => Recorded(r) is { } rec && !now.Any(d => Same(rec, d))).ToHashSet();
+        _present = Roles.Where(r => Recorded(r) is { } rec && now.Any(d => Same(rec, d))).ToHashSet();
         TakeFocus("start");
+    }
+
+    /// <summary>SDL's displays: bounds in SDL's (and this process's) coordinates, with each one's Windows monitor name.</summary>
+    static List<(SDL_Rect r, string name, string? gdi)> SdlDisplays()
+    {
+        int count;
+        var ids = SDL_GetDisplays(&count);
+        var list = new List<(SDL_Rect, string, string?)>();
+        for (int i = 0; i < count; i++)
+        {
+            SDL_Rect r;
+            SDL_GetDisplayBounds(ids[i], &r);
+            list.Add((r, SDL_GetDisplayName(ids[i]) ?? "?", Displays.GdiNameAt(r.x + r.w / 2, r.y + r.h / 2)));
+        }
+        SDL_free(ids);
+        return list;
+    }
+
+    /// <summary>Where a monitor is in SDL's coordinates (matched by its Windows name); null if SDL does not list it.</summary>
+    static SDL_Rect? BoundsFor(DisplayInfo d)
+    {
+        foreach (var (r, _, gdi) in SdlDisplays())
+            if (gdi != null && gdi.Equals(d.GdiName, StringComparison.OrdinalIgnoreCase)) return r;
+        return null;
     }
 
     /// <summary>
@@ -643,7 +695,7 @@ unsafe static partial class Program
 
     static void OpenSystemMenu()
     {
-        // What is used often first (volume, pictures), then what wants a look (upkeep), the set-once things (controls,
+        // What is used often first (volume, pictures), then what wants a look (upkeep), the set-once things (settings,
         // pairing), and power last. Everything else is in the companion. The mode is not here: it is the shortcut
         // Multiball Launcher was started with (cabinet or desktop), as the installer made them.
         _menus.Add(new Menu("System", new List<MenuItem>
@@ -652,7 +704,7 @@ unsafe static partial class Program
             new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
             new("Pictures", () => _menus.Add(PicturesMenu())),
             new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())),
-            new("Controls", () => _menus.Add(ControlsMenu())),
+            new("Settings", () => _menus.Add(SettingsMenu())),
             new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }),
             new("Power", () => _menus.Add(PowerMenu())),
         }));
@@ -697,6 +749,7 @@ unsafe static partial class Program
         {
             new($"Restart {pc}", () => _menus.Add(Menu.Confirm($"Restart {pc}?", "Yes, restart", () => PowerAction(restart: true)))),
             new($"Shut down {pc}", () => _menus.Add(Menu.Confirm($"Shut down {pc}?", "Yes, shut down", () => PowerAction(restart: false)))),
+            new("Restart Multiball Launcher", () => RestartSelf("from the System menu")),
             new("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))),
             new("Back", null),
         });
@@ -969,7 +1022,7 @@ unsafe static partial class Program
         CheckScreensQuietly("after the game"); // a game in exclusive full screen may have left a different mode
         foreach (var s in _screens)
         {
-            if (_bound.TryGetValue(s.Role, out var d)) s.Bounds = new SDL_Rect { x = d.X, y = d.Y, w = d.Width, h = d.Height };
+            if (_bound.TryGetValue(s.Role, out var d)) s.Bounds = BoundsFor(d) ?? new SDL_Rect { x = d.X, y = d.Y, w = d.Width, h = d.Height };
             s.Restore();
             s.Black();
         }
@@ -980,7 +1033,8 @@ unsafe static partial class Program
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
         EndTest(r);
         if (_batch != null) { BatchTableEnded(id, r, took); Refresh(); return; }
-        if (!r.Success)
+        if (r.Outcome == LaunchOutcome.Cancelled) Toast($"{_lib.GetGame(id)?.Name ?? id}: start cancelled", error: false);
+        else if (!r.Success)
         {
             var name = _lib.GetGame(id)?.Name ?? id;
             Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}" : $"{name}: {r.Message}", error: true);
@@ -1059,7 +1113,7 @@ unsafe static partial class Program
 
     static void WatchGameExit()
     {
-        bool down = _platform.IsKeyDown(_settings.ExitVirtualKey);
+        bool down = ExitKeyDown();
         bool active = _launcher.State != LaunchState.Idle;
         // A gamepad closes the game with a hold (a tap of View is often the game's own menu): asked to close after
         // PadExitHoldSeconds, forced as with the key after ForceCloseSeconds more.

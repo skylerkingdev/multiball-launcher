@@ -270,6 +270,7 @@ public sealed partial class Library
     /// <summary>Records a finished play or a failure. Returns true if the game just hid itself.</summary>
     public bool Record(string gameId, LaunchResult result)
     {
+        if (result.Outcome == LaunchOutcome.Cancelled) return false; // the player changed their mind: neither a play nor a failure
         var s = StatsFor(gameId);
         if (result.Success)
         {
@@ -291,7 +292,12 @@ public sealed partial class Library
     }
 }
 
-public enum LaunchOutcome { Played, FailedToStart, StartTimeout, Crashed, Hung, ForceClosed }
+/// <summary>
+/// How a launch ended. Cancelled: Exit pressed before the game was running (a store still starting it, say); it
+/// counts neither as a play nor as a failure. ClosedAtOnce: it ended within seconds without ever showing a window,
+/// usually a launcher handing over to another program that is not the one watched.
+/// </summary>
+public enum LaunchOutcome { Played, FailedToStart, StartTimeout, Crashed, Hung, ForceClosed, Cancelled, ClosedAtOnce }
 
 public sealed record LaunchResult(LaunchOutcome Outcome, double Seconds, string Message, int? ExitCode = null)
 {

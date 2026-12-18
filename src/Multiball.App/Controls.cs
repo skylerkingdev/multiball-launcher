@@ -3,7 +3,7 @@ using Multiball.Platform;
 
 namespace Multiball.App;
 
-// System → Controls → Buttons: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
+// System → Settings → Controls → Buttons: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
 // which adds it (it never takes away the keys that already work, so the cabinet cannot be locked out).
 static partial class Program
 {
@@ -11,7 +11,7 @@ static partial class Program
     static Act? _learning;
     const double LearnSeconds = 10;
 
-    /// <summary>System → Controls: the buttons (one level down), and how games are closed.</summary>
+    /// <summary>System → Settings → Controls: the buttons (one level down), and how games are closed.</summary>
     static Menu ControlsMenu()
     {
         var m = new Menu("Controls", new List<MenuItem>
@@ -237,8 +237,26 @@ static partial class Program
         SaveControls("back to the original controls");
     }
 
+    /// <summary>
+    /// The keys that close a game (read from Windows while it runs): Esc, and keys added to Exit in Controls (an
+    /// encoder's button). The other original Exit key, Backspace, is for the wheel only: games may use it.
+    /// </summary>
+    static int[] ExitKeys()
+    {
+        var originals = Input.DefaultBindings()["Exit"];
+        return (_settings.Keys.GetValueOrDefault("Exit") ?? new())
+            .Where(n => !originals.Contains(n, StringComparer.OrdinalIgnoreCase))
+            .Select(KeyNames.FromSdlName).Where(vk => vk != 0)
+            .Prepend(_settings.ExitVirtualKey).Where(vk => vk != 0).Distinct().ToArray();
+    }
+
+    static int[]? _exitKeys;
+
+    static bool ExitKeyDown() => (_exitKeys ??= ExitKeys()).Any(_platform.IsKeyDown);
+
     static void SaveControls(string what)
     {
+        _exitKeys = null; // worked out again from the new controls
         _input.SetBindings(_settings.Keys, _settings.Pad);
         AppSettingsStore.Save(_folder, _settings);
         Log.Info($"controls: {what}");

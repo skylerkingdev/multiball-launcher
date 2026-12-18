@@ -74,6 +74,16 @@ public interface ICompanionBackend
     Task<string?> LearnControl(string button);
     Task<string?> RemoveControl(string button, string input);
     Task<string?> ResetControls();
+
+    // Screens: which monitor is the playfield, backglass and DMD (cabinet mode).
+    Task<ScreensDto> Screens();
+    /// <summary>Gives a role a monitor (device path), or none (null); restarts Multiball Launcher.</summary>
+    Task<string?> SetScreen(string role, string? devicePath);
+    Task<string?> SetScreenRotation(int degrees);
+    Task<string?> IdentifyScreens();
+    Task<string?> FindScreensAgain();
+    Task<string?> SetScreenOptions(ScreenOptionsDto options);
+    Task<string?> RememberScreenSettings();
     Task<string?> SaveListSetup(string listId, ListSetup setup);
     /// <summary>Takes a game (list) and its tables out of Multiball; no files are deleted.</summary>
     Task<string?> RemoveList(string listId);
@@ -190,6 +200,18 @@ public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connecte
 /// <summary>The options to change; those left out stay as they are.</summary>
 public sealed record ControlOptionsDto(bool? PadExitInGames, bool? ExitTap);
 public sealed record ControlDto(string Id, string Name, List<InputDto> Inputs);
+
+/// <param name="Rotation">how the wheel is turned on the playfield, in degrees</param>
+/// <param name="Desktop">desktop mode: one window, no screens to set</param>
+/// <param name="Restore">a screen's resolution and refresh rate are put back when Windows or a game changed them</param>
+public sealed record ScreensDto(List<ScreenRoleDto> Roles, List<DisplayDto> Displays, int Rotation, bool Desktop, bool Restore);
+public sealed record ScreenOptionsDto(bool? Restore);
+/// <param name="DevicePath">the monitor that has the role (null: none)</param>
+/// <param name="Connected">that monitor is connected now</param>
+public sealed record ScreenRoleDto(string Id, string Name, string? DevicePath, string? MonitorName, bool Connected);
+public sealed record DisplayDto(string DevicePath, string Name, int Width, int Height, double RefreshHz);
+public sealed record ScreenChoiceDto(string? DevicePath);
+public sealed record RotationDto(int Degrees);
 public sealed record InputDto(string Name, string Label);
 
 public sealed record ProfileUse(string? Profile, string? Name, Dictionary<string, string>? Fields);

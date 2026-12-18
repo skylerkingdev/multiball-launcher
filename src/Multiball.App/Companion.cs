@@ -32,18 +32,35 @@ unsafe static partial class Program
         try { _seenProblems = File.Exists(SeenPath) ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(SeenPath)) ?? new() : new(); }
         catch (Exception e) when (e is JsonException or IOException) { _seenProblems = new(); }
         if (_settings.CompanionPort <= 0) { Log.Info("companion turned off in the settings"); return; }
-        try
+        Health.ClearNotes("Companion");
+        // Its port taken by another program: the next free one of the nine after it, said in Problems (bookmarks and
+        // the Start menu link use the usual port).
+        string? firstError = null;
+        for (int port = _settings.CompanionPort; port < _settings.CompanionPort + 10 && port <= 65535; port++)
         {
-            var pairing = new Pairing(Path.Combine(_folder.Root, "devices.json"));
-            _companion = CompanionServer.Start(_settings.CompanionPort, new Backend(), pairing, new LiveHub(), _uploads).GetAwaiter().GetResult();
-            Log.Info($"companion: {CompanionAddress()} ({pairing.Devices().Count} paired devices)");
+            try
+            {
+                var pairing = new Pairing(Path.Combine(_folder.Root, "devices.json"));
+                _companion = CompanionServer.Start(port, new Backend(), pairing, new LiveHub(), _uploads).GetAwaiter().GetResult();
+                _companionPort = port;
+                Log.Info($"companion: {CompanionAddress()} ({pairing.Devices().Count} paired devices)");
+                if (port != _settings.CompanionPort)
+                    Health.Note("Companion", $"Port {_settings.CompanionPort} is used by another program, so the companion is at {CompanionAddress()} for now. Close that program and restart Multiball Launcher to get the usual address back.");
+                return;
+            }
+            catch (Exception e)
+            {
+                firstError ??= e.Message;
+                Log.Warn($"companion could not start on port {port}: {e.Message}");
+                _companion = null;
+            }
         }
-        catch (Exception e)
-        {
-            Log.Error($"companion could not start on port {_settings.CompanionPort}: {e.Message}");
-            _companion = null;
-        }
+        Log.Error($"companion could not start: {firstError}");
+        Health.Note("Companion", $"The companion could not start ({firstError}), so phones and computers can't manage the cabinet. Try System > Power > Restart Multiball Launcher; if it keeps happening, make a report (System > Status and upkeep).");
     }
+
+    /// <summary>The port the companion runs on (its usual one unless that was taken).</summary>
+    static int _companionPort;
 
     static void StopCompanion()
     {
@@ -52,20 +69,54 @@ unsafe static partial class Program
         _companion = null;
     }
 
-    /// <summary>The address to type on a phone: this PC's address on the network that has the internet gateway.</summary>
-    static string CompanionAddress()
+    /// <summary>The address to type on a phone: this PC's address on the home network.</summary>
+    static string CompanionAddress() => $"http://{LocalAddress() ?? Environment.MachineName}:{(_companionPort > 0 ? _companionPort : _settings.CompanionPort)}";
+
+    static string? _localAddress;
+    static double _localAddressAt = double.NegativeInfinity;
+
+    /// <summary>
+    /// The address Windows would use to reach the internet (the adapter on the default route: no packet is sent),
+    /// unless it is a VPN's; else the first private address of a real adapter. Kept for a minute.
+    /// </summary>
+    static string? LocalAddress()
     {
-        string? ip = null;
+        if (Now - _localAddressAt < 60) return _localAddress;
+        _localAddressAt = Now;
         try
         {
             var nics = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .OrderByDescending(n => n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)));
-            ip = nics.SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork).Select(a => a.Address.ToString()).FirstOrDefault();
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp)
+                            && !Virtual(n.Description) && !Virtual(n.Name))
+                .ToList();
+            var real = nics.SelectMany(n => n.GetIPProperties().UnicastAddresses.Select(a => (n, a.Address)))
+                .Where(x => x.Address.AddressFamily == AddressFamily.InterNetwork && !x.Address.ToString().StartsWith("169.254."))
+                .ToList();
+            string? routed = null;
+            try
+            {
+                using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                probe.Connect("192.0.2.1", 9); // a documentation address: only the route is looked up
+                routed = (probe.LocalEndPoint as System.Net.IPEndPoint)?.Address.ToString();
+            }
+            catch (SocketException) { }
+            _localAddress = real.Any(x => x.Address.ToString() == routed) ? routed
+                : real.OrderByDescending(x => x.n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any)))
+                      .ThenByDescending(x => Private(x.Address))
+                      .Select(x => x.Address.ToString()).FirstOrDefault();
         }
-        catch (NetworkInformationException) { }
-        return $"http://{ip ?? Environment.MachineName}:{_settings.CompanionPort}";
+        catch (NetworkInformationException) { _localAddress = null; }
+        return _localAddress;
+    }
+
+    static bool Virtual(string s) =>
+        new[] { "virtual", "vpn", "hyper-v", "vethernet", "vmware", "virtualbox", "tap-", "wireguard", "tailscale", "zerotier", "wintun", "nordlynx", "loopback", "bluetooth" }
+            .Any(k => s.Contains(k, StringComparison.OrdinalIgnoreCase));
+
+    static bool Private(System.Net.IPAddress a)
+    {
+        var b = a.GetAddressBytes();
+        return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168);
     }
 
     // ------------------------------------------------------------------ problems seen
@@ -146,7 +197,7 @@ unsafe static partial class Program
 
     static void PairFromWheel()
     {
-        if (_companion == null) { Toast("The companion is not running (see the log)", error: true); return; }
+        if (_companion == null) { Toast("The companion could not start: try System > Power > Restart Multiball Launcher", error: true); return; }
         var code = _companion.Pairing.NewCode();
         ShowPairing(code, _companion.Pairing.CurrentCode!.Value.Expires);
     }
@@ -475,6 +526,7 @@ unsafe static partial class Program
         {
             if (CustomGames.Problem(s) is { } problem) return problem;
             if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
+            if (CustomGames.NeedsWatch(s.Target, s.WatchProcess) is { } watch) return watch;
             var list = CustomGames.Create(_lib.Data, s);
             var (added, _) = _lib.Scan();
             _folder.Save(_lib);
@@ -505,6 +557,15 @@ unsafe static partial class Program
             Enum.TryParse<Act>(button, true, out var a) ? Program.RemoveBinding(a, input) : "No such button.");
         public Task<string?> ResetControls() => _main.Run<string?>(() => { Program.ResetControls(); return null; });
 
+        public Task<ScreensDto> Screens() => _main.Run(Program.ScreensDto);
+        public Task<string?> SetScreen(string role, string? devicePath) => _main.Run(() =>
+            Enum.TryParse<Role>(role, true, out var r) ? Program.SetScreen(r, string.IsNullOrEmpty(devicePath) ? null : devicePath) : "No such screen.");
+        public Task<string?> SetScreenRotation(int degrees) => _main.Run(() => Program.SetRotation(degrees));
+        public Task<string?> IdentifyScreens() => _main.Run(Program.Identify);
+        public Task<string?> FindScreensAgain() => _main.Run(Program.FindScreensAgain);
+        public Task<string?> SetScreenOptions(ScreenOptionsDto o) => _main.Run(() => o.Restore is { } r ? Program.SetRestoreScreens(r) : null);
+        public Task<string?> RememberScreenSettings() => _main.Run(Program.RememberScreenSettings);
+
         public Task<ListSetup?> ListSetup(string listId) => _main.Run(() =>
             _lib.GetList(listId) is { } l ? CustomGames.Read(_lib.Data, l) : null);
 
@@ -512,6 +573,7 @@ unsafe static partial class Program
         {
             if (_lib.GetList(listId) is not { } list) return "No such game.";
             if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
+            if (CustomGames.NeedsWatch(s.Target, s.WatchProcess) is { } watch) return watch;
             if (CustomGames.Apply(_lib.Data, list, s, out var added) is { } problem) return problem;
             var (found, _) = _lib.Scan();
             _folder.Save(_lib);
@@ -623,7 +685,7 @@ static class Thumbs
     {
         try
         {
-            using var decoded = SKBitmap.Decode(path);
+            using var decoded = ImageLoader.DecodeFile(path);
             if (decoded == null) return null;
             using var turned = turn % 180 != 0 && decoded.Width > decoded.Height ? ImageLoader.Turn(decoded, turn) : null;
             var src = turned ?? decoded;

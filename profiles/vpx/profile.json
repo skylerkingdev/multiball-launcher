@@ -26,7 +26,7 @@
                    "target":  "%Program%",
                    "arguments":  "%ExtraArguments% -Play \"{File}\"",
                    "startTimeout":  60,
-                   "closeTimeout":  4,
+                   "closeTimeout":  10,
                    "hangTimeout":  30,
                    "minRunTime":  5,
                    "options":  [

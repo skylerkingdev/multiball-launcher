@@ -22,12 +22,41 @@ sealed class HealthResult
 /// </summary>
 static class Health
 {
+    /// <summary>
+    /// What went wrong outside the checks below (a settings file that could not be read, the companion on another port),
+    /// listed with them: on the wheel's badge, in its startup notice and in the companion's Problems tab.
+    /// </summary>
+    static readonly List<HealthItem> Notes = new();
+
+    public static void Note(string area, string message, HealthStatus status = HealthStatus.NeedsUser)
+    {
+        lock (Notes)
+        {
+            Notes.RemoveAll(n => n.Area == area && n.Message == message);
+            Notes.Add(new(area, status, message));
+        }
+    }
+
+    public static void ClearNotes(string area) { lock (Notes) Notes.RemoveAll(n => n.Area == area); }
+
     public static HealthResult Run(Library lib, AppSettings settings,
         IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
     {
         var r = new HealthResult();
+        lock (Notes) r.Items.AddRange(Notes);
         r.Items.AddRange(screens ?? ScreenCheck.Check(settings, repair: false).Items);
         r.Items.AddRange(devices ?? DeviceCheck.Check(settings, repair: false));
+        if (settings.CompanionPort > 0 && Environment.ProcessPath is { } exe && Updater.Installed)
+            r.Items.Add(Firewall.Check(exe) switch
+            {
+                Firewall.State.Blocked => new("Companion", HealthStatus.NeedsUser,
+                    "Windows Firewall blocks the companion, so phones and other computers can't connect. Fix it on the cabinet: System > Settings > Let phones connect."),
+                Firewall.State.NoRule => new("Companion", HealthStatus.NeedsUser,
+                    "Windows Firewall may stop phones and other computers from connecting. Fix it on the cabinet: System > Settings > Let phones connect."),
+                Firewall.State.Off => new("Companion", HealthStatus.Ok, "Windows Firewall is off"),
+                Firewall.State.Allowed => new("Companion", HealthStatus.Ok, "Windows Firewall lets phones connect"),
+                _ => new("Companion", HealthStatus.Ok, "Windows Firewall rules could not be read"),
+            });
 
         foreach (var list in lib.Data.Lists.Where(l => !l.Hidden))
         {
@@ -81,6 +110,23 @@ static class Health
         AtomicFile.WriteAllText(PathOf(f), JsonSerializer.Serialize(r, Json.Options));
 }
 
+static partial class Program
+{
+    /// <summary>
+    /// At the start: the first thing that needs the user and was not seen in the companion yet, so it is not only a
+    /// number in the corner. The rest are in the companion's Problems tab and System > Status and upkeep.
+    /// </summary>
+    static void StartupNotice()
+    {
+        if (_toast != null) return; // a restart after a problem says so already
+        var unseen = CurrentProblems().Where(p => p.Kind != "repaired" && !p.Seen).ToList();
+        if (unseen.Count == 0) return;
+        var first = unseen[0];
+        var text = first.Kind == "game" ? first.Title : $"{first.Title}: {first.Detail}";
+        Toast(unseen.Count == 1 ? $"Needs you: {text}" : $"Needs you ({unseen.Count}): {text}  More in the companion's Problems tab.", error: true);
+    }
+}
+
 /// <summary>Screen roles bound to monitors by identity, checked and put back when Windows changed them.</summary>
 static class ScreenCheck
 {
@@ -112,6 +158,13 @@ static class ScreenCheck
                     X = d.X, Y = d.Y, Width = d.Width, Height = d.Height, RefreshHz = d.RefreshHz, Rotation = d.Rotation,
                 });
                 Log.Info($"recorded {roles[i]} screen: {d}");
+            }
+            // A playfield already turned to portrait in Windows needs no turning of ours; a landscape one lying in
+            // the cabinet is turned 270 degrees (the usual way). Either can be changed in Screens.
+            if (!settings.PlayfieldRotationChosen && ordered.Count > 0)
+            {
+                settings.PlayfieldRotation = ordered[0].Height > ordered[0].Width ? 0 : 270;
+                Log.Info($"wheel turned {settings.PlayfieldRotation}° (playfield screen is {(ordered[0].Height > ordered[0].Width ? "portrait" : "landscape")})");
             }
             recorded = true;
         }
