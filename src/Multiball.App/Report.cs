@@ -7,8 +7,10 @@ namespace Multiball.App;
 
 /// <summary>
 /// One-file report: recent logs, settings, library, stats, health, crash records and versions of Windows,
-/// GPU drivers and Multiball. No secrets are kept by Multiball, so nothing needs removing. Written to the data
-/// folder's reports\ and copied to the desktop.
+/// GPU drivers and Multiball. Multiball keeps no passwords or tokens in these files, but they hold personal details:
+/// in the zip the user's profile folder becomes %USERPROFILE%, network addresses become &lt;ip&gt; and the names of
+/// paired devices and of the PC become &lt;device&gt; and &lt;pc&gt; (see <see cref="Redactor"/>). Table names, folders
+/// outside the profile and settings stay. Written to the data folder's reports\ and copied to the desktop.
 /// </summary>
 static class Report
 {
@@ -17,16 +19,17 @@ static class Report
         var dir = Path.Combine(f.Root, "reports");
         Directory.CreateDirectory(dir);
         var zipPath = Path.Combine(dir, $"multiball-report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var redactor = new Redactor(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DeviceNames(f), Environment.MachineName);
         using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
             if (Directory.Exists(f.Logs))
                 foreach (var log in new DirectoryInfo(f.Logs).GetFiles("*.log").OrderByDescending(x => x.LastWriteTime).Take(4))
-                    Add(zip, log.FullName, "logs/" + log.Name);
+                    Add(zip, log.FullName, "logs/" + log.Name, redactor);
             foreach (var name in new[] { "settings.json", "library.json", "stats.json", "health.json", "crashes.txt" })
-                Add(zip, Path.Combine(f.Root, name), name);
+                Add(zip, Path.Combine(f.Root, name), name, redactor);
             var e = zip.CreateEntry("system.txt");
             using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
-            w.Write(SystemText(f));
+            w.Write(redactor.Redact(SystemText(f)));
         }
         try
         {
@@ -38,17 +41,37 @@ static class Report
         return zipPath;
     }
 
-    static void Add(ZipArchive zip, string path, string name)
+    static void Add(ZipArchive zip, string path, string name, Redactor redactor)
     {
         if (!File.Exists(path)) return;
         try
         {
             // Logs are open for writing: read them shared instead of ZipFile's exclusive read.
-            using var src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var dst = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-            src.CopyTo(dst);
+            string text;
+            using (var src = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8))
+                text = src.ReadToEnd();
+            using var dst = new StreamWriter(zip.CreateEntry(name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
+            dst.Write(redactor.Redact(text));
         }
         catch (IOException) { }
+    }
+
+    /// <summary>The names of paired devices (devices.json), to take out of the logs.</summary>
+    static List<string> DeviceNames(DataFolder f)
+    {
+        var names = new List<string>();
+        try
+        {
+            var path = Path.Combine(f.Root, "devices.json");
+            if (!File.Exists(path)) return names;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var root in doc.RootElement.EnumerateObject().Where(p => p.Name.Equals("devices", StringComparison.OrdinalIgnoreCase)))
+                foreach (var d in root.Value.EnumerateArray())
+                    foreach (var p in d.EnumerateObject().Where(p => p.Name.Equals("name", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == System.Text.Json.JsonValueKind.String))
+                        names.Add(p.Value.GetString()!);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
+        return names;
     }
 
     public static string SystemText(DataFolder f)

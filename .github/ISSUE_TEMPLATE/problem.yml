@@ -29,4 +29,9 @@ body:
     id: report
     attributes:
       label: Report
-      description: System → Status and upkeep → Make a report saves a zip to the desktop. Drag it here.
+      description: >-
+        System → Status and upkeep → Make a report saves a zip to the desktop. Drag it here. It holds the recent logs,
+        your settings, library (table names and the folders they are in), play counts, the last health check, crash
+        times, and the versions of Windows, your graphics drivers and your screens. Your user folder is shown as
+        %USERPROFILE%, network addresses as <ip>, and the names of paired devices and of the PC as <device> and <pc>.
+        This issue is public: open the zip first if you want to check what it holds.
