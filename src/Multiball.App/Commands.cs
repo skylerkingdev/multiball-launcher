@@ -72,7 +72,7 @@ static class Commands
     public static string AppDir(DataFolder f) => Path.Combine(f.Root, "app");
     public static string CurrentDir(DataFolder f) => Path.Combine(AppDir(f), "current");
     public static string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Multiball Launcher.lnk");
-    public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher.lnk");
+    public static string MenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher (cabinet).lnk");
     public static string MenuDesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher (desktop).lnk");
     public static string CompanionShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher companion.url");
     /// <summary>On the desktop, to start Multiball again after closing it (Exit Multiball in the System menu).</summary>
@@ -215,7 +215,10 @@ static class Commands
         }
     }
 
-    /// <summary>Shortcuts named "Multiball.lnk" by versions before 0.6.4, now "Multiball Launcher.lnk".</summary>
+    /// <summary>
+    /// Shortcuts named "Multiball.lnk" by versions before 0.6.4, and the Start menu's "Multiball Launcher.lnk" from
+    /// before 0.9.29 (now "Multiball Launcher (cabinet)" beside "(desktop)").
+    /// </summary>
     static void RemoveOldShortcuts()
     {
         foreach (var folder in new[] { Environment.SpecialFolder.Startup, Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory })
@@ -223,6 +226,8 @@ static class Commands
             var old = Path.Combine(Environment.GetFolderPath(folder), "Multiball.lnk");
             if (File.Exists(old)) { File.Delete(old); Log.Info($"removed the old shortcut {old}"); }
         }
+        var menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Multiball Launcher.lnk");
+        if (File.Exists(menu)) { File.Delete(menu); Log.Info($"removed the old shortcut {menu}"); }
     }
 
     /// <summary>
@@ -249,12 +254,12 @@ static class Commands
 
     /// <summary>
     /// An installed copy starting: keeps its Settings → Apps entry on this version, and gives installs from before
-    /// 0.9.26 (one Start menu shortcut) the cabinet, desktop and companion shortcuts once.
+    /// 0.9.29 (one Start menu shortcut, or a cabinet one without "(cabinet)") the current shortcuts once.
     /// </summary>
     public static void InstalledStart(DataFolder f)
     {
         RegisterApp(f, Version);
-        if (!File.Exists(MenuDesktopShortcut))
+        if (!File.Exists(MenuShortcut) || !File.Exists(MenuDesktopShortcut))
         {
             try { MakeShortcuts(f, autostart: null); Log.Info("added the cabinet, desktop and companion shortcuts"); }
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or COMException) { Log.Warn($"shortcuts: {e.Message}"); }

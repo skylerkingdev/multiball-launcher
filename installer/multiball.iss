@@ -41,6 +41,10 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=no
+; Inno Setup's RedirectionGuard (on by default) stops the setup, and what it starts, from following junctions, and
+; app\current is one: "Start Multiball Launcher" failed with "cannot find the file". It guards elevated setups
+; against junction tricks; this one runs as the user, without admin rights.
+RedirectionGuard=no
 
 [Messages]
 WelcomeLabel2=This sets up Multiball Launcher {#AppVersion} for your Windows user: no administrator rights needed.%n%nYour games, pictures and settings are kept if it is already installed.

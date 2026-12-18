@@ -61,7 +61,7 @@ Download `MultiballLauncherSetup.exe` from the [latest release](https://github.c
 and run it (no .NET needed, no admin). It asks two things, cabinet or desktop (preselected from the screens: three is
 a cabinet) and whether to start with Windows (on for a cabinet), and installs for your Windows user:
 
-- Start menu: **Multiball Launcher** (cabinet mode), **Multiball Launcher (desktop)** and **Multiball Launcher
+- Start menu: **Multiball Launcher (cabinet)**, **Multiball Launcher (desktop)** and **Multiball Launcher
   companion** (the companion page on this PC); optionally a desktop icon in the chosen mode;
 - an entry in Settings → Apps with Uninstall (the library, media and settings stay);
 - self-updates (see below). Running a newer setup over it is fine too; games and settings are kept.
