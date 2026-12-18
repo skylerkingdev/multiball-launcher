@@ -12,11 +12,13 @@
              (every 6 hours, or Check now in the companion), "stable" ones after 2 days. Delete a bad release on GitHub
              within those 2 days and stable cabinets never see it.
   -Feed DIR  copies the release into a folder feed instead (tests: settings.json "updateFeed": DIR).
+  -SignCertificate / -SignCommand / -TimestampUrl  Authenticode-sign the programs and the setup (see Publish.ps1;
+             the same environment variables work too). Off when none is given.
 
 .EXAMPLE
   tools\Release.ps1 -Notes "Self-updates", "Faster wheel" -GitHub
 #>
-param([string[]]$Notes = @(), [switch]$GitHub, [string]$Feed)
+param([string[]]$Notes = @(), [switch]$GitHub, [string]$Feed, [string]$SignCertificate, [string]$SignCommand, [string]$TimestampUrl)
 $ErrorActionPreference = 'Stop'
 
 # The top of the release page: one obvious download for people who just want it, the rest folded away. GitHub
@@ -60,7 +62,9 @@ if ($GitHub) {
     } finally { Pop-Location }
 }
 
-& (Join-Path $PSScriptRoot 'Publish.ps1')
+$publishArgs = @{}
+foreach ($k in 'SignCertificate', 'SignCommand', 'TimestampUrl') { if ($PSBoundParameters[$k]) { $publishArgs[$k] = $PSBoundParameters[$k] } }
+& (Join-Path $PSScriptRoot 'Publish.ps1') @publishArgs
 $out = Join-Path $root "dist\v$version"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null

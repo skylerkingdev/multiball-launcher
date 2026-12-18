@@ -16,6 +16,7 @@
 #ifndef OutputDir
   #define OutputDir "..\publish"
 #endif
+; Code signing: /DSignTool=NAME with /SNAME=COMMAND (Publish.ps1 passes both when signing is on) signs the setup.
 
 [Setup]
 AppId={{6F0B8C52-3D1E-4C1B-9B7A-2E5D4A1C9F31}
@@ -45,6 +46,9 @@ CloseApplications=no
 ; app\current is one: "Start Multiball Launcher" failed with "cannot find the file". It guards elevated setups
 ; against junction tricks; this one runs as the user, without admin rights.
 RedirectionGuard=no
+#ifdef SignTool
+SignTool={#SignTool}
+#endif
 
 [Messages]
 WelcomeLabel2=This sets up Multiball Launcher {#AppVersion} for your Windows user: no administrator rights needed.%n%nYour games, pictures and settings are kept if it is already installed.

@@ -8,9 +8,47 @@
   MultiballLauncherSetup.exe (installer\multiball.iss, Inno Setup 7) is what people download: it asks cabinet or
   desktop, then runs "multiball.exe install" from the build it carries.
   Install the folder build by hand with:  publish\multiball\multiball.exe install [--mode cabinet|desktop] [--no-autostart]
+
+  Code signing (Authenticode, SHA-256 with an RFC 3161 timestamp) is off unless one of these is given:
+    -SignCertificate THUMBPRINT  (or $env:MULTIBALL_SIGN_CERT): a code-signing certificate with its private key in the
+                                 user's or the machine's certificate store, used through signtool.exe from the Windows SDK.
+    -SignCommand "CMD"           (or $env:MULTIBALL_SIGN_COMMAND): any signing command, with {file} where the file to
+                                 sign goes (quote it: "{file}"), for a cloud or hardware-token signer. It must sign
+                                 with SHA-256 and timestamp itself.
+    -TimestampUrl URL            (or $env:MULTIBALL_SIGN_TIMESTAMP): the RFC 3161 server for -SignCertificate.
+  multiball.exe and multiball-watch.exe are signed before the setup is built (and so before Release.ps1 zips them),
+  then the setup itself. Each signature is checked afterwards; any failure stops the publish.
 #>
-param([string]$Configuration = 'Release')
+param(
+    [string]$Configuration = 'Release',
+    [string]$SignCertificate = $env:MULTIBALL_SIGN_CERT,
+    [string]$SignCommand = $env:MULTIBALL_SIGN_COMMAND,
+    [string]$TimestampUrl = $(if ($env:MULTIBALL_SIGN_TIMESTAMP) { $env:MULTIBALL_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' })
+)
 $ErrorActionPreference = 'Stop'
+
+# The signing command, with {file} for the file, or $null when signing is off.
+$signWith = $null
+if ($SignCommand) {
+    if ($SignCommand -notmatch '\{file\}') { throw 'the signing command needs {file} where the file to sign goes' }
+    $signWith = $SignCommand
+} elseif ($SignCertificate) {
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName | Select-Object -Last 1
+    if (-not $signtool) { throw 'signtool.exe not found: install the Windows SDK (signing tools for desktop apps)' }
+    $thumb = $SignCertificate -replace '[^0-9A-Fa-f]', ''
+    $signWith = "`"$($signtool.FullName)`" sign /fd sha256 /tr `"$TimestampUrl`" /td sha256 /sha1 $thumb `"{file}`""
+}
+function Invoke-Sign([string]$file) {
+    if (-not $signWith) { return }
+    $cmd = $signWith.Replace('{file}', $file)
+    & cmd.exe /d /s /c "`"$cmd`""
+    if ($LASTEXITCODE -ne 0) { throw "signing $file failed (exit code $LASTEXITCODE)" }
+    $sig = Get-AuthenticodeSignature $file
+    if ($sig.Status -ne 'Valid') { throw "signing $file failed: the signature is $($sig.Status) ($($sig.StatusMessage))" }
+    if (-not $sig.TimeStamperCertificate) { throw "signing $file failed: the signature has no timestamp" }
+    Write-Host "signed $(Split-Path $file -Leaf) ($($sig.SignerCertificate.Subject))"
+}
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'publish\multiball'
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
@@ -34,8 +72,20 @@ foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
 }
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("published to {0} ({1:0} MB)" -f $out, $size)
+foreach ($exe in 'multiball.exe', 'multiball-watch.exe') { Invoke-Sign (Join-Path $out $exe) }
 
-& $iscc /Q "/DAppVersion=$version" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'publish')" (Join-Path $root 'installer\multiball.iss')
+$isccArgs = @('/Q', "/DAppVersion=$version", "/DSourceDir=$out", "/DOutputDir=$(Join-Path $root 'publish')")
+if ($signWith) {
+    # Inno Setup signs the setup itself through a named sign tool: $f is the file (quoted by Inno), $q a quote.
+    $isccArgs += "/Smbsign=$($signWith.Replace('"{file}"', '$f').Replace('{file}', '$f').Replace('"', '$q'))"
+    $isccArgs += '/DSignTool=mbsign'
+}
+& $iscc @isccArgs (Join-Path $root 'installer\multiball.iss')
 if ($LASTEXITCODE -ne 0) { throw 'building the setup failed' }
 $setup = Join-Path $root 'publish\MultiballLauncherSetup.exe'
+if ($signWith) {
+    $sig = Get-AuthenticodeSignature $setup
+    if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) { throw "the setup is not signed and timestamped: $($sig.Status) ($($sig.StatusMessage))" }
+    Write-Host "signed $(Split-Path $setup -Leaf) ($($sig.SignerCertificate.Subject))"
+}
 Write-Host ("setup {0} ({1:0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
