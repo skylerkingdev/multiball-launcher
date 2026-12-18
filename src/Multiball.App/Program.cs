@@ -910,8 +910,16 @@ unsafe static partial class Program
             if (Now - _attractAt >= _settings.AttractSecondsPerGame) NextAttractGame();
             return;
         }
-        if (_settings.AttractAfterSeconds <= 0 || _menus.Count > 0 || _games.Count == 0 || _batch != null) return;
+        if (_settings.AttractAfterSeconds <= 0 || _games.Count == 0 || _batch != null) return;
         if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
+        if (_menus.Count > 0)
+        {
+            // A menu left open on an unattended cabinet (a picture run's summary, say) is a still picture for hours:
+            // TVs dim it or start their own screensaver, and it can burn in. Close it as Exit would.
+            Log.Info($"closing the {_menus[^1].Title} menu after {_settings.AttractAfterSeconds} s without input");
+            if (_pairMenu != null) { _companion?.Pairing.CancelCode(); _pairMenu = null; }
+            _menus.Clear();
+        }
         var games = AttractGames();
         if (games.Count == 0) return; // nothing is set to show: stay on the wheel
         Log.Info($"attract mode ({games.Count} tables)");
