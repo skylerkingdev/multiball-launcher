@@ -189,6 +189,9 @@ public sealed partial class Library
     /// <summary>Forget cached picture lookups (after a capture or a change to a game's capture switch).</summary>
     public void ClearMediaCache() => _mediaCache.Clear();
 
+    /// <summary>The folder of a game's captured stills (null: capture is off).</summary>
+    public string? CaptureDir(Game game) => CaptureFolder == null ? null : Path.Combine(CaptureFolder, SafeName(game.Id));
+
     /// <summary>Where a captured still for this game and type is kept.</summary>
     public string? CapturePath(Game game, string type) =>
         CaptureFolder == null ? null : Path.Combine(CaptureFolder, SafeName(game.Id), type + ".png");

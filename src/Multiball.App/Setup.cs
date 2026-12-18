@@ -121,13 +121,19 @@ static partial class Program
         // Where the game's own folder is.
         var parents = new List<string> { source.Folder };
         // Other places a game's folder can go: grouping folders (subfolders that hold no game of their own), never another
-        // game's folder.
+        // game's folder. A grouping folder holds games further down, or nothing yet; a folder of other files (a program's
+        // own data folder, such as VPX's user folder) is not one.
         var gameDirs = _lib.Data.Games.Where(g => g.List == list.Id && g.File != null)
             .Select(g => Path.GetDirectoryName(Path.GetFullPath(g.File!))!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Grouping(string d)
+        {
+            var full = Path.GetFullPath(d).TrimEnd('\\') + "\\";
+            return gameDirs.Any(g => g.StartsWith(full, StringComparison.OrdinalIgnoreCase)) || !Directory.EnumerateFileSystemEntries(d).Any();
+        }
         try
         {
             parents.AddRange(Directory.GetDirectories(source.Folder)
-                .Where(d => !source.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase) && !gameDirs.Contains(Path.GetFullPath(d)))
+                .Where(d => !source.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase) && !gameDirs.Contains(Path.GetFullPath(d)) && Grouping(d))
                 .OrderBy(d => d));
         }
         catch (IOException) { }
@@ -418,6 +424,8 @@ static partial class Program
         else paths.AddRange(OwnedFiles(g, out _).Where(f => !g.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
         // Files placed elsewhere go too, unless another game uses them (a ROM can be shared).
         paths.AddRange(g.Files.Where(f => !_lib.Data.Games.Any(o => o != g && o.Files.Contains(f, StringComparer.OrdinalIgnoreCase))));
+        // Its pictures go with it: back with the game if the entry is restored, gone if the entry is deleted.
+        if (_lib.CaptureDir(g) is { } pictures) paths.Add(pictures);
         try { _archive.Stash(paths, $"{g.Name} removed", System.Text.Json.JsonSerializer.Serialize(g, Json.Options)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Could not move the files to the archive: {e.Message}"; }
         _lib.Data.Games.Remove(g);

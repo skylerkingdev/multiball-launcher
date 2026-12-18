@@ -966,8 +966,10 @@ unsafe static partial class Program
         _helpers.CloseAll();
         var took = _capture?.Finish() ?? new List<string>();
         _capture = null;
-        // A batch capture run is not play: no play counts, and its failures never hide a table (they are listed).
-        bool hid = _batch == null && _lib.Record(id, r);
+        // A batch capture run or a companion test launch is not play: no play counts, and its failures never hide a
+        // table (they are listed, or shown as the test's result).
+        bool testing = _trial is { Phase: not "done" } t && t.GameId == id;
+        bool hid = _batch == null && !testing && _lib.Record(id, r);
         _folder.SaveStats(_lib);
         var clock = Stopwatch.StartNew();
         LogDisplays();
