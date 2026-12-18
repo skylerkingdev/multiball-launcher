@@ -83,19 +83,29 @@ public class BotTests
             var store = new StateStore(options);
             var discord = new FakeDiscord();
             Assert.Equal("111", await store.ChannelAsync());
-            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, "222", discord, null, default));
+            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, "222", discord, default));
             Assert.Equal("222", await store.ChannelAsync());
             Assert.Equal(new[] { "222" }, discord.Posts); // the guide card, once
-            await Interactions.SetChannelAsync(store, options, "222", discord, null, default);
+            await Interactions.SetChannelAsync(store, options, "222", discord, default);
             Assert.Single(discord.Posts);                  // not again in the same channel
-            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, null, discord, null, default));
+            Assert.Contains("<#222>", await Interactions.SetChannelAsync(store, options, null, discord, default));
 
             // a channel the bot may not post in is refused, and nothing changes
             discord.Refuse = "333";
-            Assert.Contains("can't post", await Interactions.SetChannelAsync(store, options, "333", discord, null, default));
+            Assert.Contains("can't post", await Interactions.SetChannelAsync(store, options, "333", discord, default));
             Assert.Equal("222", await store.ChannelAsync());
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void The_guide_card_names_no_version()
+    {
+        // the card is posted once and stays in the channel: a version in it would be wrong after the next release
+        var options = new BotOptions("1", "00", "t", "g", "111", "o/r", "state.json", TimeSpan.FromMinutes(15));
+        var text = Interactions.Guide(options)["embeds"]![0]!["description"]!.GetValue<string>();
+        Assert.Contains($"[Windows setup](<{options.SetupUrl}>) and three steps", text);
+        Assert.DoesNotMatch(@"\d+\.\d+", text.Replace(options.SetupUrl, ""));
     }
 
     sealed class FakeDiscord : IDiscordApi
