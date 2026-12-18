@@ -59,6 +59,16 @@ local test feed instead (`updateFeed` in `settings.json`).
 Signing needs `keys\update-signing.pem`, which is not in the repository. **Keep a backup of it.** Without it no
 installed copy accepts another update until it is reinstalled by hand.
 
+## Licences of what is shipped
+
+[NOTICE.md](../NOTICE.md) lists every package the download and the bot contain, with its version, licence and
+copyright line. When you add, remove or update a package, update it too: a test fails when a package in a
+`packages.lock.json` of the app, the supervisor or the bot is not named there with its version.
+
+`tools\Publish.ps1` puts `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` in the build. The second is `NOTICE.md`
+followed by the notice files the packages themselves carry (.NET, ASP.NET Core, SkiaSharp), taken from the packages
+of that build.
+
 ## Game profiles
 
 `profiles/<game>/profile.json` says how to start a game and where its tables come from; `tables.json` lists the

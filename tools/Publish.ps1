@@ -75,6 +75,54 @@ foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
     & $dotnet publish (Join-Path $root $project) -c $Configuration -r win-x64 --self-contained true -o $out -nologo -v quiet -p:DebugType=embedded
     if ($LASTEXITCODE -ne 0) { throw "publish of $project failed" }
 }
+
+# The licences go with the build, so with the setup, the portable zip and every installed copy: LICENSE.txt is
+# Multiball Launcher's own, THIRD-PARTY-NOTICES.txt is NOTICE.md followed by the notice files that the packages of
+# this very build carry for the software inside them (.NET, ASP.NET Core, Skia and what Skia uses), unchanged.
+# Which packages those are is read from what the publish just restored (obj\project.assets.json), not listed here:
+# a package update brings its own notice file along.
+$utf8 = New-Object Text.UTF8Encoding $false
+function Get-WindowsText([string]$file) { [IO.File]::ReadAllText($file) -replace "`r?`n", "`r`n" }
+[IO.File]::WriteAllText((Join-Path $out 'LICENSE.txt'), (Get-WindowsText (Join-Path $root 'LICENSE')), $utf8)
+$carried = [ordered]@{}   # a notice file's hash -> its bytes and the packages that carry it (many carry the same one)
+foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
+    $assets = Get-Content (Join-Path $root "$project\obj\project.assets.json") -Raw | ConvertFrom-Json
+    $packages = @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object { $_.Name })
+    # The runtime itself (self-contained): "Microsoft.NETCore.App.Runtime.win-x64", version "[10.0.15, 10.0.15]".
+    foreach ($framework in $assets.project.frameworks.PSObject.Properties) {
+        foreach ($d in @($framework.Value.downloadDependencies)) {
+            if ($d) { $packages += "$($d.name)/$(($d.version -replace '[\[\]\s]', '') -replace ',.*$', '')" }
+        }
+    }
+    foreach ($package in $packages | Sort-Object -Unique) {
+        $dir = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object { Join-Path $_ $package.ToLowerInvariant() } |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $dir) { throw "package $package is not in the package folders: its notices cannot be added" }
+        foreach ($file in Get-ChildItem $dir -File -Filter 'THIRD-PARTY-NOTICES*') {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+            if (-not $carried.Contains($hash)) { $carried[$hash] = @{ Bytes = [IO.File]::ReadAllBytes($file.FullName); Packages = @() } }
+            $name = $package.Replace('/', ' ')
+            if ($carried[$hash].Packages -notcontains $name) { $carried[$hash].Packages += $name }
+        }
+    }
+}
+$named = @($carried.Values | ForEach-Object { $_.Packages })
+foreach ($needed in 'Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.AspNetCore.App.Runtime.win-x64', 'SkiaSharp.NativeAssets.Win32') {
+    if (-not ($named | Where-Object { $_ -like "$needed *" })) { throw "$needed has no THIRD-PARTY-NOTICES file any more: see where its notices went and update NOTICE.md and this script" }
+}
+$notices = New-Object IO.MemoryStream
+function Add-Notice([byte[]]$bytes) { $notices.Write($bytes, 0, $bytes.Length) }
+Add-Notice $utf8.GetBytes((Get-WindowsText (Join-Path $root 'NOTICE.md')))
+$rule = '=' * 100
+foreach ($notice in $carried.Values) {
+    Add-Notice $utf8.GetBytes("`r`n`r`n$rule`r`nThe notice file of: $($notice.Packages -join ', ')`r`n$rule`r`n`r`n")
+    $bytes = $notice.Bytes
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $bytes = $bytes[3..($bytes.Length - 1)] }
+    Add-Notice $bytes
+}
+[IO.File]::WriteAllBytes((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notices.ToArray())
+Write-Host ("licences: LICENSE.txt, THIRD-PARTY-NOTICES.txt ({0} notice files of {1} packages)" -f $carried.Count, $named.Count)
+
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("published to {0} ({1:0} MB)" -f $out, $size)
 foreach ($exe in 'multiball.exe', 'multiball-watch.exe') { Invoke-Sign (Join-Path $out $exe) }

@@ -9,6 +9,8 @@ RUN dotnet publish src/Multiball.Bot/Multiball.Bot.csproj -c Release -o /app /p:
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
+# the bot's licence and the notices of what it contains
+COPY LICENSE NOTICE.md ./
 # /data holds the bot's state; owned by the unprivileged app user so a named volume starts out writable
 USER root
 RUN mkdir -p /data && chown $APP_UID /data

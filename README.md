@@ -73,4 +73,6 @@ Requires Windows and the .NET 10 SDK. See [Development](docs/DEVELOPMENT.md) and
 
 ## License
 
-MIT.
+MIT: see [LICENSE](LICENSE). The download also contains other software (the .NET runtime, SkiaSharp, SDL and more),
+each part under its own licence: see [Third-party notices](NOTICE.md). An installed copy has both as `LICENSE.txt` and
+`THIRD-PARTY-NOTICES.txt` in its program folder.
