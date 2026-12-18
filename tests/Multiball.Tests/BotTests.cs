@@ -28,7 +28,9 @@ public class BotTests
         var (due, mark2) = Releases.Due(new[] { R("0.9.36"), R("0.9.37"), R("0.9.38"), R("0.9.39") }, "0.9.37");
         Assert.Equal(new[] { "0.9.38", "0.9.39" }, due.Select(r => r.Version.ToString(3)));
         Assert.Equal(new Version(0, 9, 39), mark2);
-        Assert.Contains("0.9.38", Releases.Announcement(due[0], "https://example.invalid/setup")["content"]!.GetValue<string>());
+        var post = Releases.Announcement(due)["content"]!.GetValue<string>();
+        Assert.Contains("updated** to 0.9.39", post); // one post for both, under the newest
+        Assert.DoesNotContain("0.9.38", post);
     }
 
     [Fact]

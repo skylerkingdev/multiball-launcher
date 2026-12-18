@@ -101,16 +101,24 @@ public static class Releases
         return (due, due.Count > 0 ? due[^1].Version : mark);
     }
 
-    /// <summary>The channel post for a release: what changed (at most 8 bullets), and that installed copies update themselves.</summary>
-    public static JsonObject Announcement(Release r, string setupUrl)
+    /// <summary>
+    /// One short post for the releases due (several in a row are one post, under the newest): the version and when,
+    /// what changed (one change in the line, more as at most 5 bullets), that cabinets update themselves, and a link.
+    /// </summary>
+    public static JsonObject Announcement(IReadOnlyList<Release> due)
     {
-        var sb = new StringBuilder($"🎱 **Multiball Launcher {r.Version.ToString(3)}** is out.");
-        var notes = r.Changes.Take(8).ToList();
-        if (notes.Count == 0) sb.Append(" Fixes and improvements.");
-        foreach (var n in notes) sb.Append($"\n• {n}");
-        if (r.Changes.Count > notes.Count) sb.Append("\n• …and more");
-        sb.Append("\nInstalled copies update themselves (Check now in Updates gets it at once).");
-        sb.Append($" [Release notes](<{r.Url}>) · [Download the setup](<{setupUrl}>)");
+        var r = due.MaxBy(x => x.Version)!;
+        var when = r.PublishedUtc.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var changes = due.OrderByDescending(x => x.Version).SelectMany(x => x.Changes).Distinct().ToList();
+        static string Sentence(string s) => s.TrimEnd().EndsWith('.') || s.TrimEnd().EndsWith('!') ? s.TrimEnd() : s.TrimEnd() + ".";
+        var summary = changes.Count == 1 ? Sentence(changes[0]) : "Fixes and improvements.";
+        var sb = new StringBuilder($"🔄 **Multiball Launcher was updated** to {r.Version.ToString(3)} (release of {when} UTC). {summary} ");
+        sb.Append($"Cabinets update themselves while the wheel sits idle: nothing to do. [Details](<{r.Url}>)");
+        if (changes.Count > 1)
+        {
+            foreach (var n in changes.Take(5)) sb.Append($"\n• {n}");
+            if (changes.Count > 5) sb.Append($"\n• …and {changes.Count - 5} more");
+        }
         return new JsonObject
         {
             ["content"] = sb.ToString(),

@@ -59,14 +59,13 @@ public sealed class ReleaseWatcher(BotOptions options, IReleaseFeed feed, IProfi
         await store.UseAsync(async state =>
         {
             var (announce, mark) = Releases.Due(releases, state.Announced);
-            if (CanPost(state))
-                foreach (var r in announce)
-                {
-                    await discord.PostMessageAsync(state.ChannelId ?? options.ChannelId!, Releases.Announcement(r, options.SetupUrl), ct);
-                    state.Announced = r.Version.ToString(3);
-                    store.Save(state);
-                    log.LogInformation("announced {Version}", state.Announced);
-                }
+            if (CanPost(state) && announce.Count > 0)
+            {
+                await discord.PostMessageAsync(state.ChannelId ?? options.ChannelId!, Releases.Announcement(announce), ct);
+                state.Announced = announce[^1].Version.ToString(3);
+                store.Save(state);
+                log.LogInformation("announced {Version}", state.Announced);
+            }
             // the first look, or nowhere to post: only remember where things are
             if (mark != null && state.Announced != mark.ToString(3) && (announce.Count == 0 || !CanPost(state)))
             {
