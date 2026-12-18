@@ -1,12 +1,12 @@
 {
     "id":  "vpx",
     "name":  "Visual Pinball X",
-    "description":  "Visual Pinball X 10.9. Every .vpx file in the tables folder is a table. Each table's files go in its own folder, as 10.9 expects: the ROM in pinmame\\roms, saves in pinmame\\nvram, colors in serum or pinmame\\altcolor.",
+    "description":  "Visual Pinball X 10.9 or later. Every .vpx file in the tables folder is a table. Each table's files go in its own folder, as 10.9 expects: the ROM in pinmame\\roms, saves in pinmame\\nvram, colors in serum or pinmame\\altcolor.",
     "fields":  [
                    {
                        "id":  "Program",
                        "label":  "VPX program",
-                       "default":  "C:\\vPinball\\VisualPinball\\VPinballX64.exe",
+                       "default":  "C:\\vPinball\\VisualPinball\\VPinballX_BGFX64.exe",
                        "kind":  "file"
                    },
                    {
@@ -83,6 +83,7 @@
     "detect":  [
                    "%Program%",
                    "C:\\vPinball\\VisualPinball\\VPinballX_BGFX64.exe",
+                   "C:\\vPinball\\VisualPinball\\VPinballX64.exe",
                    "C:\\vPinball\\VisualPinball\\VPinballX_GL64.exe",
                    "C:\\vPinball\\VisualPinball\\VPinballX.exe"
                ]
