@@ -27,7 +27,7 @@ static class Program
         if (claim == null) { Log.Warn("another supervisor is running; this one exits"); return 0; }
         var app = Path.Combine(AppContext.BaseDirectory, "multiball.exe");
         if (!File.Exists(app)) { Log.Error($"{app} is missing"); return 1; }
-        Log.Info($"supervisor {typeof(Program).Assembly.GetName().Version} starting {app}");
+        Log.Info($"supervisor {typeof(Program).Assembly.GetName().Version?.ToString(3)} starting {app}");
         using var stop = Instance.StopSignal();
         var extraArgs = string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
 

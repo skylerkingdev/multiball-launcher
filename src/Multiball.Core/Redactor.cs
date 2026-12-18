@@ -12,8 +12,10 @@ public sealed class Redactor
     readonly List<Regex> _paths = new();
     readonly List<(Regex Name, string To)> _names = new();
 
-    // IPv4: four parts of 0-255. Loopback and 0.x (a four-part version number such as 0.9.50.0) are kept.
-    static readonly Regex V4 = new(@"(?<![\w.])(?!0\.|127\.)(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])", RegexOptions.Compiled);
+    // IPv4: only the private and link-local ranges (10/8, 172.16/12, 192.168/16, 169.254/16), the addresses of a home
+    // network. Anything else of four numbers is far more often a version (VPinMAME 3.6.0.1) than an address.
+    const string Octet = @"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)";
+    static readonly Regex V4 = new($@"(?<![\w.])(?:10\.{Octet}|172\.(?:1[6-9]|2\d|3[01])|192\.168|169\.254)\.{Octet}\.{Octet}(?![\w.])", RegexOptions.Compiled);
     // IPv6: eight groups, or a shortened form with "::" (times such as 20:01:02 have neither).
     static readonly Regex V6 = new(@"(?<![\w:])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){7}|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?)(?:%\w+)?(?![\w:])", RegexOptions.Compiled);
 
