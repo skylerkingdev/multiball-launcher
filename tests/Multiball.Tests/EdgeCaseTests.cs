@@ -155,7 +155,9 @@ public class LauncherEdgeTests
             .OrderByDescending(File.GetLastWriteTimeUtc).First();
     }
 
-    static LaunchResult RunUntilEnd(Launcher l, Func<LaunchResult?> result, Action? whileStarting = null, double seconds = 15)
+    // The time limit only ends a test that would never end: no result here depends on it, so it is generous (a build
+    // server can stall for seconds while a freshly built fakegame.exe starts).
+    static LaunchResult RunUntilEnd(Launcher l, Func<LaunchResult?> result, Action? whileStarting = null, double seconds = 60)
     {
         var sw = Stopwatch.StartNew();
         bool acted = false;
@@ -176,22 +178,37 @@ public class LauncherEdgeTests
         LaunchResult? r = null;
         l.Ended += x => r = x;
         l.Start(new LaunchSpec("t", "t", game, "no-window 3", Path.GetDirectoryName(game)!, "multiball-never-runs.exe", 30, 2, 2, 5, Array.Empty<string>()));
-        var result = RunUntilEnd(l, () => r, whileStarting: l.RequestClose, seconds: 5);
+        var result = RunUntilEnd(l, () => r, whileStarting: l.RequestClose);
         Assert.Equal(LaunchOutcome.Cancelled, result.Outcome);
         Assert.False(result.Success);
         Assert.Equal(LaunchState.Idle, l.State);
     }
 
-    [Fact]
-    public void A_program_gone_within_seconds_without_a_window_is_not_a_play()
+    // "Within seconds" is the recipe's MinRunTime. Here it is an hour or nothing, so the result is the same however
+    // long this machine takes to start fakegame.exe: with the usual 5 s, a slow start on a build server made the
+    // first test below a play.
+    static LaunchResult RunWithoutAWindow(int minRunTime)
     {
         var game = FakeGame();
         var l = new Launcher(PlatformFactory.Create()) { PollMs = 20 };
         LaunchResult? r = null;
         l.Ended += x => r = x;
-        l.Start(new LaunchSpec("t", "t", game, "no-window 0.3", Path.GetDirectoryName(game)!, null, 10, 2, 2, 5, Array.Empty<string>()));
-        var result = RunUntilEnd(l, () => r);
+        l.Start(new LaunchSpec("t", "t", game, "no-window 0.3", Path.GetDirectoryName(game)!, null, 60, 2, 2, minRunTime, Array.Empty<string>()));
+        return RunUntilEnd(l, () => r);
+    }
+
+    [Fact]
+    public void A_program_gone_within_seconds_without_a_window_is_not_a_play()
+    {
+        var result = RunWithoutAWindow(minRunTime: 3600);
         Assert.Equal(LaunchOutcome.ClosedAtOnce, result.Outcome);
         Assert.Contains("watch", result.Message);
+    }
+
+    [Fact]
+    public void A_program_without_a_window_that_ran_its_minimum_time_is_a_play()
+    {
+        var result = RunWithoutAWindow(minRunTime: 0);
+        Assert.Equal(LaunchOutcome.Played, result.Outcome);
     }
 }

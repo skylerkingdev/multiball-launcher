@@ -19,8 +19,8 @@ public class LauncherTests
             .OrderByDescending(File.GetLastWriteTimeUtc).First();
     }
 
-    static LaunchSpec Spec(string args, string? watch = null, int startTimeout = 10, int closeTimeout = 2, int hangTimeout = 2, string? target = null) =>
-        new("test:" + args, "fake " + args, target ?? FakeGame, args, Path.GetDirectoryName(FakeGame)!, watch, startTimeout, closeTimeout, hangTimeout, 5, Array.Empty<string>());
+    static LaunchSpec Spec(string args, string? watch = null, int startTimeout = 10, int closeTimeout = 2, int hangTimeout = 2, string? target = null, int minRunTime = 5) =>
+        new("test:" + args, "fake " + args, target ?? FakeGame, args, Path.GetDirectoryName(FakeGame)!, watch, startTimeout, closeTimeout, hangTimeout, minRunTime, Array.Empty<string>());
 
     sealed class Run
     {
@@ -29,7 +29,9 @@ public class LauncherTests
         public LaunchResult? Result;
         public Run() { L.StateChanged += States.Add; L.Ended += r => Result = r; }
 
-        public void Until(Func<bool> done, double seconds = 20)
+        // The time limit only ends a test that would never end: no result depends on it, so it is generous (a build
+        // server can stall for seconds while a freshly built fakegame.exe starts).
+        public void Until(Func<bool> done, double seconds = 60)
         {
             var sw = Stopwatch.StartNew();
             while (!done())
@@ -39,7 +41,7 @@ public class LauncherTests
                 Thread.Sleep(10);
             }
         }
-        public LaunchResult Finish(double seconds = 20) { Until(() => Result != null, seconds); return Result!; }
+        public LaunchResult Finish(double seconds = 60) { Until(() => Result != null, seconds); return Result!; }
     }
 
     [Fact]
@@ -59,7 +61,7 @@ public class LauncherTests
         r.L.Start(Spec("play"));
         r.Until(() => r.L.State == LaunchState.Playing);
         r.L.RequestClose();
-        var result = r.Finish(5);
+        var result = r.Finish();
         Assert.Equal(LaunchOutcome.Played, result.Outcome);
     }
 
@@ -71,9 +73,10 @@ public class LauncherTests
         r.Until(() => r.L.State == LaunchState.Playing);
         var sw = Stopwatch.StartNew();
         r.L.RequestClose();
-        var result = r.Finish(10);
+        var result = r.Finish();
         Assert.Equal(LaunchOutcome.ForceClosed, result.Outcome);
-        Assert.InRange(sw.Elapsed.TotalSeconds, 0.9, 5);
+        // Not before the timeout. How long after it is this machine's speed, not the launcher's.
+        Assert.True(sw.Elapsed.TotalSeconds >= 0.9, $"forced after {sw.Elapsed.TotalSeconds:0.00} s, before the 1 s timeout");
     }
 
     [Fact]
@@ -81,7 +84,7 @@ public class LauncherTests
     {
         var r = new Run();
         r.L.Start(Spec("hang 0.5", hangTimeout: 1));
-        var result = r.Finish(30); // Windows reports "not responding" after ~5 s without messages
+        var result = r.Finish(); // Windows reports "not responding" after ~5 s without messages
         Assert.Equal(LaunchOutcome.Hung, result.Outcome);
         Assert.False(result.Success);
     }
@@ -90,7 +93,9 @@ public class LauncherTests
     public void Quick_crash_is_a_failure()
     {
         var r = new Run();
-        r.L.Start(Spec("crash 0.3"));
+        // A crash is an early end (before MinRunTime) with an exit code. An hour here, so that a slow start of
+        // fakegame.exe on a build server cannot turn it into a play.
+        r.L.Start(Spec("crash 0.3", minRunTime: 3600));
         var result = r.Finish();
         Assert.Equal(LaunchOutcome.Crashed, result.Outcome);
         Assert.Equal(3, result.ExitCode);
@@ -110,7 +115,7 @@ public class LauncherTests
     {
         var r = new Run();
         r.L.Start(Spec("no-window 0.2", watch: "multiball-never-runs.exe", startTimeout: 1));
-        var result = r.Finish(5);
+        var result = r.Finish();
         Assert.Equal(LaunchOutcome.StartTimeout, result.Outcome);
     }
 
@@ -131,7 +136,7 @@ public class LauncherTests
         r.L.Start(Spec("ignore-close"));
         r.Until(() => r.L.State == LaunchState.Playing);
         r.L.ForceClose();
-        Assert.Equal(LaunchOutcome.ForceClosed, r.Finish(5).Outcome);
+        Assert.Equal(LaunchOutcome.ForceClosed, r.Finish().Outcome);
     }
 
     [Fact]
@@ -146,7 +151,7 @@ public class LauncherTests
         helpers.StartAll([new HelperSpec("tool", cmd, $"/c start \"\" \"{FakeGame}\" play 30 & ping -n 3 127.0.0.1 >nul", "", false, cmd, "/c exit", 5)]);
         int child = 0;
         var sw = Stopwatch.StartNew();
-        while (child == 0 && sw.Elapsed.TotalSeconds < 10)
+        while (child == 0 && sw.Elapsed.TotalSeconds < 60)
         {
             child = Process.GetProcessesByName("fakegame").Select(p => p.Id).FirstOrDefault(id => !before.Contains(id));
             Thread.Sleep(50);
@@ -155,7 +160,7 @@ public class LauncherTests
         helpers.CloseAll();
         sw.Restart();
         bool gone = false;
-        while (!gone && sw.Elapsed.TotalSeconds < 15)
+        while (!gone && sw.Elapsed.TotalSeconds < 60)
         {
             try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; }
             Thread.Sleep(100);
