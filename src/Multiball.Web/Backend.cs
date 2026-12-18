@@ -22,6 +22,10 @@ public interface ICompanionBackend
     Task<string?> Order(string what, List<string> ids);
     Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto playlist);
     Task<string?> DeletePlaylist(string id);
+    /// <summary>The playlist as a file for another cabinet; null when there is no such playlist.</summary>
+    Task<PlaylistFile?> ExportPlaylist(string id);
+    /// <summary>Adds a playlist from a file, matched to this cabinet's tables.</summary>
+    Task<PlaylistImport> ImportPlaylist(PlaylistFile file);
     Task<ProblemsDto> Problems();
     Task MarkProblemsSeen();
     Task<string?> ShowAgain(string gameId);

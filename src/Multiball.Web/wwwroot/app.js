@@ -460,7 +460,8 @@ function renderLists() {
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
     }).join('')}
-    <button class="btn primary" data-action="newPlaylist">New playlist</button>`;
+    <div class="row wrap"><button class="btn primary" data-action="newPlaylist">New playlist</button>
+      <button class="btn" data-action="importPlaylist">Import a playlist</button></div>`;
   for (const box of main.querySelectorAll('[data-listhide]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listhide)}`, { hidden: !box.checked })).then(ok => ok || renderLists());
   const wc = $('#wheelcard');
@@ -485,7 +486,7 @@ function renderPlaylist(p) {
     <button class="btn small" data-action="closePlaylist">‹ Games</button>
     <h2>${esc(p.name)}</h2>
     <p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. Picked from all tables: add tables from the table page (Tables → a table → Playlists).</p>
-    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
+    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="exportPlaylist">Export</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
     <ul class="games">${games.map(g => `
       <li class="game" data-game="${esc(g.id)}">${thumb(g)}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(listName(g.list))}</div></div>
       <button class="btn small" data-action="removeFromPlaylist" data-id="${esc(g.id)}">Remove</button></li>`).join('')}</ul>`;
@@ -548,6 +549,45 @@ const actions = {
       const f = $('#dialog-body');
       return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null }), 'Saved');
     });
+  },
+  // A playlist as a file for another cabinet: its tables by name, maker, year and file name, matched there on import.
+  exportPlaylist: () => {
+    const p = S.library.playlists.find(x => x.id === S.openPlaylist);
+    attempt(async () => {
+      const file = await api('GET', `/api/playlists/${encodeURIComponent(p.id)}/export`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${p.name.replace(/[\\/:*?"<>|]+/g, '-')}.multiball-playlist.json`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }, 'Exported: import the file in the companion of the other cabinet');
+  },
+  importPlaylist: () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      let file;
+      try { file = JSON.parse(await f.text()); } catch { toast('This is not a Multiball Launcher playlist file.', true); return; }
+      let r;
+      if (!await attempt(async () => { r = await api('POST', '/api/playlists/import', file); })) return;
+      await load('library');
+      S.openPlaylist = r.id;
+      renderLists();
+      const total = r.matched + r.missing.length;
+      if (!r.missing.length) { toast(`Imported ${r.name}: all ${total} tables`); return; }
+      openDialog(`<h2>Imported ${esc(r.name)}</h2>
+        <p class="muted">${r.matched} of ${total} tables are on this cabinet and in the playlist. These are not here, so they were left out:</p>
+        <ul class="small">${r.missing.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+        <p class="muted small">Add them to this cabinet, then add them to the playlist from their table page (or import the file again).</p>
+        <div class="buttons"><button class="btn primary" value="ok">OK</button></div>`, () => true);
+    };
+    input.click();
   },
   deletePlaylist: () => {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);

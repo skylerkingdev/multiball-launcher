@@ -47,7 +47,9 @@ Open `http://<cabinet address>:8642` on a phone or computer on the home network 
 cabinet shows (System menu → Pair a phone or computer, or the button on the page). The page says **Games** for what
 the code calls lists (Visual Pinball X, Pinball FX…) and **Tables** for games. From there: tables, games and
 playlists, problems and the health check, what is running, back to the wheel, restarts, updates, reports and paired
-devices. Games → "On the cabinet" sets how the cabinet's menus look (levels or one menu, built-in playlists, names, order). Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
+devices. Games → "On the cabinet" sets how the cabinet's menus look (levels or one menu, built-in playlists, names, order).
+A playlist's **Export** saves it as a file; **Import a playlist** on another cabinet matches its tables there (by table
+file name, else name and year, else name) and says which tables that cabinet does not have. Every open page updates live. `companionPort` in `settings.json` changes the port (0 turns it off).
 
 Tables → **Add a table**: choose a game, drop the table and its extras (or a zip of them). Big uploads resume after a
 dropped connection and are checked before use. Each game's placement rules (Games → "Where added files go") say

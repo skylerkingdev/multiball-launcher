@@ -343,11 +343,7 @@ unsafe static partial class Program
             Playlist? p;
             if (id == null)
             {
-                var baseId = new string(dto.Name.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
-                if (baseId.Length == 0) baseId = "playlist";
-                var newId = baseId;
-                for (int n = 2; _lib.Data.Playlists.Any(x => x.Id == newId); n++) newId = $"{baseId}-{n}";
-                p = new Playlist { Id = newId };
+                p = new Playlist { Id = PlaylistTransfer.NewId(_lib.Data, dto.Name) };
                 _lib.Data.Playlists.Add(p);
             }
             else
@@ -366,6 +362,20 @@ unsafe static partial class Program
             Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games)");
             Refresh();
             return (null, p.Id);
+        });
+
+        public Task<PlaylistFile?> ExportPlaylist(string id) => _main.Run(() =>
+            _lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is { } p ? PlaylistTransfer.Export(_lib.Data, p) : null);
+
+        public Task<PlaylistImport> ImportPlaylist(PlaylistFile file) => _main.Run(() =>
+        {
+            var r = PlaylistTransfer.Import(_lib.Data, file);
+            if (r.Playlist is not { } p) return r;
+            _lib.Data.Playlists.Add(p);
+            _folder.Save(_lib);
+            Log.Info($"companion: playlist {p.Name} imported ({r.Matched} tables found, {r.Missing.Count} not here)");
+            Refresh();
+            return r;
         });
 
         public Task<string?> DeletePlaylist(string id) => _main.Run<string?>(() =>

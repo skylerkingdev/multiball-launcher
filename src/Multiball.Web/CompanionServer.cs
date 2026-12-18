@@ -169,6 +169,17 @@ public sealed class CompanionServer : IAsyncDisposable
             return Done(error, "library");
         });
         app.MapDelete("/api/playlists/{id}", async (string id) => Done(await _backend.DeletePlaylist(id), "library"));
+        app.MapGet("/api/playlists/{id}/export", async (string id) =>
+            await _backend.ExportPlaylist(id) is { } f ? Results.Json(f) : Results.NotFound());
+        app.MapPost("/api/playlists/import", async (HttpContext ctx) =>
+        {
+            var file = await Body<PlaylistFile>(ctx);
+            if (file == null) return Results.Json(new { error = "This is not a Multiball Launcher playlist file." }, statusCode: 400);
+            var r = await _backend.ImportPlaylist(file);
+            if (r.Error != null) return Results.Json(new { error = r.Error }, statusCode: 400);
+            _hub.Changed("library");
+            return Results.Json(new { id = r.Playlist!.Id, name = r.Playlist.Name, matched = r.Matched, missing = r.Missing });
+        });
         // Updates: state, the ring, and a check now.
         app.MapGet("/api/update", async () => Results.Json(await _backend.Update()));
         app.MapPut("/api/update", async (HttpContext ctx) =>
