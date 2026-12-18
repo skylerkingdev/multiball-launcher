@@ -366,6 +366,9 @@ unsafe static partial class Program
                 case SDL_EventType.SDL_EVENT_RENDER_TARGETS_RESET:
                     foreach (var s in _screens) s.UpdateSize();
                     break;
+                case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
+                    WindowFocused();
+                    break;
                 case SDL_EventType.SDL_EVENT_MOUSE_MOTION when (e.motion.xrel != 0 || e.motion.yrel != 0) && Now >= _ignoreMouseUntil:
                 case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
                 case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:

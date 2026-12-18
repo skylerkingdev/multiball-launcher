@@ -62,6 +62,9 @@ sealed class Input
         DeviceChanged?.Invoke();
     }
 
+    /// <summary>Counts as activity without being a button (the mouse moving in desktop mode): brings a faded wheel back.</summary>
+    public void Touch(double now) => LastInput = now;
+
     /// <summary>A gesture from outside the button inputs (the mouse in desktop mode).</summary>
     public void Inject(Act act, Gesture g, double now)
     {

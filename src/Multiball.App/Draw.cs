@@ -68,6 +68,7 @@ static partial class Program
     static void DrawPlayfield(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;
+        _targets.Clear(); // what the mouse can point at is recorded again as it is drawn (Mouse.cs)
         switch (_view)
         {
             case View.Attract: DrawAttract(s); return;
@@ -133,9 +134,11 @@ static partial class Program
             int idx = (int)Math.Round(_pos) + k;
             float off = idx - _pos;
             if (Math.Abs(off) > span) continue;
-            var g = _games[((idx % _games.Count) + _games.Count) % _games.Count];
+            int gi = ((idx % _games.Count) + _games.Count) % _games.Count;
+            var g = _games[gi];
             float size = baseSize * Math.Max(smallest, 1f - shrink * Math.Abs(off));
             float x = w / 2 + Math.Sign(off) * Along(Math.Abs(off)) * baseSize - size / 2;
+            WheelTarget(s, gi, SKRect.Create(x, cy - size / 2, size, size));
             byte alpha = Faded(shown, (int)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255));
             if (Badge(s, g, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
         }
@@ -199,6 +202,7 @@ static partial class Program
             if (y < h * 0.13f || y > h * 0.9f) continue;
             var c = _collections[rows[r]];
             bool sel = rows[r] == _colSel;
+            ListRowTarget(s, rows[r], SKRect.Create(w * 0.05f, y, w * 0.9f, rowH));
             bool sub = single && c.Depth > 0;
             var name = !kinds && !single && c.Kind == CollectionKind.List ? _lib.Data.Wheel.AllLabel : sub ? "›  " + c.Name : c.Name;
             Text(s, name, h * (sub ? 0.018f : 0.021f), sel ? SKColors.White : sub ? Dim : new SKColor(225, 225, 230), w * (sub ? 0.16f : 0.09f), y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
@@ -213,6 +217,7 @@ static partial class Program
         float w = s.CanvasW, h = s.CanvasH;
         float pad = w * 0.05f, rowH = h * 0.045f, lineH = h * 0.026f, titleH = h * 0.06f;
         float qrSize = m.Qr == null ? 0 : w * 0.42f, qrGap = m.Qr == null ? 0 : pad * 0.5f;
+        _targets.Clear(); // a menu covers what is under it
         var lines = m.CurrentLines;
         float pw = w * 0.84f, ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Count * rowH + pad * 1.6f;
         float px = (w - pw) / 2, py = (h - ph) / 2;
@@ -223,19 +228,7 @@ static partial class Program
         float y = py + pad * 0.5f + titleH;
         foreach (var line in lines)
         {
-            int at = line.IndexOf("http://", StringComparison.Ordinal);
-            if (at >= 0 && _settings.Desktop && s.Rotation == 0)
-            {
-                // In a window the companion's address is a link, as on the "no games yet" page (Mouse.cs).
-                float x = px + pad;
-                var before = line[..at];
-                if (before.Trim().Length > 0) x = Text(s, before, h * 0.0145f, Dim, x, y, pw - 2 * pad, lineH * 0.9f, align: 0).Right + h * 0.006f;
-                else x += before.Length * h * 0.005f;
-                var r = Text(s, line[at..], h * 0.0145f, LinkColor, x, y, px + pw - pad - x, lineH * 0.9f, align: 0);
-                if (!r.IsEmpty) s.Fill(r.Left, r.Bottom - h * 0.001f, r.Width, Math.Max(1, h * 0.001f), LinkColor.Red, LinkColor.Green, LinkColor.Blue, 255);
-                _link = new(s, r, Now, InMenu: true);
-            }
-            else Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
+            Text(s, line, h * 0.0145f, Dim, px + pad, y, pw - 2 * pad, lineH * 0.9f, align: 0);
             y += lineH;
         }
         if (lines.Count > 0) y += pad * 0.3f;
@@ -261,6 +254,7 @@ static partial class Program
             var item = m.Items[i];
             bool sel = i == m.Selected;
             if (sel) s.Fill(px + pad * 0.5f, y, pw - pad, rowH * 0.92f, Accent.Red, Accent.Green, Accent.Blue, 220);
+            MenuRowTarget(s, m, i, SKRect.Create(px + pad * 0.5f, y, pw - pad, rowH * 0.92f));
             var color = !item.Enabled ? new SKColor(90, 90, 95) : sel ? SKColors.White : new SKColor(220, 220, 225);
             Text(s, item.Label(), h * 0.019f, color, px + pad, y + rowH * 0.1f, pw - 2 * pad, rowH * 0.72f, align: 0);
             y += rowH;
