@@ -1,6 +1,6 @@
 # Multiball Launcher
 
-A frontend for virtual pinball cabinets and desktop PCs.
+A frontend for virtual pinball games.
 
 Pick a table on the wheel and play. When you quit the game you are back on the wheel. Tables, playlists and settings
 are managed from your phone or any computer on your network.
