@@ -48,7 +48,7 @@ async function attempt(fn, ok) {
 }
 
 const loaders = {
-  status: async () => (S.status = await api('GET', '/api/status')),
+  status: async () => { S.status = await api('GET', '/api/status'); $('#version').textContent = S.status.version; },
   library: async () => (S.library = await api('GET', '/api/library')),
   problems: async () => (S.problems = await api('GET', '/api/problems')),
   devices: async () => (S.devices = await api('GET', '/api/devices')),

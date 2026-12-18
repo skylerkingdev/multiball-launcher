@@ -20,6 +20,7 @@ header#top { position: sticky; top: 0; z-index: 5; display: flex; align-items: c
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(18,18,24,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
 .brand img { width: 28px; height: 28px; }
+.brand .version { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: -4px; }
 .conn { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .conn.on { background: var(--ok); }
 .conn.off { background: var(--bad); }
