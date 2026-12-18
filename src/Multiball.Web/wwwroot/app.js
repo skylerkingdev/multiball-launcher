@@ -1000,11 +1000,18 @@ function controlsHtml() {
       <div class="chips">${b.inputs.map(i => `<span class="chip">${esc(i.label)}<button class="chip-x" data-action="removeControl" data-button="${esc(b.id)}" data-input="${esc(i.name)}" ${b.inputs.length < 2 ? 'disabled title="Each button needs one"' : ''} aria-label="Remove ${esc(i.label)}">×</button></span>`).join('')}
         <button class="btn small" data-action="learnControl" data-button="${esc(b.id)}" ${idle ? '' : 'disabled'}>${c.learning === b.id ? 'Press it on the cabinet…' : 'Add'}</button></div>
     </div>`).join('')}
+    <label class="switch" style="margin-top:12px"><span>Gamepad closes games<span class="muted small" style="display:block">Hold ${esc(c.padExitName)} for 1.5 seconds during a game to close it. Off: controllers are not read while a game runs.</span></span>
+      <input type="checkbox" id="pad-exit" ${c.padExitInGames ? 'checked' : ''}></label>
     <p style="margin-bottom:0"><button class="btn small" data-action="resetControls">Back to the original controls</button></p>`;
 }
 
 document.addEventListener('change', e => {
   if (e.target.id === 'picture-scope') { S.pictureScope = e.target.value; render(); }
+  if (e.target.id === 'pad-exit') {
+    const on = e.target.checked;
+    attempt(() => api('PUT', '/api/controls/options', { padExitInGames: on }),
+      on ? 'A gamepad can now close games' : 'Gamepads are left alone during games');
+  }
 });
 
 function jobsHtml() {

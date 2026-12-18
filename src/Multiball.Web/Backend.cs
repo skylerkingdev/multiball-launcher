@@ -64,6 +64,8 @@ public interface ICompanionBackend
 
     // Controls: which keys and controller buttons make each cabinet button.
     Task<ControlsDto> Controls();
+    /// <summary>Control options that are not buttons (a gamepad closing games).</summary>
+    Task<string?> SetControlOptions(ControlOptionsDto options);
     /// <summary>The cabinet waits for the next key or button pressed and adds it to this button.</summary>
     Task<string?> LearnControl(string button);
     Task<string?> RemoveControl(string button, string input);
@@ -159,7 +161,10 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<ProfileField> Fields, List<string> UsedBy);
 
 /// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
-public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning);
+/// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>
+/// <param name="PadExitName">that button's name on the pad used last ("View", "Share"...)</param>
+public sealed record ControlsDto(List<ControlDto> Buttons, List<string> Connected, string? Learning, bool PadExitInGames, string PadExitName);
+public sealed record ControlOptionsDto(bool PadExitInGames);
 public sealed record ControlDto(string Id, string Name, List<InputDto> Inputs);
 public sealed record InputDto(string Name, string Label);
 

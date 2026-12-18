@@ -13,13 +13,8 @@ static partial class Program
     static Menu ControlsMenu()
     {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
-        items.Add(new MenuItem(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}", () =>
-        {
-            _settings.PadExitInGames = !_settings.PadExitInGames;
-            Controllers.Stop();
-            Controllers.Start(_settings.PadExitInGames);
-            SaveControls(_settings.PadExitInGames ? "gamepads can close games (read while games run)" : "gamepads are not read while games run");
-        }));
+        items.Add(new MenuItem(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
+            () => SetPadExitInGames(!_settings.PadExitInGames)));
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {
@@ -101,7 +96,21 @@ static partial class Program
     public static Multiball.Web.ControlsDto ControlsDto() => new(
         Enum.GetValues<Act>().Select(a => new Multiball.Web.ControlDto(a.ToString(), Input.ActName(a),
             Bindings(a).Select(n => new Multiball.Web.InputDto(n, Input.Pretty(n))).ToList())).ToList(),
-        Controllers.Connected(), _learning?.ToString());
+        Controllers.Connected(), _learning?.ToString(), _settings.PadExitInGames, PadExitName());
+
+    /// <summary>
+    /// Gamepads read during games (holding View/Back closes the game) or not. Applies at once, a running game
+    /// included: on, the controllers open now; off, they are shut down if a game has the screen.
+    /// </summary>
+    public static string? SetPadExitInGames(bool on)
+    {
+        if (_settings.PadExitInGames == on) return null;
+        _settings.PadExitInGames = on;
+        Controllers.Stop();
+        if (on || !_hidden) Controllers.Start(on);
+        SaveControls(on ? "gamepads can close games (read while games run)" : "gamepads are not read while games run");
+        return null;
+    }
 
     /// <summary>Adds an input to a button (and takes it from any other button). Null, or why not.</summary>
     public static string? AddBinding(Act a, string name)
