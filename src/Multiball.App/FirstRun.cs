@@ -10,8 +10,8 @@ namespace Multiball.App;
 // start with Windows. Run again later, the download just opens the installed copy. --portable skips all of it.
 static partial class Program
 {
-    /// <summary>A single-file app has no assembly path: this is the one-file download, not an installed copy.</summary>
-    static bool IsOneFile => string.IsNullOrEmpty(typeof(Program).Assembly.Location);
+    /// <summary>The one-file download: its code is inside the exe, so its .dll is not next to it (a folder build's is).</summary>
+    static bool IsOneFile => !File.Exists(Path.Combine(AppContext.BaseDirectory, typeof(Program).Assembly.GetName().Name + ".dll"));
 
     static Task<string?>? _firstRun;
 
