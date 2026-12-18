@@ -1,0 +1,32 @@
+name: Something is wrong
+description: A game, a screen or the companion does not work as it should.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: System → Status and upkeep shows it, as does the top of the companion.
+      placeholder: "0.9.50"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Cabinet
+        - Desktop
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: System → Status and upkeep → Make a report saves a zip to the desktop. Drag it here.
