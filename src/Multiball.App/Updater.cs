@@ -22,6 +22,7 @@ static class Updater
     const string ManifestName = "multiball-release.json";
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
+    static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static DataFolder _folder = null!;
     static AppSettings _settings = null!;
@@ -215,9 +216,11 @@ static class Updater
             Message = $"{version} is ready; it installs when the wheel is idle";
             Log.Info($"updates: {version} downloaded and checked; installs when the wheel is idle");
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or TaskCanceledException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException or UnauthorizedAccessException or InvalidDataException)
         {
-            Message = $"Could not check for updates: {e.Message}";
+            Message = e is OperationCanceledException
+                ? "Could not check for updates: the download stalled; it is tried again later"
+                : $"Could not check for updates: {e.Message}";
             Log.Warn($"updates: {Message}");
         }
     }
@@ -282,13 +285,24 @@ static class Updater
     static async Task Download(string url, string path)
     {
         if (File.Exists(url)) { File.Copy(url, path, overwrite: true); return; }
-        using var req = Request(url, "application/octet-stream");
-        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
-        resp.EnsureSuccessStatusCode();
-        await using var file = File.Create(path + ".part");
-        await resp.Content.CopyToAsync(file);
-        file.Close();
-        File.Move(path + ".part", path, overwrite: true);
+        // A stalled download gives up after 15 minutes (the client's own timeout only covers the headers), and leaves
+        // no half file behind.
+        using var cts = new CancellationTokenSource(DownloadTimeout);
+        var part = path + ".part";
+        try
+        {
+            using var req = Request(url, "application/octet-stream");
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            resp.EnsureSuccessStatusCode();
+            await using (var file = File.Create(part))
+                await resp.Content.CopyToAsync(file, cts.Token);
+            File.Move(part, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     // ------------------------------------------------------------------ install (main thread, idle wheel)
