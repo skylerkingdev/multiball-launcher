@@ -118,7 +118,9 @@ static partial class Program
                     int kind = _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == _kindList);
                     OpenKinds(Math.Max(0, kind));
                 }
-                else _view = View.Wheel; // the kinds are the top: Exit goes back to the wheel you came from
+                // The kinds are the top: Exit goes back to the wheel you came from (NoWheelOfOne keeps the menu when
+                // that is a program started straight from here).
+                else _view = View.Wheel;
                 break;
         }
     }
@@ -134,6 +136,16 @@ static partial class Program
         if (_collections.Any(x => x.Kind == CollectionKind.Playlist && x.ListId != null && x.ListId.Equals(c.ListId, StringComparison.OrdinalIgnoreCase))) return null;
         var games = _lib.Visible(c.ListId);
         return games.Count == 1 ? games[0] : null;
+    }
+
+    /// <summary>
+    /// A game started straight from the game menu has no wheel: whatever would show it (Exit from the menu, leaving
+    /// attract mode, a layout change, the start) shows the game menu instead.
+    /// </summary>
+    static void NoWheelOfOne()
+    {
+        if (_view != View.Wheel || _games.Count != 1 || SingleMenu || _collections.Count == 0) return;
+        if (DirectGame(_collections[_col]) != null) OpenKinds(_col);
     }
 
     /// <summary>Magna saves on the playlists level: the previous or next kind of game, on its last-used playlist.</summary>

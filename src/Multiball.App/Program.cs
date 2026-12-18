@@ -255,6 +255,7 @@ unsafe static partial class Program
                     foreach (var s in _screens) _images.Forget(s, captures);
             }
             HandleInput();
+            NoWheelOfOne();
             UpdateAttract();
             TickLearning();
             if (_test == null && Updater.Tick(Now, IdleFor))
