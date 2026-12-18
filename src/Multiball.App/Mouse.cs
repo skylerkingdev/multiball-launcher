@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using Multiball.Core;
 using Multiball.Launch;
 using SDL;
+using SkiaSharp;
+using static SDL.SDL3;
 
 namespace Multiball.App;
 
@@ -13,11 +17,51 @@ static partial class Program
 
     static bool MouseActive => _settings.Desktop && !_hidden && _launcher.State == LaunchState.Idle && _input.Learner == null;
 
+    /// <summary>A link drawn on a screen (canvas coordinates) and when: the companion address on the "no games yet" page.</summary>
+    sealed record Link(Screen Screen, SKRect Rect, double DrawnAt);
+    static Link? _link;
+    static bool _onLink;
+    static unsafe SDL_Cursor* _hand;
+
+    /// <summary>Whether a mouse position (window coordinates) is on the link drawn a moment ago, with no menu over it.</summary>
+    static unsafe bool OnLink(SDL_WindowID window, float x, float y)
+    {
+        if (_link is not { } l || Now - l.DrawnAt > 0.5 || _menus.Count > 0 || l.Rect.IsEmpty) return false;
+        var s = l.Screen;
+        if (s.Window == null || SDL_GetWindowID(s.Window) != window || s.Rotation != 0) return false;
+        float rx, ry;
+        if (!SDL_RenderCoordinatesFromWindow(s.Renderer, x, y, &rx, &ry)) return false;
+        rx -= (s.OutW - s.CanvasW) / 2f;
+        ry -= (s.OutH - s.CanvasH) / 2f;
+        var r = l.Rect;
+        r.Inflate(r.Height * 0.3f, r.Height * 0.3f);
+        return r.Contains(rx, ry);
+    }
+
+    static unsafe void SetHand(bool on)
+    {
+        if (on == _onLink) return;
+        _onLink = on;
+        if (on && _hand == null) _hand = SDL_CreateSystemCursor(SDL_SystemCursor.SDL_SYSTEM_CURSOR_POINTER);
+        SDL_SetCursor(on && _hand != null ? _hand : SDL_GetDefaultCursor());
+    }
+
+    /// <summary>The companion in this PC's browser (localhost, the address the Start menu's companion link uses).</summary>
+    static void OpenCompanionHere()
+    {
+        var url = $"http://localhost:{_settings.CompanionPort}/";
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); Log.Info($"opened the companion: {url}"); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn($"could not open {url}: {ex.Message}"); }
+    }
+
     static unsafe void MouseEvent(in SDL_Event e)
     {
-        if (!MouseActive) return;
+        if (!MouseActive) { SetHand(false); return; }
         switch (e.Type)
         {
+            case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
+                SetHand(OnLink(e.motion.windowID, e.motion.x, e.motion.y));
+                break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
                 // Whole notches (a touchpad sends fractions); down or right is "next".
                 _scrolled += e.wheel.y != 0 ? -e.wheel.y : e.wheel.x;
@@ -36,7 +80,8 @@ static partial class Program
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 if (e.button.button == 1 && !double.IsNaN(_leftDownAt))
                 {
-                    if (!_leftHeld) _input.Inject(Act.Start, Gesture.Tap, Now);
+                    if (!_leftHeld && OnLink(e.button.windowID, e.button.x, e.button.y)) OpenCompanionHere();
+                    else if (!_leftHeld) _input.Inject(Act.Start, Gesture.Tap, Now);
                     _leftDownAt = double.NaN;
                 }
                 else if (e.button.button == 3 && !double.IsNaN(_rightDownAt))

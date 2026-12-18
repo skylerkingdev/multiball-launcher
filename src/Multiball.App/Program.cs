@@ -28,6 +28,8 @@ sealed class AppSettings
     /// Exit key does. Off by default: then nothing of ours touches the controllers during a game.
     /// </summary>
     public bool PadExitInGames { get; set; }
+    /// <summary>The companion was opened in the browser at a first desktop start (done once).</summary>
+    public bool CompanionOpened { get; set; }
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
     /// <summary>
@@ -260,6 +262,13 @@ unsafe static partial class Program
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
         if (Updater.Installed) Commands.InstalledStart(_folder);
+        // Desktop mode with no games: the companion is where they are added, so it opens in the browser, once ever.
+        if (_settings.Desktop && _collections.Count == 0 && !_settings.CompanionOpened && _companion != null)
+        {
+            _settings.CompanionOpened = true;
+            AppSettingsStore.Save(_folder, _settings);
+            OpenCompanionHere();
+        }
 
         var frameClock = Stopwatch.StartNew();
         while (!_quit)

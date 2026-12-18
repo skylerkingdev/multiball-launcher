@@ -10,6 +10,7 @@ static partial class Program
     static readonly SKColor Accent = new(74, 74, 86);
     static readonly SKColor AccentText = new(205, 205, 215);
     static readonly SKColor Dim = new(160, 160, 170);
+    static readonly SKColor LinkColor = new(130, 175, 255);
     static int _problemCount;
 
     static void Draw()
@@ -53,12 +54,15 @@ static partial class Program
     }
 
     /// <summary>One line of text in a box: native size, shrunk to fit; align 0 = left, 0.5 = center, 1 = right.</summary>
-    static void Text(Screen s, string text, float size, SKColor color, float x, float y, float w, float h, float align = 0.5f, byte alpha = 255)
+    /// <returns>where it was drawn (empty if nothing was)</returns>
+    static SKRect Text(Screen s, string text, float size, SKColor color, float x, float y, float w, float h, float align = 0.5f, byte alpha = 255)
     {
-        if (string.IsNullOrEmpty(text) || _images.Text(s, text, MathF.Round(size), color) is not { } t) return;
+        if (string.IsNullOrEmpty(text) || _images.Text(s, text, MathF.Round(size), color) is not { } t) return SKRect.Empty;
         float scale = Math.Min(1f, Math.Min(w / t.W, h / t.H));
         float dw = t.W * scale, dh = t.H * scale;
-        s.Draw(t, x + (w - dw) * align, y + (h - dh) / 2, dw, dh, alpha: alpha);
+        float left = x + (w - dw) * align, top = y + (h - dh) / 2;
+        s.Draw(t, left, top, dw, dh, alpha: alpha);
+        return SKRect.Create(left, top, dw, dh);
     }
 
     static void DrawPlayfield(Screen s)
@@ -165,7 +169,14 @@ static partial class Program
         Text(s, "Multiball Launcher", h * 0.03f, SKColors.White, 0, h * 0.3f, w, h * 0.05f);
         Text(s, "No games yet", h * 0.02f, Dim, 0, h * 0.37f, w, h * 0.035f);
         Text(s, "On a phone or computer on this network, open", h * 0.015f, Dim, 0, h * 0.45f, w, h * 0.028f);
-        Text(s, CompanionAddress(), h * 0.02f, SKColors.White, 0, h * 0.485f, w, h * 0.035f);
+        if (_settings.Desktop)
+        {
+            // In a window the address is a link: a click opens the companion in this PC's browser (Mouse.cs).
+            var r = Text(s, CompanionAddress(), h * 0.02f, LinkColor, 0, h * 0.485f, w, h * 0.035f);
+            if (!r.IsEmpty) s.Fill(r.Left, r.Bottom - h * 0.002f, r.Width, Math.Max(1, h * 0.0015f), LinkColor.Red, LinkColor.Green, LinkColor.Blue, 255);
+            _link = new(s, r, Now);
+        }
+        else Text(s, CompanionAddress(), h * 0.02f, SKColors.White, 0, h * 0.485f, w, h * 0.035f);
         Text(s, "and choose Games → Add a game", h * 0.015f, Dim, 0, h * 0.525f, w, h * 0.028f);
         Text(s, "Hold Exit (Esc) for the System menu: Pair a phone or computer shows a code to scan", h * 0.012f, Dim, w * 0.05f, h * 0.6f, w * 0.9f, h * 0.025f);
     }
