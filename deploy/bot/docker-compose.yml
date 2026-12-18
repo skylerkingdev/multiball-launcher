@@ -15,7 +15,7 @@ services:
       Bot__GuildId: ${DISCORD_GUILD_ID:-}
       Bot__ChannelId: ${DISCORD_CHANNEL_ID:-} # optional: /multiball-admin channel sets it from Discord
     volumes:
-      - ./data/bot:/data
+      - bot-data:/data # a named volume: Docker makes it (Synology does not make missing folders)
 
   tailscale:
     image: tailscale/tailscale:stable
@@ -27,7 +27,11 @@ services:
       TS_SERVE_CONFIG: /config/serve.json
       TS_USERSPACE: "true"
     volumes:
-      - ./data/tailscale:/var/lib/tailscale
+      - tailscale-data:/var/lib/tailscale
       - ./tailscale:/config:ro
     depends_on:
       - bot
+
+volumes:
+  bot-data:
+  tailscale-data:
