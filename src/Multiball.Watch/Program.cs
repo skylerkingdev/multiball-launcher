@@ -107,6 +107,9 @@ static class Program
         finally { beat?.Dispose(); }
 
         int code = p.ExitCode;
+        // Windows ending the session (restart or shut down from the wheel, or anywhere else) ends the app before it can
+        // say why: not a crash, nothing to restart and no update to roll back.
+        if (EndedBySession(code)) return new(Outcome.Done, $"Windows is signing out or shutting down (0x{code:X8})");
         return code switch
         {
             ExitCodes.UserExit => new(Outcome.Done, "exit chosen in the System menu"),
@@ -159,6 +162,15 @@ static class Program
             return false;
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+
+    /// <summary>
+    /// The app was ended because Windows is shutting down or signing out: the exit codes Windows uses for that
+    /// (0x40010004 ends processes at sign-out, 0xC000026B refuses to start one during it), or Windows says so.
+    /// </summary>
+    public static bool EndedBySession(int exitCode) =>
+        exitCode is 0x40010004 or unchecked((int)0xC000026B) || GetSystemMetrics(0x2000 /* SM_SHUTTINGDOWN */) != 0;
 
     static int RecordCrash()
     {
