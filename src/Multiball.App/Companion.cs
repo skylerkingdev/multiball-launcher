@@ -459,6 +459,7 @@ unsafe static partial class Program
         public Task<string?> AddCustom(CustomGameSpec s) => _main.Run<string?>(() =>
         {
             if (CustomGames.Problem(s) is { } problem) return problem;
+            if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
             var list = CustomGames.Create(_lib.Data, s);
             var (added, _) = _lib.Scan();
             _folder.Save(_lib);
@@ -493,6 +494,7 @@ unsafe static partial class Program
         public Task<string?> SaveListSetup(string listId, ListSetup s) => _main.Run<string?>(() =>
         {
             if (_lib.GetList(listId) is not { } list) return "No such game.";
+            if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
             if (CustomGames.Apply(_lib.Data, list, s, out var added) is { } problem) return problem;
             var (found, _) = _lib.Scan();
             _folder.Save(_lib);

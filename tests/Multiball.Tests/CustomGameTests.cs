@@ -5,6 +5,18 @@ namespace Multiball.Tests;
 public class CustomGameTests
 {
     [Fact]
+    public void Full_paths_that_are_not_there_are_caught_but_names_urls_and_placeholders_are_left_alone()
+    {
+        static bool None(string _) => false;
+        Assert.Contains(@"C:\Games\Typo.exe", CustomGames.Missing(@"""C:\Games\Typo.exe""", null, null, None, None));
+        Assert.Contains(@"D:\Roms", CustomGames.Missing(null, null, @"D:\Roms", None, None));
+        Assert.Null(CustomGames.Missing("notepad", null, null, None, None));
+        Assert.Null(CustomGames.Missing("steam://rungameid/442120", null, null, None, None));
+        Assert.Null(CustomGames.Missing(@"C:\Games\{Value}.exe", null, null, None, None));
+        Assert.Null(CustomGames.Missing(@"C:\Windows\notepad.exe", @"C:\Windows", null, p => p.EndsWith(".exe"), p => p == @"C:\Windows"));
+    }
+
+    [Fact]
     public void A_program_by_itself_is_one_entry()
     {
         var lib = new LibraryData();

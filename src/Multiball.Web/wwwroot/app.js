@@ -1071,8 +1071,8 @@ function renderCabinet() {
     <div class="actions">
       <button class="btn" data-action="closeGame" ${s.state === 'wheel' ? 'disabled' : ''}>Back to the wheel</button>
       <button class="btn" data-action="restartMultiball">Restart Multiball Launcher</button>
-      <button class="btn danger" data-action="restartPc" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Restart cabinet</button>
-      <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Turned off in the settings"'}>Shut down</button>
+      <button class="btn danger" data-action="restartPc" ${s.powerActions ? '' : 'disabled title="Off on this PC (desktop mode or the settings)"'}>Restart cabinet</button>
+      <button class="btn danger" data-action="shutdown" ${s.powerActions ? '' : 'disabled title="Off on this PC (desktop mode or the settings)"'}>Shut down</button>
     </div>
     ${jobsHtml()}
     <h3>Pictures</h3>

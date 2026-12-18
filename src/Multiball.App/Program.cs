@@ -160,7 +160,7 @@ unsafe static partial class Program
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"CRASH: {e.ExceptionObject}");
         bool afterCrash = args.Contains("--after-crash");
-        using var instance = Instance.Claim(Instance.AppMutex, afterCrash ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
+        using var instance = Instance.Claim(Instance.AppMutex, afterCrash || args.Contains("--restarting") ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
         if (instance == null) { Log.Warn("Multiball Launcher is already running; this copy exits"); return ExitCodes.AlreadyRunning; }
         using var heartbeat = Instance.Heartbeat.Create();
         using var stop = Instance.StopSignal();
@@ -174,6 +174,7 @@ unsafe static partial class Program
 
     static int Run(string[] args, Instance.Heartbeat heartbeat, EventWaitHandle stop)
     {
+        bool firstStart = !File.Exists(Path.Combine(_folder.Root, "settings.json"));
         _settings = AppSettingsStore.Load(_folder);
         AppSettingsStore.Save(_folder, _settings); // writes settings added by this version, with their defaults
         if (args.Contains("--desktop")) _settings.Desktop = true;
@@ -221,6 +222,21 @@ unsafe static partial class Program
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
+        // First start: a PC with one screen (a laptop, a desktop) gets desktop mode, a window; a cabinet (two or three
+        // screens) gets cabinet mode. System > Mode switches later.
+        if (firstStart && !_settings.Desktop && !args.Contains("--cabinet"))
+        {
+            int n;
+            var ids = SDL_GetDisplays(&n);
+            SDL_free(ids);
+            if (n == 1)
+            {
+                _settings.Desktop = true;
+                AppSettingsStore.Save(_folder, _settings);
+                Log.Info("first start on a PC with one screen: desktop mode (System > Mode changes it)");
+            }
+        }
+        if (_settings.Desktop) _noPower = true; // a window on someone's PC never restarts or shuts that PC down
         Controllers.Start(_settings.PadExitInGames); // stopped while games run, unless pads may close games
         _input.DeviceChanged += () => _hintsAt = Now; // the hints come back in the new device's words
         CreateScreens();
@@ -362,7 +378,10 @@ unsafe static partial class Program
         foreach (var d in displays) Log.Info($"display {d.name} {d.r.w}x{d.r.h} at {d.r.x},{d.r.y}");
         if (_settings.Desktop)
         {
-            _screens.Add(Screen.Create(Role.Playfield, new SDL_Rect { x = 100, y = 100, w = 720, h = 1280 }, "window", 0, true));
+            // A portrait window (the wheel's shape) that fits the main screen, centred on it.
+            var d = displays.Count > 0 ? displays[0].r : new SDL_Rect { w = 1920, h = 1080 };
+            int wh = Math.Min(1280, (int)(d.h * 0.85)), ww = wh * 9 / 16;
+            _screens.Add(Screen.Create(Role.Playfield, new SDL_Rect { x = d.x + (d.w - ww) / 2, y = d.y + (d.h - wh) / 2, w = ww, h = wh }, "window", 0, true));
             return;
         }
         // Roles come from the recorded monitors (by identity); a missing playfield monitor falls back to the biggest
@@ -390,6 +409,7 @@ unsafe static partial class Program
     /// </summary>
     static void ParkCursor()
     {
+        if (_settings.Desktop) return; // a window on someone's desktop: their pointer stays where they left it
         SDL_HideCursor();
         _cursorShown = false;
         if (_screens.Count > 0)
@@ -604,7 +624,12 @@ unsafe static partial class Program
         items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
         items.Add(new("Utilities", () => _menus.Add(UtilitiesMenu())));
         items.Add(new("Controls", () => _menus.Add(ControlsMenu())));
-        items.Add(new("Power", () => _menus.Add(PowerMenu())));
+        items.Add(new(() => $"Mode:  {(_settings.Desktop ? "desktop (a window)" : "cabinet (full screen)")}", () => _menus.Add(Menu.Confirm(
+            _settings.Desktop
+                ? "Switch to cabinet mode? The wheel fills the screens (playfield, backglass, DMD). Multiball Launcher restarts."
+                : "Switch to desktop mode? The wheel becomes a window. Multiball Launcher restarts.",
+            "Switch", () => { _settings.Desktop = !_settings.Desktop; AppSettingsStore.Save(_folder, _settings); RestartSelf($"mode: {(_settings.Desktop ? "desktop" : "cabinet")}"); }))));
+        items.Add(new(_settings.Desktop ? "Exit" : "Power", () => _menus.Add(PowerMenu())));
         _menus.Add(new Menu("System", items));
     }
 
@@ -629,13 +654,36 @@ unsafe static partial class Program
         return new Menu("Status and upkeep", items);
     }
 
-    static Menu PowerMenu() => new("Power", new[]
+    static Menu PowerMenu()
     {
-        new MenuItem("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))),
-        new MenuItem("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))),
-        new MenuItem("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))),
-        new MenuItem("Back", null),
-    });
+        var items = new List<MenuItem>();
+        // Desktop mode is a window on someone's PC: restarting or shutting that PC down is not the wheel's business.
+        if (!_settings.Desktop)
+        {
+            items.Add(new MenuItem("Restart the cabinet", () => _menus.Add(Menu.Confirm("Restart the cabinet?", "Yes, restart", () => PowerAction(restart: true)))));
+            items.Add(new MenuItem("Shut down the cabinet", () => _menus.Add(Menu.Confirm("Shut down the cabinet?", "Yes, shut down", () => PowerAction(restart: false)))));
+        }
+        items.Add(new MenuItem("Exit Multiball Launcher", () => _menus.Add(Menu.Confirm("Exit Multiball Launcher?", "Yes, exit", () => { Log.Info("exit from the System menu"); _quit = true; }))));
+        items.Add(new MenuItem("Back", null));
+        return new Menu(_settings.Desktop ? "Exit" : "Power", items);
+    }
+
+    /// <summary>
+    /// Starts Multiball Launcher again: the supervisor does it when installed; the one-file download starts a new copy
+    /// of itself, which waits for this one to finish.
+    /// </summary>
+    static void RestartSelf(string why)
+    {
+        Log.Info($"restarting ({why})");
+        _menus.Clear();
+        if (!Updater.Installed && Environment.ProcessPath is { } exe)
+        {
+            try { Process.Start(new ProcessStartInfo(exe, "--restarting") { UseShellExecute = false })?.Dispose(); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Toast($"Could not restart: {e.Message}", error: true); return; }
+        }
+        _exitCode = ExitCodes.Restart;
+        _quit = true;
+    }
 
     static string VolumeText() => _platform.GetVolume() is { } v ? $"{Math.Round(v * 100)}%" : "n/a";
 
@@ -717,12 +765,15 @@ unsafe static partial class Program
         });
         if (!Updater.Installed && Environment.ProcessPath is { } exe)
             m.Items.Insert(0, new MenuItem("Install on this PC", () => _menus.Add(Menu.Confirm(
-                "Install Multiball Launcher? It starts with Windows and updates itself; your games and settings stay.", "Install", () =>
+                _settings.Desktop
+                    ? "Install Multiball Launcher? It gets Start menu and desktop shortcuts and updates itself; your games and settings stay."
+                    : "Install Multiball Launcher? It starts with Windows and updates itself; your games and settings stay.", "Install", () =>
                 {
                     _menus.Clear();
                     Toast("Installing: Multiball Launcher restarts when it is done (a minute or two)", error: false);
                     Log.Info("installing from the System menu");
-                    try { Process.Start(new ProcessStartInfo(exe, "install") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
+                    // A cabinet starts it with Windows; a PC in desktop mode only gets the shortcuts.
+                    try { Process.Start(new ProcessStartInfo(exe, _settings.Desktop ? "install --no-autostart" : "install") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
                     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Toast($"Could not start the install: {e.Message}", error: true); }
                 }))));
         var problem = Updater.LastProblem();

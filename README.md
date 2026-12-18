@@ -52,8 +52,9 @@ Test launch and Remove game.
 ## Install
 
 Download `MultiballLauncher.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
-and run it: nothing to install, no .NET needed. With no games yet it shows the companion's address; add games there
-(Games → Add a game). To have it start with Windows and update itself: System menu (hold Exit) → Status and upkeep →
+and run it: nothing to install, no .NET needed. On a PC with one screen it opens as a window (desktop mode, see below).
+With no games yet it shows the companion's address; add games there (Games → Add a game). To have it update itself
+(and, on a cabinet, start with Windows): System menu (hold Exit) → Status and upkeep →
 Updates → Install on this PC, or `MultiballLauncher.exe install`. Both fetch the matching signed release and install
 that (the release zip; the one-file exe is not what updates use).
 
@@ -119,15 +120,40 @@ It builds `multiball-profiles.json`, signs it with the release key and puts it o
 (replaced each time). Cabinets check it with their update check. `-Feed <folder>` writes a test feed
 (`profilesFeed` in `settings.json`).
 
-| Button (default keys) | Wheel | Lists and playlists | Menus |
-| --- | --- | --- | --- |
-| Flippers (Shift) | previous / next game, held repeats | move | move |
-| Magna saves (Ctrl) | previous / next letter | previous / next list | |
-| Start (1, Enter) | play; **hold**: options and Favorites | open | choose |
-| Exit (Esc) | lists and playlists; **hold**: System menu | back | back |
+## Controls
 
-During a game, Exit asks the game to close (forced after the recipe's close timeout); holding it 3 s ends it at
-once. Options: `--desktop` (one window), `--no-power` (System menu power actions only show a message),
-`--test "<game>" [--close-after s]` (launch, close and return self-test). The System menu has Volume, Pair a phone or
-computer, Status and upkeep (Status, Updates, Health check, games hidden after failing, Make a report) and Power
-(restart, shut down, exit Multiball).
+Keyboards (and the keyboard encoders most cabinets use), gamepads and other controllers all work at once: each button
+takes any mix of keys and controller buttons, and whichever is pressed counts. The hints under the wheel follow what
+was pressed last: the cabinet's buttons, key names in desktop mode, the gamepad's own labels (A or Cross, LB or L1),
+or the mouse.
+
+| Button | Keys | Gamepad | Wheel | Game and playlist menus, System menu |
+| --- | --- | --- | --- | --- |
+| Flippers | Left/Right Shift, arrows | D-pad left/right | previous / next game, held repeats | move |
+| Up / Down | Up/Down arrows | D-pad up/down | previous / next letter | move |
+| Magna saves | Left/Right Ctrl, Page Up/Down | LB / RB (L1 / R1) | previous / next letter | other game |
+| Start | 1, Enter | A (Cross) | play; **hold**: options and Favorites | open, choose |
+| Exit | Esc, Backspace | B (Circle), View | back; **hold**: System menu | back |
+| Menu | | Menu (Options) | System menu | close the menus |
+
+System → Controls (or the companion's Cabinet → Controls) adds keys and buttons to any of these, removes them, or goes
+back to the originals. Controller axes (sticks aside, nudge sensors and plungers) never move the wheel.
+
+In desktop mode the mouse works too: scroll moves, click plays (hold: options), right-click goes back (hold: System
+menu).
+
+During a game, Exit (the Esc key) asks the game to close (forced after the recipe's close timeout); holding it 3 s
+ends it at once. Controllers are not read during games, so the game has them to itself, unless Controls → **Gamepad
+closes games** is on: then holding the pad's View (Share) button 1.5 s closes the game the same way.
+
+## Desktop and cabinet modes
+
+On its first start, a PC with one screen gets **desktop mode** (the wheel in a window; no restart or shut down
+buttons; installing does not start it with Windows) and a PC with two or three screens gets **cabinet mode** (full
+screen on the playfield, backglass and DMD). System → Mode switches. `--desktop` forces desktop mode for one run,
+`--cabinet` skips the first-start choice.
+
+Other options: `--no-power` (power actions only show a message), `--test "<game>" [--close-after s]` (launch, close
+and return self-test). The System menu has Volume, Pair a phone or computer, Status and upkeep (Status, Updates,
+Health check, games hidden after failing), Utilities, Controls, Mode and Power (restart, shut down, exit Multiball;
+in desktop mode only Exit).

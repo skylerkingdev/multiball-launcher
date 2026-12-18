@@ -119,6 +119,23 @@ public static class CustomGames
         return null;
     }
 
+    /// <summary>
+    /// A program or folder that is written as a full path but is not on this PC: the typo shows when saving, not as a
+    /// failed launch later. Bare names ("notepad"), URLs (steam://...) and paths with placeholders ({File}) are not
+    /// checked: Windows or the game resolves those.
+    /// </summary>
+    public static string? Missing(string? target, string? workingDirectory, string? folder, Func<string, bool> fileExists, Func<string, bool> dirExists)
+    {
+        static bool Checkable(string? p) => !Blank(p) && !p!.Contains('{') && !p.Contains("://", StringComparison.Ordinal) && Path.IsPathRooted(Unquote(p));
+        if (Checkable(target) && !fileExists(Unquote(target!)) && !dirExists(Unquote(target!)))
+            return $"There is no {Unquote(target!)} on this PC. Check the program's path.";
+        if (Checkable(workingDirectory) && !dirExists(Unquote(workingDirectory!)))
+            return $"There is no folder {Unquote(workingDirectory!)} on this PC.";
+        if (Checkable(folder) && !dirExists(Unquote(folder!)))
+            return $"There is no folder {Unquote(folder!)} on this PC.";
+        return null;
+    }
+
     /// <summary>Adds the recipe, the list and (unless they come from a folder) its entries.</summary>
     public static GameList Create(LibraryData lib, CustomGameSpec s)
     {
