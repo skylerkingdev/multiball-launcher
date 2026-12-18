@@ -151,7 +151,8 @@ static class Commands
             if (File.Exists(s)) { File.Delete(s); Log.Info($"removed {s}"); }
         RemoveOldShortcuts();
         try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
-        var running = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
+        RemoveFirewallRule(quiet: args.Contains("--quiet"));
+        var running =Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (Directory.Exists(AppDir(f)))
         {
             if (AppFolder.IsLink(AppDir(f)) && !running.StartsWith(Path.GetFullPath(CurrentDir(f)), StringComparison.OrdinalIgnoreCase))
@@ -173,6 +174,19 @@ static class Commands
             MessageBoxW(IntPtr.Zero, $"Multiball Launcher is uninstalled.\n\nYour games, pictures and settings are kept in\n{f.Root}\nso a new install picks them up. Delete that folder to remove them too.",
                 "Multiball Launcher", 0x40 /* MB_ICONINFORMATION */);
         return 0;
+    }
+
+    /// <summary>
+    /// The firewall rule the setup or "Let phones connect" made: removing it needs admin, so Windows asks once (UAC).
+    /// Declining only leaves the rule; quiet uninstalls never ask.
+    /// </summary>
+    static void RemoveFirewallRule(bool quiet)
+    {
+        const string rule = "Multiball Launcher";
+        if (!Firewall.HasRule(rule)) return;
+        if (quiet) { Log.Info($"the firewall rule \"{rule}\" is left (a quiet uninstall does not ask Windows for permission)"); return; }
+        var error = Firewall.Remove(rule);
+        Log.Info(error == null ? $"removed the firewall rule \"{rule}\"" : $"the firewall rule \"{rule}\" is left: {error}");
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
