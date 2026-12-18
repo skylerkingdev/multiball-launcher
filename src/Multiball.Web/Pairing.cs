@@ -35,9 +35,20 @@ public sealed class Pairing
     string? _code;
     DateTime _codeExpires;
     int _wrongTries;
+    bool _codeFromNetwork;
+    // Codes asked for over the network (no pairing yet): the earliest time the next one may be given, and how many
+    // network codes in a row ended with wrong tries (each doubles the wait). A successful pairing clears both.
+    DateTime _nextNetworkCode = DateTime.MinValue;
+    DateTime _lastNetworkCode = DateTime.MinValue;
+    int _strikes;
+    DateTime _lockoutLogged = DateTime.MinValue;
 
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     public const int MaxWrongTries = 5;
+    /// <summary>The least time between two codes asked for over the network, and the first wait after a guessed-at code.</summary>
+    public static readonly TimeSpan NetworkSpacing = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaxLockout = TimeSpan.FromHours(1);
+    public static readonly TimeSpan DeviceUnusedLimit = TimeSpan.FromDays(90);
 
     public Pairing(string path, Func<DateTime>? now = null)
     {
@@ -46,16 +57,68 @@ public sealed class Pairing
         _now = now ?? (() => DateTime.UtcNow);
     }
 
-    /// <summary>A new code (replacing any earlier one), to be shown on the cabinet.</summary>
+    /// <summary>
+    /// A new code (replacing any earlier one), to be shown on the cabinet. For codes started on the cabinet itself or
+    /// by a device that is already paired: never refused.
+    /// </summary>
     public string NewCode()
+    {
+        lock (_gate) return Issue(fromNetwork: false);
+    }
+
+    /// <summary>
+    /// A code asked for over the network by a device that is not paired. Refused (null, with the time left) while the
+    /// wait since the last such code is not over: at least <see cref="NetworkSpacing"/>, doubling for each network code
+    /// that ended with wrong tries, up to <see cref="MaxLockout"/>.
+    /// </summary>
+    public (string? Code, TimeSpan Wait) RequestCode()
     {
         lock (_gate)
         {
-            _code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-            _codeExpires = _now() + CodeLifetime;
-            _wrongTries = 0;
-            return _code;
+            var now = _now();
+            RetireCode(now);
+            if (now < _nextNetworkCode)
+            {
+                if (_lockoutLogged != _nextNetworkCode && _strikes > 0)
+                {
+                    _lockoutLogged = _nextNetworkCode;
+                    Log.Warn($"pairing codes from the network refused until {_nextNetworkCode:HH:mm:ss} UTC after {_strikes} code(s) ended with wrong tries");
+                }
+                return (null, _nextNetworkCode - now);
+            }
+            var code = Issue(fromNetwork: true);
+            _lastNetworkCode = now;
+            _nextNetworkCode = now + NetworkSpacing;
+            return (code, TimeSpan.Zero);
         }
+    }
+
+    string Issue(bool fromNetwork)
+    {
+        RetireCode(_now(), force: true);
+        _code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        _codeExpires = _now() + CodeLifetime;
+        _wrongTries = 0;
+        _codeFromNetwork = fromNetwork;
+        return _code;
+    }
+
+    /// <summary>
+    /// Ends the current code if it has expired; a network code ending this way (or replaced, or cancelled) after wrong
+    /// tries counts against the network the same as one ended by too many wrong tries.
+    /// </summary>
+    void RetireCode(DateTime now, bool force = false)
+    {
+        if (_code == null || (!force && now < _codeExpires)) return;
+        if (_codeFromNetwork && _wrongTries > 0) Strike(now);
+        _code = null;
+    }
+
+    void Strike(DateTime now)
+    {
+        _strikes++;
+        var wait = TimeSpan.FromTicks(Math.Min(MaxLockout.Ticks, NetworkSpacing.Ticks << Math.Min(_strikes - 1, 20)));
+        if (now + wait > _nextNetworkCode) _nextNetworkCode = now + wait;
     }
 
     public (string Code, DateTime Expires)? CurrentCode
@@ -63,7 +126,7 @@ public sealed class Pairing
         get { lock (_gate) return _code != null && _now() < _codeExpires ? (_code, _codeExpires) : null; }
     }
 
-    public void CancelCode() { lock (_gate) _code = null; }
+    public void CancelCode() { lock (_gate) RetireCode(_now(), force: true); }
 
     /// <summary>Exchanges a code for a token. Null when the code is wrong or expired (too many wrong tries end it).</summary>
     public (PairedDevice Device, string Token)? Pair(string code, string name, string? address)
@@ -71,13 +134,16 @@ public sealed class Pairing
         lock (_gate)
         {
             code = new string((code ?? "").Where(char.IsDigit).ToArray());
-            if (_code == null || _now() >= _codeExpires) return null;
+            RetireCode(_now());
+            if (_code == null) return null;
             if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(code), Encoding.ASCII.GetBytes(_code)))
             {
-                if (++_wrongTries >= MaxWrongTries) { _code = null; Log.Warn("pairing code ended after too many wrong tries"); }
+                if (++_wrongTries >= MaxWrongTries) { RetireCode(_now(), force: true); Log.Warn("pairing code ended after too many wrong tries"); }
                 return null;
             }
             _code = null; // one device per code
+            _strikes = 0;
+            _nextNetworkCode = _lastNetworkCode == DateTime.MinValue ? DateTime.MinValue : _lastNetworkCode + NetworkSpacing;
             var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
             var device = new PairedDevice
             {

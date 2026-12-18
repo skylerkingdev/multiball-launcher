@@ -45,6 +45,108 @@ public class PairingTests : IDisposable
         Assert.Null(p.Pair(code, "Phone", null));
     }
 
+    static string Wrong(string code) => code == "000000" ? "111111" : "000000";
+
+    void BurnNetworkCode(Pairing p)
+    {
+        var (code, _) = p.RequestCode();
+        Assert.NotNull(code);
+        for (int i = 0; i < Pairing.MaxWrongTries; i++) Assert.Null(p.Pair(Wrong(code!), "x", null));
+        Assert.Null(p.CurrentCode);
+    }
+
+    [Fact]
+    public void NetworkCodesAreSpacedEvenWithNoCodeShowing()
+    {
+        var p = New();
+        Assert.NotNull(p.RequestCode().Code);
+        p.CancelCode();
+        var (code, wait) = p.RequestCode();
+        Assert.Null(code);
+        Assert.Equal(Pairing.NetworkSpacing, wait);
+        _now += Pairing.NetworkSpacing;
+        Assert.NotNull(p.RequestCode().Code);
+    }
+
+    [Fact]
+    public void WrongTriesAcrossNetworkCodesDoubleTheWait()
+    {
+        var p = New();
+        var expected = new[] { 30, 60, 120, 240, 480, 960, 1920, 3600, 3600 };
+        foreach (var secs in expected)
+        {
+            BurnNetworkCode(p);
+            var (code, wait) = p.RequestCode();
+            Assert.Null(code);
+            Assert.Equal(TimeSpan.FromSeconds(secs), wait);
+            _now += wait - TimeSpan.FromSeconds(1);
+            Assert.Null(p.RequestCode().Code); // still refused just before the wait is over
+            _now += TimeSpan.FromSeconds(1);
+        }
+    }
+
+    [Fact]
+    public void ReplacingAGuessedAtNetworkCodeCountsToo()
+    {
+        var p = New();
+        var (code, _) = p.RequestCode();
+        Assert.Null(p.Pair(Wrong(code!), "x", null));
+        _now += Pairing.NetworkSpacing;
+        var second = p.RequestCode().Code; // first strike: 30 s, already waited
+        Assert.NotNull(second);
+        Assert.Null(p.Pair(Wrong(second!), "x", null));
+        _now += Pairing.NetworkSpacing;
+        p.NewCode(); // replaced on the cabinet: the second guessed-at code is a strike
+        Assert.Equal(TimeSpan.FromSeconds(60), p.RequestCode().Wait);
+    }
+
+    [Fact]
+    public void CabinetCodePairsDuringALockoutAndSuccessResets()
+    {
+        var p = New();
+        for (int i = 0; i < 4; i++) { BurnNetworkCode(p); _now += TimeSpan.FromHours(1); }
+        BurnNetworkCode(p);
+        Assert.Null(p.RequestCode().Code);
+
+        var cabinet = p.NewCode(); // the cabinet menu is never refused and keeps the 5-tries limit
+        for (int i = 0; i < Pairing.MaxWrongTries - 1; i++) Assert.Null(p.Pair(Wrong(cabinet), "x", null));
+        Assert.Null(p.RequestCode().Code); // wrong tries on a cabinet code reset nothing
+        Assert.NotNull(p.Pair(cabinet, "Phone", null));
+
+        _now += Pairing.NetworkSpacing;
+        BurnNetworkCode(p);
+        Assert.Equal(Pairing.NetworkSpacing, p.RequestCode().Wait); // back to the first step
+    }
+
+    [Fact]
+    public void CabinetCodeEndsAfterFiveWrongTriesWithoutAStrike()
+    {
+        var p = New();
+        var code = p.NewCode();
+        for (int i = 0; i < Pairing.MaxWrongTries; i++) Assert.Null(p.Pair(Wrong(code), "x", null));
+        Assert.Null(p.CurrentCode);
+        Assert.NotNull(p.RequestCode().Code);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("[::1]", true)]
+    [InlineData("[fe80::1]", true)]
+    [InlineData("localhost", true)]
+    [InlineData("LOCALHOST", true)]
+    [InlineData("cabinet", true)]
+    [InlineData("Cabinet.local", true)]
+    [InlineData("cabinet.local.", true)]
+    [InlineData("evil.example.com", false)]
+    [InlineData("cabinet.example.com", false)]
+    [InlineData("localhost.example.com", false)]
+    [InlineData("1.2.3.4.example.com", false)]
+    [InlineData("2130706433", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void HostCheckAcceptsOnlyThisPc(string? host, bool ok) => Assert.Equal(ok, HostCheck.Allowed(host, "CABINET"));
+
     [Fact]
     public void DevicesSurviveARestartAndCanBeRemoved()
     {

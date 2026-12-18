@@ -22,8 +22,6 @@ public sealed class CompanionServer : IAsyncDisposable
     readonly Pairing _pairing;
     readonly LiveHub _hub;
     readonly Uploads _uploads;
-    DateTime _lastPairRequest = DateTime.MinValue;
-    readonly object _pairGate = new();
 
     public LiveHub Hub => _hub;
     public Pairing Pairing => _pairing;
@@ -70,6 +68,18 @@ public sealed class CompanionServer : IAsyncDisposable
     void Map()
     {
         var app = _app;
+        var machine = Environment.MachineName;
+        app.Use(async (ctx, next) =>
+        {
+            if (!HostCheck.Allowed(ctx.Request.Host.Host, machine))
+            {
+                ctx.Response.StatusCode = 400;
+                ctx.Response.ContentType = "text/plain";
+                await ctx.Response.WriteAsync("Open the companion by this PC's address or name.");
+                return;
+            }
+            await next();
+        });
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
         app.Use(async (ctx, next) =>
         {
@@ -94,13 +104,14 @@ public sealed class CompanionServer : IAsyncDisposable
         });
         app.MapPost("/api/pair/request", (HttpContext ctx) =>
         {
-            lock (_pairGate)
+            var (code, wait) = _pairing.RequestCode();
+            if (code == null)
             {
-                if (_pairing.CurrentCode != null && DateTime.UtcNow - _lastPairRequest < TimeSpan.FromSeconds(30))
-                    return Results.Json(new { ok = true, note = "a code is already showing on the cabinet" });
-                _lastPairRequest = DateTime.UtcNow;
+                var secs = (int)Math.Ceiling(wait.TotalSeconds);
+                ctx.Response.Headers.RetryAfter = secs.ToString();
+                var when = secs < 90 ? $"{secs} seconds" : $"{(int)Math.Ceiling(secs / 60.0)} minutes";
+                return Results.Json(new { error = $"A new code cannot be shown yet. Try again in {when}, or start pairing on the cabinet." }, statusCode: 429);
             }
-            var code = _pairing.NewCode();
             _backend.ShowPairingCode(code, _pairing.CurrentCode!.Value.Expires);
             Log.Info($"pairing code shown on the cabinet (asked by {ctx.Connection.RemoteIpAddress})");
             return Results.Json(new { ok = true });
