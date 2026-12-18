@@ -67,7 +67,7 @@ $bundle = Join-Path $root 'publish\profiles-bundle\multiball-profiles.json'
 if ($LASTEXITCODE -ne 0) { throw 'building the profiles failed' }
 
 foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
-    & $dotnet publish (Join-Path $root $project) -c $Configuration -r win-x64 --self-contained true -o $out -nologo -v quiet -p:DebugType=none
+    & $dotnet publish (Join-Path $root $project) -c $Configuration -r win-x64 --self-contained true -o $out -nologo -v quiet -p:DebugType=embedded
     if ($LASTEXITCODE -ne 0) { throw "publish of $project failed" }
 }
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

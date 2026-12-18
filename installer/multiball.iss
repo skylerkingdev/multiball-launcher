@@ -109,20 +109,30 @@ begin
   Result := FileExists(WatchExe);
 end;
 
-{ The install command's errors (the last ERROR lines of the newest Multiball log), for the message. }
+{ The install command's errors (the last ERROR lines of the newest Multiball log), for the message. Newest by write
+  time: a busy day goes on in multiball-yyyyMMdd.1.log, .2.log and so on. }
 function LogErrors: String;
 var
   Logs: TFindRec;
   Newest: String;
+  NewestHigh, NewestLow: Cardinal;
   Lines: TArrayOfString;
   I: Integer;
 begin
   Result := '';
   Newest := '';
+  NewestHigh := 0;
+  NewestLow := 0;
   if FindFirst(ExpandConstant('{localappdata}\Multiball\logs\multiball-*.log'), Logs) then
   begin
     repeat
-      if CompareText(Logs.Name, Newest) > 0 then Newest := Logs.Name;
+      if (Newest = '') or (Logs.LastWriteTime.dwHighDateTime > NewestHigh) or
+         ((Logs.LastWriteTime.dwHighDateTime = NewestHigh) and (Logs.LastWriteTime.dwLowDateTime > NewestLow)) then
+      begin
+        Newest := Logs.Name;
+        NewestHigh := Logs.LastWriteTime.dwHighDateTime;
+        NewestLow := Logs.LastWriteTime.dwLowDateTime;
+      end;
     until not FindNext(Logs);
     FindClose(Logs);
   end;

@@ -22,9 +22,9 @@ static class Report
         var redactor = new Redactor(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DeviceNames(f), Environment.MachineName);
         using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
-            if (Directory.Exists(f.Logs))
-                foreach (var log in new DirectoryInfo(f.Logs).GetFiles("*.log").OrderByDescending(x => x.LastWriteTime).Take(4))
-                    Add(zip, log.FullName, "logs/" + log.Name, redactor);
+            // The newest files of the app and the supervisor, rolled-over parts of a busy day included.
+            foreach (var log in Log.Newest(f.Logs, 6))
+                Add(zip, log, "logs/" + Path.GetFileName(log), redactor);
             foreach (var name in new[] { "settings.json", "library.json", "stats.json", "health.json", "crashes.txt" })
                 Add(zip, Path.Combine(f.Root, name), name, redactor);
             var e = zip.CreateEntry("system.txt");
