@@ -2,7 +2,7 @@ using Multiball.Core;
 
 namespace Multiball.App;
 
-// System → Settings → Controls → Buttons: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
+// System → Controls → Buttons: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
 // which adds it (it never takes away the keys that already work, so the cabinet cannot be locked out).
 static partial class Program
 {
@@ -10,7 +10,7 @@ static partial class Program
     static Act? _learning;
     const double LearnSeconds = 10;
 
-    /// <summary>System → Settings → Controls: the buttons (one level down), and how games are closed.</summary>
+    /// <summary>System → Controls: the buttons (one level down), and how games are closed.</summary>
     static Menu ControlsMenu()
     {
         var m = new Menu("Controls", new List<MenuItem>

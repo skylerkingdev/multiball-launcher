@@ -643,34 +643,19 @@ unsafe static partial class Program
 
     static void OpenSystemMenu()
     {
-        // What is used often first (volume, pictures), then what wants a look (upkeep), the set-once things (settings),
-        // and power last. Each submenu is one level: nothing is more than two choices away.
+        // What is used often first (volume, pictures), then what wants a look (upkeep), the set-once things (controls,
+        // pairing), and power last. Everything else is in the companion. The mode is not here: it is the shortcut
+        // Multiball Launcher was started with (cabinet or desktop), as the installer made them.
         _menus.Add(new Menu("System", new List<MenuItem>
         {
             new("Back to the games", () => _menus.Clear()),
             new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
             new("Pictures", () => _menus.Add(PicturesMenu())),
             new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())),
-            new("Settings", () => _menus.Add(SettingsMenu())),
-            new("Power", () => _menus.Add(PowerMenu())),
-        }));
-    }
-
-    /// <summary>
-    /// System → Settings: what is set once (controls, pairing). The mode is not here: it is the shortcut Multiball
-    /// Launcher was started with (cabinet or desktop), as the installer made them.
-    /// </summary>
-    static Menu SettingsMenu()
-    {
-        var items = new List<MenuItem>
-        {
             new("Controls", () => _menus.Add(ControlsMenu())),
             new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }),
-        };
-        items.Add(new("Back", null));
-        var m = new Menu("Settings", items);
-        m.Lines.Add("Everything else is in the companion (the address is under Status and upkeep).");
-        return m;
+            new("Power", () => _menus.Add(PowerMenu())),
+        }));
     }
 
     /// <summary>What in Status and upkeep wants a look, shown on the System menu so it is not missed.</summary>

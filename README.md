@@ -158,11 +158,12 @@ or the mouse.
 | Exit | Esc, Backspace | B (Circle), View | back; **hold**: System menu | back |
 | Menu | | Menu (Options) | System menu | close the menus |
 
-System → Settings → Controls → Buttons (or the companion's Cabinet → Controls) adds keys and buttons to any of these, removes them, or goes
+System → Controls → Buttons (or the companion's Cabinet → Controls) adds keys and buttons to any of these, removes them, or goes
 back to the originals. Controller axes (sticks aside, nudge sensors and plungers) never move the wheel.
 
-In desktop mode the mouse works too: scroll moves, click plays (hold: options), right-click goes back (hold: System
-menu).
+In desktop mode the mouse works too, on what it points at: menu rows light up under it and a click chooses one, a
+click on the middle wheel entry plays it (hold: options) and on another moves the wheel there; clicks on empty space
+do nothing. Scroll moves, right-click goes back (hold: System menu).
 
 During a game, holding Exit (the Esc key) for a second asks the game to close (forced after the recipe's close
 timeout); holding it 3 s more ends it at once. A tap of Exit goes to the game (Esc is often its menu), unless Controls →
@@ -173,8 +174,8 @@ closes games** is on: then holding the pad's View (Share) button 1.5 s closes th
 
 **Cabinet mode** fills the playfield, backglass and DMD screens; **desktop mode** is the wheel in a window. Each has
 its Start menu shortcut (`--cabinet`, `--desktop`), like Steam's Big Picture, and the mode holds through restarts
-and updates. On its first start a PC with three screens gets cabinet mode, any other desktop mode (a two-screen cabinet uses the cabinet shortcut); started
-without a shortcut, System → Settings → Mode switches. Both modes offer restart and shut down (of "this PC" in desktop mode).
+and updates. On its first start a PC with three screens gets cabinet mode, any other desktop mode (a two-screen cabinet uses the cabinet shortcut);
+the shortcuts are the only switch. Both modes offer restart and shut down (of "this PC" in desktop mode).
 
 Other options: `--no-power` (power actions only show a message), `--test "<game>" [--close-after s]` (launch, close
 and return self-test). The System menu has Volume, Pictures (picture runs for the open wheel), Status and upkeep (version, companion
