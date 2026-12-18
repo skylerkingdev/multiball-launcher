@@ -19,6 +19,8 @@ sealed class AppSettings
     public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
     /// <summary>Controller inputs per button ("Pad a", "Joy button 3"...): see Input.</summary>
     public Dictionary<string, List<string>> Pad { get; set; } = Input.DefaultPadBindings();
+    /// <summary>Which defaults Keys and Pad were last brought up to (Input.Migrate); 0 in settings from before 0.9.22.</summary>
+    public int ControlsVersion { get; set; }
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
     /// <summary>
@@ -201,10 +203,11 @@ unsafe static partial class Program
         _helpers = new HelperRunner(_platform);
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
-        if (Input.Migrate(_settings.Keys, _settings.Pad))
+        if (Input.Migrate(_settings.Keys, _settings.Pad, _settings.ControlsVersion))
         {
+            _settings.ControlsVersion = Input.ControlsVersion;
             AppSettingsStore.Save(_folder, _settings);
-            Log.Info("controls: arrow keys and d-pad up/down now move in menus; the gamepad's Menu button opens the System menu");
+            Log.Info("controls: brought up to date (arrows and d-pad up/down move in menus, Menu button, bumpers are the magna saves)");
         }
         _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = _settings.HoldSeconds };
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));

@@ -87,22 +87,34 @@ sealed class Input
     /// Settings from before Up, Down and Menu existed (0.9.20 and older) had the arrow keys and d-pad on the page
     /// buttons and the gamepad's Start/Menu on Start: move them. True if anything changed.
     /// </summary>
-    public static bool Migrate(Dictionary<string, List<string>> keys, Dictionary<string, List<string>> pad)
+    /// <remarks>Version 2 (0.9.22): the gamepad's bumpers moved from the flippers to the magna saves.</remarks>
+    public const int ControlsVersion = 2;
+
+    public static bool Migrate(Dictionary<string, List<string>> keys, Dictionary<string, List<string>> pad, int from)
     {
-        bool changed = false;
-        void Move(Dictionary<string, List<string>> set, string from, string name, string to)
+        if (from >= ControlsVersion) return false;
+        // Always true below: even with nothing to move, the version is recorded.
+        static void Move(Dictionary<string, List<string>> set, string fromAct, string name, string to, bool onlyNew)
         {
-            if (set.ContainsKey(to) || !set.TryGetValue(from, out var list)) return;
-            set[to] = new();
-            if (list.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) > 0) set[to].Add(name);
-            changed = true;
+            if (onlyNew && set.ContainsKey(to)) return;
+            if (!set.TryGetValue(fromAct, out var list) || list.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) == 0)
+            {
+                if (onlyNew && !set.ContainsKey(to)) set[to] = new();
+                return;
+            }
+            (set.TryGetValue(to, out var dest) ? dest : set[to] = new()).Add(name);
         }
-        Move(keys, "PrevPage", "Up", "Up");
-        Move(keys, "NextPage", "Down", "Down");
-        Move(pad, "PrevPage", "Pad dpup", "Up");
-        Move(pad, "NextPage", "Pad dpdown", "Down");
-        Move(pad, "Start", "Pad start", "Menu");
-        return changed;
+        Move(keys, "PrevPage", "Up", "Up", onlyNew: true);
+        Move(keys, "NextPage", "Down", "Down", onlyNew: true);
+        Move(pad, "PrevPage", "Pad dpup", "Up", onlyNew: true);
+        Move(pad, "NextPage", "Pad dpdown", "Down", onlyNew: true);
+        Move(pad, "Start", "Pad start", "Menu", onlyNew: true);
+        if (from < 2)
+        {
+            Move(pad, "Left", "Pad leftshoulder", "PrevPage", onlyNew: false);
+            Move(pad, "Right", "Pad rightshoulder", "NextPage", onlyNew: false);
+        }
+        return true;
     }
 
     /// <summary>
@@ -111,10 +123,10 @@ sealed class Input
     /// </summary>
     public static Dictionary<string, List<string>> DefaultPadBindings() => new()
     {
-        ["Left"] = new() { "Pad leftshoulder", "Pad dpleft" },
-        ["Right"] = new() { "Pad rightshoulder", "Pad dpright" },
-        ["PrevPage"] = new(),
-        ["NextPage"] = new(),
+        ["Left"] = new() { "Pad dpleft" },
+        ["Right"] = new() { "Pad dpright" },
+        ["PrevPage"] = new() { "Pad leftshoulder" },
+        ["NextPage"] = new() { "Pad rightshoulder" },
         ["Start"] = new() { "Pad a" },
         ["Exit"] = new() { "Pad b", "Pad back" },
         ["Up"] = new() { "Pad dpup" },
@@ -145,7 +157,8 @@ sealed class Input
         var p = name[4..].ToLowerInvariant();
         return "Gamepad " + p switch
         {
-            "a" => "A (bottom)", "b" => "B (right)", "x" => "X (left)", "y" => "Y (top)",
+            // By position, as SDL reads them: Xbox letters, PlayStation symbols.
+            "a" => "A / Cross (bottom)", "b" => "B / Circle (right)", "x" => "X / Square (left)", "y" => "Y / Triangle (top)",
             "start" => "Start/Menu",
             "back" => "Back/View",
             "guide" => "Home",

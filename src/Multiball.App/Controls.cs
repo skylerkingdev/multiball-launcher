@@ -133,6 +133,7 @@ static partial class Program
     {
         _settings.Keys = Input.DefaultBindings();
         _settings.Pad = Input.DefaultPadBindings();
+        _settings.ControlsVersion = Input.ControlsVersion;
         SaveControls("back to the original controls");
     }
 
