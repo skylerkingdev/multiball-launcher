@@ -159,7 +159,6 @@ unsafe static partial class Program
         _folder = new DataFolder(DataFolder.DefaultRoot());
         Log.Init(_folder.Logs);
         if (args.Length > 0 && !args[0].StartsWith("--")) return Commands.Run(args, _folder);
-        if (OpenInstalled(args)) return 0;
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"CRASH: {e.ExceptionObject}");
         bool afterCrash = args.Contains("--after-crash");
@@ -257,7 +256,6 @@ unsafe static partial class Program
         _gameExitWasDown = _platform.IsKeyDown(_settings.ExitVirtualKey); // a key stuck down at start is not a press
         _input.Reset(Now);
         if (Updater.Installed) Commands.InstalledStart(_folder);
-        StartFirstRun(args);
 
         var frameClock = Stopwatch.StartNew();
         while (!_quit)
@@ -270,7 +268,6 @@ unsafe static partial class Program
             _main.Pump();
             RunPendingAction();
             TickTest();
-            TickFirstRun();
             TickBatch();
             RunWaitingSetups();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
@@ -787,7 +784,7 @@ unsafe static partial class Program
                     Toast("Installing: Multiball Launcher restarts when it is done (a minute or two)", error: false);
                     Log.Info("installing from the System menu");
                     // A cabinet starts it with Windows; a PC in desktop mode only gets the shortcuts.
-                    try { Process.Start(new ProcessStartInfo(exe, _settings.Desktop ? "install --no-autostart" : "install") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
+                    try { Process.Start(new ProcessStartInfo(exe, _settings.Desktop ? "install --mode desktop --no-autostart" : "install --mode cabinet") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
                     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Toast($"Could not start the install: {e.Message}", error: true); }
                 }))));
         var problem = Updater.LastProblem();

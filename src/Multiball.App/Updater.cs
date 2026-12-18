@@ -186,33 +186,6 @@ static class Updater
         }
     }
 
-    /// <summary>
-    /// For "install" from the one-file download (it has no supervisor next to it): fetches this version's signed release
-    /// from the feed, checks it like an update, and unpacks it in <paramref name="dir"/>. Returns the unpacked folder.
-    /// </summary>
-    public static async Task<string> FetchForInstall(string feed, string version, string dir)
-    {
-        var releases = Directory.Exists(feed) ? FolderReleases(feed) : await GitHubReleases(feed);
-        var pick = releases.FirstOrDefault(r => r.Version.ToString(3) == version)
-            ?? throw new InvalidOperationException($"version {version} is not published (yet): install from a full build instead");
-        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(await ReadText(pick.ManifestUrl), Json);
-        if (manifest == null || !UpdateSigning.Verify(manifest) || manifest.Version != version)
-            throw new InvalidOperationException($"the published {version} is not signed with the release key");
-        Directory.CreateDirectory(dir);
-        var zip = Path.Combine(dir, $"multiball-{version}.zip");
-        Log.Info($"downloading Multiball Launcher {version} ({manifest.Size / (1 << 20)} MB)…");
-        await Download(pick.ZipUrl, zip);
-        if (!UpdateSigning.Matches(manifest, zip)) throw new InvalidOperationException("the download was damaged: try again");
-        var files = Path.Combine(dir, "files");
-        if (Directory.Exists(files)) Directory.Delete(files, recursive: true);
-        ZipFile.ExtractToDirectory(zip, files);
-        File.Delete(zip);
-        if (!File.Exists(Path.Combine(files, "multiball.exe")) || !File.Exists(Path.Combine(files, "multiball-watch.exe")))
-            throw new InvalidOperationException($"the published {version} has no multiball.exe");
-        File.WriteAllText(Path.Combine(files, ManifestName), JsonSerializer.Serialize(manifest, Json));
-        return files;
-    }
-
     static void Refuse(string version, string why)
     {
         var state = UpdateState.Load(_folder);

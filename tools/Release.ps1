@@ -69,17 +69,20 @@ if ($GitHub) {
     if (-not $token) { throw 'no GitHub sign-in found for git' }
     $repo = 'skylerkingdev/multiball-launcher'
     $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'multiball-release' }
-    $intro = "**Download ``MultiballLauncher.exe`` below and run it.** It sets itself up for your Windows user (no admin, " +
-             "no questions): Start menu shortcuts for cabinet mode, desktop mode and the companion, an entry in " +
-             "Settings > Apps, and updates by itself. (The .zip and .json files are what it updates from.)`n`nWindows may say it protected your PC " +
-             "the first time (the download is not code-signed): More info, then Run anyway.`n`n## What changed`n"
+    $intro = "**Download ``MultiballLauncherSetup.exe`` below and run it.** It installs for your Windows user (no admin): " +
+             "Start menu shortcuts for cabinet mode, desktop mode and the companion, an entry in Settings > Apps, and " +
+             "updates by itself.`n`nOr ``MultiballLauncher-$version-portable.zip``: unzip it and run ``multiball.exe``, " +
+             "nothing installed. (``multiball-$version.zip`` and ``multiball-release.json`` are what installed copies update from.)" +
+             "`n`nWindows may say it protected your PC the first time (the download is not code-signed): More info, then Run anyway.`n`n## What changed`n"
     $body = @{ tag_name = "v$version"; target_commitish = $head; name = "Multiball Launcher $version"
                body = $intro + (($Notes | ForEach-Object { "- $_" }) -join "`n"); draft = $false; prerelease = $false } | ConvertTo-Json
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     # As UTF-8 bytes: Windows PowerShell would send a string in the system code page.
     $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
-    $single = Join-Path $root 'publish\MultiballLauncher.exe'
-    foreach ($file in $single, $zip, $manifest) {
+    $setup = Join-Path $root 'publish\MultiballLauncherSetup.exe'
+    $portable = Join-Path $out "MultiballLauncher-$version-portable.zip"
+    Copy-Item $zip $portable -Force # the same build: the update zip under a name people can tell apart
+    foreach ($file in $setup, $portable, $zip, $manifest) {
         $name = Split-Path $file -Leaf
         $type = if ($name -like '*.zip') { 'application/zip' } elseif ($name -like '*.exe') { 'application/vnd.microsoft.portable-executable' } else { 'application/json' }
         $url = $rel.upload_url -replace '\{.*\}$', "?name=$name"

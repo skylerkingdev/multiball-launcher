@@ -12,8 +12,8 @@ Status: **milestone 6** (self-updates) done: version 1 is feature complete and r
   Multiball.App (the wheel: `multiball.exe`), Multiball.Watch (the supervisor: `multiball-watch.exe`),
   Multiball.Web (the companion server and page)
 - `tests/`: xunit tests and a fake game used by the launcher tests
-- `tools/Publish.ps1`: self-contained build of app + supervisor into `publish\multiball`, and the one-file download
-  `publish\MultiballLauncher.exe`
+- `tools/Publish.ps1`, `installer/multiball.iss`: self-contained build of app + supervisor into `publish\multiball`,
+  and the setup `publish\MultiballLauncherSetup.exe`
 - `tools/Release.ps1`, `tools/Multiball.Sign`: zip, sign and publish a release (see Updates and releases)
 - `profiles/`, `tools/Release-Profiles.ps1`: game profiles and their publishing (see Game profiles)
 - `keys/update-signing.pub`: the release key's public half (the private half is never committed)
@@ -51,28 +51,30 @@ Test launch and Remove game.
 
 ## Install
 
-Download `MultiballLauncher.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
-and run it (no .NET needed). It sets itself up for your Windows user (no admin, no questions) while its wheel is
-already up, then reopens as the installed copy:
+Download `MultiballLauncherSetup.exe` from the [latest release](https://github.com/skylerkingdev/multiball-launcher/releases/latest)
+and run it (no .NET needed, no admin). It asks two things, cabinet or desktop (preselected from the screens: three is
+a cabinet) and whether to start with Windows (on for a cabinet), and installs for your Windows user:
 
 - Start menu: **Multiball Launcher** (cabinet mode), **Multiball Launcher (desktop)** and **Multiball Launcher
-  companion** (the companion page on this PC);
-- a desktop icon in this PC's mode (three screens: cabinet, otherwise desktop), and on a cabinet, start with Windows;
+  companion** (the companion page on this PC); optionally a desktop icon in the chosen mode;
 - an entry in Settings → Apps with Uninstall (the library, media and settings stay);
-- self-updates (see below).
+- self-updates (see below). Running a newer setup over it is fine too; games and settings are kept.
 
-Running the download again just opens the installed copy. `MultiballLauncher.exe --portable` runs it without setting
-up anything. With no games yet the wheel shows the companion's address; add games there (Games → Add a game). Setting
-up fetches the matching signed release and installs that (the release zip; the one-file exe is not what updates use).
+Or the **portable zip** (`MultiballLauncher-<version>-portable.zip`): unzip and run `multiball.exe`. Nothing is
+installed and it does not update itself; its System menu (Status and upkeep → Updates) can still install it.
 
-From the source:
+With no games yet the wheel shows the companion's address; add games there (Games → Add a game).
+
+The setup (`installer\multiball.iss`, built by `tools\Publish.ps1` with [Inno Setup 7](https://jrsoftware.org/isdl.php))
+only unpacks the build and runs its install command, which can also be run by hand:
 
 ```powershell
 tools\Publish.ps1
-publish\multiball\multiball.exe install            # copies itself, Start menu + Startup shortcuts, starts the supervisor
+publish\multiball\multiball.exe install --mode cabinet   # copies itself, shortcuts, Settings > Apps, starts it
 ```
 
-`--no-autostart` skips the Startup shortcut, `--no-start` does not start it. `multiball status`, `health`,
+`--mode cabinet|desktop` sets the mode, `--no-autostart` skips start with Windows, `--no-desktop-icon` the desktop
+icon, `--no-start` does not start it. `multiball status`, `health`,
 `report` and `uninstall` (keeps the data) are the other commands. Run them from a normal shell or Explorer, not
 from a packaged app's shell (its AppData is private). Auto-logon is set by the owner (Sysinternals Autologon or
 `netplwiz`); the health check reports it when it is off.
