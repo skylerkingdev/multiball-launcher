@@ -68,7 +68,7 @@ unsafe static partial class Program
         return $"http://{ip ?? Environment.MachineName}:{_settings.CompanionPort}";
     }
 
-    // ------------------------------------------------------------------ problems seen (R-UI-10)
+    // ------------------------------------------------------------------ problems seen
 
     static List<ProblemDto> CurrentProblems()
     {

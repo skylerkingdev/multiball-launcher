@@ -2,7 +2,7 @@ using Multiball.Bot;
 
 // The Multiball Discord bot: /multiball get (the setup link), and posts in one info channel (set with
 // /multiball-admin channel) for each new release and for new games and tables in the game profiles.
-// Discord calls POST /interactions (no gateway connection); see docs/discord-bot-plan.md and deploy/bot/.
+// Discord calls POST /interactions (no gateway connection); see docs/DISCORD-BOT.md and deploy/bot/.
 var builder = WebApplication.CreateBuilder(args);
 var options = BotOptions.From(builder.Configuration);
 builder.Services.AddSingleton(options);

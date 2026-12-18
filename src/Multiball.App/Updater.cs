@@ -8,7 +8,7 @@ using Multiball.Platform;
 namespace Multiball.App;
 
 /// <summary>
-/// Self-updates (R-UPD-1..3), the PinBot way. In the background: list the releases of the feed (GitHub Releases of the
+/// Self-updates, the PinBot way. In the background: list the releases of the feed (GitHub Releases of the
 /// project, or a folder for tests), pick one by ring, check its release-key signature, download and check the zip,
 /// unpack it to app\&lt;version&gt;. Then, once the wheel has been idle for a while (never during a game, a menu, a
 /// test launch or waiting file work): record the update as pending, point app\current at it and restart. The new

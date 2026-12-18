@@ -22,7 +22,7 @@ public sealed class DevicesData
 }
 
 /// <summary>
-/// Pairing (R-REM-1): a 6-digit code shown on the cabinet, valid for a few minutes and for a few wrong tries, is
+/// Pairing: a 6-digit code shown on the cabinet, valid for a few minutes and for a few wrong tries, is
 /// exchanged once for a random per-device token. Devices are kept in devices.json and can be removed one by one.
 /// Thread-safe: used from the web server's threads.
 /// </summary>

@@ -6,7 +6,7 @@ using Multiball.Core;
 namespace Multiball.Web;
 
 /// <summary>
-/// Live updates (R-REM-1): every open companion keeps a WebSocket; when something changes (on the cabinet or in any
+/// Live updates: every open companion keeps a WebSocket; when something changes (on the cabinet or in any
 /// companion) a short notice names what changed ("library", "status", "problems", "devices") and the pages reload
 /// that part. Notices of the same kind within 150 ms are sent once.
 /// </summary>

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Multiball.Core;
 
 /// <summary>
-/// File placement (R-REM-8), generic: rules are data on each list (the library setup writes a kind's starting rules).
+/// File placement, generic: rules are data on each list (the library setup writes a kind's starting rules).
 /// Also the name, maker and year guessed from a file name, and the folders a game owns.
 /// </summary>
 public static class Placement

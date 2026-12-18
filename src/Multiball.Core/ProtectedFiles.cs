@@ -4,7 +4,7 @@ using System.Text;
 namespace Multiball.Core;
 
 /// <summary>
-/// Keeps settings files the way the user wants them (R-REC-4). The first time a protected file is seen, its current
+/// Keeps settings files the way the user wants them. The first time a protected file is seen, its current
 /// content becomes the known-good copy. Before each launch a changed file is saved to history and the known-good copy
 /// is put back (read-only files stay read-only). AcceptCurrent makes today's content the new known-good copy.
 /// </summary>

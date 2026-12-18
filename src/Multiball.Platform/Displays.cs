@@ -11,7 +11,7 @@ public sealed record DisplayInfo(
     public override string ToString() => $"{FriendlyName} [{Edid}] {Width}x{Height} @ {RefreshHz:0.##} Hz at {X},{Y}{(Rotation != 0 ? $" rotated {Rotation}" : "")}";
 }
 
-/// <summary>Monitors by identity (R-SCR-1) and putting a drifted mode back (R-SCR-2), through the Windows display APIs.</summary>
+/// <summary>Monitors by identity and putting a drifted mode back, through the Windows display APIs.</summary>
 [SupportedOSPlatform("windows")]
 public static class Displays
 {

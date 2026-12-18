@@ -92,7 +92,7 @@ public sealed class GameList
     /// <summary>Seconds after the game window appears before the first capture frame.</summary>
     public int CaptureDelay { get; set; } = 12;
     public bool Hidden { get; set; }
-    /// <summary>Where uploaded files go, by name pattern (R-REM-8); first match wins. Unmatched files are asked about once.</summary>
+    /// <summary>Where uploaded files go, by name pattern; first match wins. Unmatched files are asked about once.</summary>
     public List<PlacementRule> Placement { get; set; } = new();
     /// <summary>Its games cycle in attract mode, unless a playlist they are in says otherwise.</summary>
     public bool InAttract { get; set; } = true;

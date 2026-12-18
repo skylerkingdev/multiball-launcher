@@ -1,0 +1,73 @@
+# Development
+
+Requires Windows and the .NET 10 SDK. The setup is built with [Inno Setup](https://jrsoftware.org/isdl.php).
+
+```powershell
+dotnet build Multiball.sln -c Release
+dotnet test tests/Multiball.Tests -c Release
+```
+
+## Layout
+
+| Folder | What it is |
+|---|---|
+| `src/Multiball.App` | The wheel, `multiball.exe` (SDL3 and SkiaSharp) |
+| `src/Multiball.Watch` | The supervisor, `multiball-watch.exe`: starts the wheel and restarts it after a crash |
+| `src/Multiball.Core` | Library, recipes, playlists, profiles, file placement, the archive |
+| `src/Multiball.Launch` | Starting and closing games |
+| `src/Multiball.Platform` | Windows: displays, power, volume, focus, the program folder |
+| `src/Multiball.Web` | The companion: web server and page |
+| `src/Multiball.Bot` | The Discord bot ([how to run it](DISCORD-BOT.md)) |
+| `profiles/` | Built-in game profiles: how to start each game and, for Pinball FX, its table list |
+| `installer/` | The Inno Setup script |
+| `tools/` | Build, release and signing scripts |
+| `tests/` | Tests, and a fake game the launcher tests start |
+
+## Running from a build
+
+`multiball.exe` keeps its data in `%LOCALAPPDATA%\Multiball`. Set `MULTIBALL_HOME` to use another folder. A copy run
+from a build folder does not update itself.
+
+```powershell
+tools\Publish.ps1                                         # publish\multiball and publish\MultiballLauncherSetup.exe
+publish\multiball\multiball.exe install --mode desktop    # install from the build, as the setup does
+```
+
+Other commands: `multiball status`, `health`, `report`, `uninstall` (keeps the data). `install` also takes
+`--mode cabinet|desktop`, `--no-autostart`, `--no-desktop-icon` and `--no-start`. The wheel takes `--desktop`,
+`--cabinet`, `--no-power` and `--test "<table>"` (start, close and return, then exit).
+
+## How updates work
+
+Installed copies run from `app\current` and check this repository's GitHub releases every 6 hours. A release must be
+signed with the release key. It is unpacked to `app\<version>`, and its files are copied into `app\current` when the
+wheel has been idle for 2 minutes. The program always runs from the same folder, so Windows Firewall asks only
+once. The new version must draw its wheel within a minute; otherwise the supervisor goes back to the previous version
+and never installs that one again.
+
+## Releasing
+
+Bump `<Version>` in `Directory.Build.props`, commit and push, then:
+
+```powershell
+tools\Release.ps1 -GitHub -Notes 'First change', 'Second change'
+```
+
+It builds, zips and signs the release into `dist\v<version>\` and publishes it on GitHub. `-Feed <folder>` writes a
+local test feed instead (`updateFeed` in `settings.json`).
+
+Signing needs `keys\update-signing.pem`, which is not in the repository. **Keep a backup of it.** Without it no
+installed copy accepts another update until it is reinstalled by hand.
+
+## Game profiles
+
+`profiles/<game>/profile.json` says how to start a game and where its tables come from; `tables.json` lists the
+tables of games whose tables are codes rather than files (the Pinball FX family). Every release includes the
+profiles of its day. To send profile changes without a release, commit and push them, then:
+
+```powershell
+tools\Release-Profiles.ps1 -GitHub
+```
+
+This signs `multiball-profiles.json` and puts it on the `profiles` pre-release. Installed copies pick it up with their
+update check.

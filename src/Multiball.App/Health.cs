@@ -16,8 +16,8 @@ sealed class HealthResult
 }
 
 /// <summary>
-/// The health check (R-REC-6): screens, devices, each list's recipe, protected files, disk space, starting at boot.
-/// Runs at every start (so also after Windows, driver or game updates, R-REC-5); repairs what it safely can and
+/// The health check: screens, devices, each list's recipe, protected files, disk space, starting at boot.
+/// Runs at every start (so also after Windows, driver or game updates); repairs what it safely can and
 /// says what needs the user.
 /// </summary>
 static class Health
@@ -100,7 +100,7 @@ static class ScreenCheck
         bool recorded = false;
         if (settings.Screens.Count == 0)
         {
-            // First start: the biggest screen is the playfield, then the backglass, then the DMD (R-SCR-1 suggestion).
+            // First start: the biggest screen is the playfield, then the backglass, then the DMD.
             var ordered = current.OrderByDescending(d => (long)d.Width * d.Height).ToList();
             var roles = new[] { Role.Playfield, Role.Backglass, Role.Dmd };
             for (int i = 0; i < ordered.Count && i < roles.Length; i++)
@@ -164,7 +164,7 @@ static class ScreenCheck
         r.X != d.X || r.Y != d.Y || r.Width != d.Width || r.Height != d.Height || Math.Abs(r.RefreshHz - d.RefreshHz) > 0.6 || r.Rotation != d.Rotation;
 }
 
-/// <summary>Cabinet USB controllers (R-PWR-3): recorded once, then checked at start; a missing or failed one is restarted.</summary>
+/// <summary>Cabinet USB controllers: recorded once, then checked at start; a missing or failed one is restarted.</summary>
 static class DeviceCheck
 {
     public static List<HealthItem> Check(AppSettings settings, bool repair)

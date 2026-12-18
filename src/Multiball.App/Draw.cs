@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace Multiball.App;
 
-// The built-in look (R-UI-9). Everything is drawn on each screen's upright canvas; sizes are fractions of it.
+// The built-in look. Everything is drawn on each screen's upright canvas; sizes are fractions of it.
 static partial class Program
 {
     // The theme is grey on near black: Accent fills the selection bars (white text on it), AccentText is for text.

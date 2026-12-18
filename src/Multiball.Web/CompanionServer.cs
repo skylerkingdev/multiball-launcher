@@ -242,7 +242,7 @@ public sealed class CompanionServer : IAsyncDisposable
         });
     }
 
-    // ------------------------------------------------------------------ uploads, game setup, files, archive (milestone 5)
+    // ------------------------------------------------------------------ uploads, game setup, files, archive
 
     void MapFiles(WebApplication app)
     {

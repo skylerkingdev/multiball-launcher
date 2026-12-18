@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace Multiball.App;
 
 /// <summary>
-/// Generated images for games without media (R-LIB-7): a card per screen in the built-in look, and a title plate
+/// Generated images for games without media: a card per screen in the built-in look, and a title plate
 /// for the wheel. Colors come from the title, so each game keeps its own look.
 /// </summary>
 static class Cards

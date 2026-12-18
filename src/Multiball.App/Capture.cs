@@ -6,7 +6,7 @@ using SkiaSharp;
 namespace Multiball.App;
 
 /// <summary>
-/// Captures stills of a running game (R-LIB-4): after the list's CaptureDelay, five frames over 20 s from each
+/// Captures stills of a running game: after the list's CaptureDelay, five frames over 20 s from each
 /// screen that has no media; the most detailed frame that is neither black nor flat is kept, turned upright the way
 /// the screen is rotated, and saved where Library.FindMedia looks for captures. A game in exclusive full screen
 /// usually captures black, and such frames are simply not kept.

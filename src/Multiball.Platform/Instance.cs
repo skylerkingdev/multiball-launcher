@@ -25,7 +25,7 @@ public static class ExitCodes
 }
 
 /// <summary>
-/// One running copy (R-REC-3) and the signals between the app, the supervisor and installers, all per Windows
+/// One running copy and the signals between the app, the supervisor and installers, all per Windows
 /// session: a mutex per role, a stop event, and a heartbeat (the app's last frame time) the supervisor reads to
 /// notice a frozen app.
 /// </summary>

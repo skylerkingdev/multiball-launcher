@@ -20,7 +20,7 @@ public sealed class UploadInfo
 }
 
 /// <summary>
-/// Resumable uploads (R-REM-10): a file arrives in chunks of up to 16 MB, each checked against its SHA-256, written
+/// Resumable uploads: a file arrives in chunks of up to 16 MB, each checked against its SHA-256, written
 /// at its offset (a chunk sent again after a drop simply overwrites from there), and the finished file is checked
 /// against the whole-file SHA-256 before it can be used. Parts live in uploads\ next to the library, so moving them
 /// into place is a rename. Unfinished uploads are dropped after 3 days.

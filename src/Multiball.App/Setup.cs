@@ -6,7 +6,7 @@ using Multiball.Web;
 namespace Multiball.App;
 
 /// <summary>
-/// Game setup and files from the companion (R-REM-7 to R-REM-12): uploaded files are placed by each list's rules,
+/// Game setup and files from the companion: uploaded files are placed by each list's rules,
 /// anything replaced or removed goes to the archive, nothing is moved while a game runs, and a new game can be test
 /// launched with the result shown in the companion.
 /// </summary>
@@ -474,7 +474,7 @@ static partial class Program
         return null;
     }
 
-    // ------------------------------------------------------------------ test launch (R-REM-12)
+    // ------------------------------------------------------------------ test launch
 
     static string? TestLaunch(string gameId)
     {

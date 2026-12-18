@@ -22,7 +22,7 @@ public sealed class ArchiveEntry
 }
 
 /// <summary>
-/// Nothing is overwritten or deleted outright (R-REM-9): replaced and removed files are moved into a dated entry
+/// Nothing is overwritten or deleted outright: replaced and removed files are moved into a dated entry
 /// under archive\ with a manifest of where they came from, can be put back, and are only deleted when the user
 /// empties the archive.
 /// </summary>

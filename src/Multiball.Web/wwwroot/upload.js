@@ -1,4 +1,4 @@
-// Resumable, checked uploads (R-REM-10). Files go up in 8 MB chunks, each with its SHA-256 so the cabinet can refuse
+// Resumable, checked uploads. Files go up in 8 MB chunks, each with its SHA-256 so the cabinet can refuse
 // a damaged one, and the whole file's SHA-256 is checked at the end. A dropped connection is retried from where the
 // cabinet says it got to; choosing the same file again after a reload continues the same upload.
 

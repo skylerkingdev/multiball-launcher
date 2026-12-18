@@ -62,11 +62,11 @@ sealed class AppSettings
     public string UpdateFeed { get; set; } = Updater.GitHubFeed;
     /// <summary>Where the signed game profiles are published: a URL folder (the "profiles" GitHub release), or a folder (tests).</summary>
     public string ProfilesFeed { get; set; } = ProfileUpdates.GitHubFeed;
-    /// <summary>The monitors of each screen role, recorded at the first start (R-SCR-1). Empty: record now.</summary>
+    /// <summary>The monitors of each screen role, recorded at the first start. Empty: record now.</summary>
     public List<ScreenRecord> Screens { get; set; } = new();
     /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
     public bool RestoreScreens { get; set; } = true;
-    /// <summary>Cabinet USB devices to check after start (R-PWR-3), recorded at the first start. Empty: record now.</summary>
+    /// <summary>Cabinet USB devices to check after start, recorded at the first start. Empty: record now.</summary>
     public List<DeviceRecord> Devices { get; set; } = new();
     /// <summary>
     /// USB ids (VID_xxxx&amp;PID_yyyy) of cabinet controllers, used when recording devices. Data, so more can be
@@ -208,7 +208,7 @@ unsafe static partial class Program
         if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
 
         _platform = PlatformFactory.Create();
-        // Screens and devices first (before any window exists), then the rest of the health check (R-REC-5/6).
+        // Screens and devices first (before any window exists), then the rest of the health check.
         var screenCheck = ScreenCheck.Check(_settings, repair: true);
         _bound = screenCheck.Bound;
         var deviceItems = DeviceCheck.Check(_settings, repair: true);

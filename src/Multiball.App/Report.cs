@@ -6,7 +6,7 @@ using Multiball.Platform;
 namespace Multiball.App;
 
 /// <summary>
-/// One-file report (R-DIAG-2): recent logs, settings, library, stats, health, crash records and versions of Windows,
+/// One-file report: recent logs, settings, library, stats, health, crash records and versions of Windows,
 /// GPU drivers and Multiball. No secrets are kept by Multiball, so nothing needs removing. Written to the data
 /// folder's reports\ and copied to the desktop.
 /// </summary>

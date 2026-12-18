@@ -1,0 +1,106 @@
+# Using Multiball Launcher
+
+## The wheel
+
+Choose a game (Visual Pinball X, Pinball FX…), then a playlist, then a table. A game with nothing to choose opens its
+wheel directly. After a while without input the wheel fades away and leaves the table's playfield picture; any button
+brings it back. With nothing pressed for longer, attract mode shows the tables one after another.
+
+Hold **Start** on a table for its options: other ways to play it (if its game has any), favorite, reset its pictures. Hold **Exit** for the System menu:
+
+- **Volume**
+- **Pictures:** take pictures for every table on the open wheel, one after another.
+- **Status and upkeep:** version, the companion's address, updates, the health check, a report to send when
+  something is wrong.
+- **Controls:** which keys and buttons do what, and how games are closed.
+- **Pair a phone or computer:** shows a code and a QR code to scan. **Open in browser** opens the companion on this PC.
+- **Power:** restart or shut down the PC, or exit Multiball Launcher.
+
+## Controls
+
+Keyboards, the keyboard encoders most cabinets use and gamepads all work at the same time. The hints at the bottom of
+the screen follow whatever you pressed last.
+
+| Button | Keyboard | Gamepad | Wheel | Menus |
+|---|---|---|---|---|
+| Flippers | Left/Right Shift, Left/Right arrows | D-pad left/right | previous / next table | move |
+| Up / Down | Up/Down arrows | D-pad up/down | previous / next letter | move |
+| Magna saves | Left/Right Ctrl, Page Up/Down | LB / RB | previous / next letter | other game |
+| Start | Enter, 1 | A | play; **hold**: options | choose |
+| Exit | Esc, Backspace | B, View | back; **hold**: System menu | back |
+| Menu | | Menu | System menu | close the menus |
+
+System → Controls adds or removes keys and buttons for each one, or puts the originals back.
+
+**Closing a game:** hold Exit (Esc) for a second; the game is asked to close. Hold it 3 more seconds to end it at
+once. A short tap goes to the game, since many games use Esc for their own menu. Controls can change this to a tap.
+
+Gamepads are left alone while a game runs. Turn on **Gamepad closes games** in Controls to close games by holding the
+gamepad's View button instead.
+
+**Mouse (desktop mode):** click a menu row to choose it. Click the middle table to play it (hold for its options),
+or another table to move to it. Scroll to move, right-click to go back, hold right-click for the System menu.
+
+## The companion
+
+Open the address shown in Status and upkeep (for example `http://192.168.1.20:8642`) on a phone or computer on the
+same network, and pair it with the code from System → Pair a phone or computer. Pair as many devices as you like;
+remove them under Cabinet → Paired devices.
+
+In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) and **Tables** are what you play in them.
+
+- **Tables:** search, favorite, hide, test launch.
+- **Games:** add a game, its playlists, and **On the cabinet**: how the menus on the cabinet look (order, names,
+  which playlists show). A playlist can be exported to a file and imported on another cabinet.
+- **Problems:** the health check and anything that needs a look.
+- **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
+
+## Adding a game
+
+Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Multiball Launcher fills in the rest. For
+anything else, choose **Something else**: the program, its arguments, and its entries (just the program, every file
+in a folder, or a list you type).
+
+## Adding and updating tables
+
+Tables → **Add a table**: choose the game, then drop the table and its extras (backglass, ROM, sounds), or a zip with
+all of them. Each file goes where that game keeps it. Big uploads pick up where they left off if the connection drops.
+
+To update a table, open it and use **Add files** with the new version:
+
+- The old table file goes to the archive, and the table keeps its plays, favorites and playlists.
+- **Take new pictures** (on by default) retakes its pictures the next time it is played. The old pictures go to the
+  archive.
+- **Keep the old table too** adds the new version as a separate table instead.
+
+Nothing is deleted outright: replaced and removed files go to the archive (Cabinet → Archive) and can be put back.
+
+## Pictures
+
+Multiball Launcher can take pictures of each table's playfield, backglass and DMD while it is played, and shows them
+on the wheel. Turn this on per game in the companion's Games tab. To take them yourself, press the media *next track* key during
+a game. Tables without pictures show a plain card with their name.
+
+## Updates
+
+Multiball Launcher checks for updates every few hours and installs them while the wheel sits idle. A new version is
+installed only after it has been out for 2 days, unless you choose **Early** in the companion (Cabinet → Updates). If a new
+version does not start properly, it goes back to the one before by itself.
+
+Game profiles (new Pinball FX tables, for example) update the same way.
+
+## Cabinet and desktop mode
+
+The Start menu has a shortcut for each. Cabinet mode fills the playfield, backglass and DMD screens and can start with
+Windows. Desktop mode is a window. Both can restart or shut down the PC from the Power menu.
+
+## Where things are kept
+
+Everything is in `%LOCALAPPDATA%\Multiball`: the program in `app\`, table pictures in `captures\`, the archive in
+`archive\`, logs in `logs\`, and the library and settings beside them. Uninstalling removes only `app\`.
+
+## When something goes wrong
+
+- System → Status and upkeep → **Health check** shows what needs attention.
+- A game that fails to start 3 times in a row is hidden; Status and upkeep lists it.
+- **Make a report** saves a zip of the logs and settings to the desktop, to attach to an issue.

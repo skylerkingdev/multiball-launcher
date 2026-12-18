@@ -6,7 +6,7 @@ using Multiball.Platform;
 namespace Multiball.Watch;
 
 /// <summary>
-/// The supervisor (R-REC-2): starts multiball.exe from its own folder and keeps it running. A crash or a frozen app
+/// The supervisor: starts multiball.exe from its own folder and keeps it running. A crash or a frozen app
 /// (no heartbeat for HangSeconds) gets a restart; 3 crashes within 10 minutes stop the loop and show the safe
 /// screen (try again, restart the PC, Windows desktop, save a report). A user exit, a restart/shut down from the
 /// System menu, or a stop request from the installer ends the supervisor too.
@@ -123,7 +123,7 @@ static class Program
     }
 
     /// <summary>
-    /// R-UPD-2: the app crashed or froze while an update was still unconfirmed (it confirms after a minute on the
+    /// The app crashed or froze while an update was still unconfirmed (it confirms after a minute on the
     /// wheel). Point app\current back at the version that ran before, never install the failed one again, and say so on
     /// the companion's Problems page. True when it switched back.
     /// </summary>

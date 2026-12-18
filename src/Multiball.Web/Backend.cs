@@ -38,7 +38,7 @@ public interface ICompanionBackend
     /// <summary>Shows a pairing code on the cabinet's screens.</summary>
     void ShowPairingCode(string code, DateTime expiresUtc);
 
-    // Game setup and files (milestone 5)
+    // Game setup and files
     Task<PlanDto> Plan(PlanRequest request);
     Task<CommitResult> Commit(PlanRequest request);
     Task<string?> AddRule(string listId, PlacementRuleDto rule);
@@ -82,7 +82,7 @@ public interface ICompanionBackend
     /// <summary>The game takes its profile's current launch setup.</summary>
     Task<string?> UseProfileSetup(string listId);
 
-    // Updates (milestone 6)
+    // Updates
     Task<UpdateDto> Update();
     /// <summary>"stable", "early" or "off".</summary>
     Task<string?> SetUpdateRing(string ring);
