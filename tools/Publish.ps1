@@ -56,7 +56,9 @@ if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotn
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 7 is needed to build the setup (ISCC.exe): https://jrsoftware.org/isdl.php' }
-$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version
+# Directory.Build.props has more than one PropertyGroup: only one holds the version (the others give $null here).
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$version' in Directory.Build.props is not x.y.z" }
 foreach ($d in $out, (Join-Path $root 'publish\single')) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
 foreach ($f in 'MultiballLauncher.exe', 'MultiballLauncherSetup.exe') { $p = Join-Path $root "publish\$f"; if (Test-Path $p) { Remove-Item $p -Force } }
 
