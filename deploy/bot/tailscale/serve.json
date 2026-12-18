@@ -1,0 +1,12 @@
+{
+  "TCP": { "443": { "HTTPS": true } },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/interactions": { "Proxy": "http://bot:8080/interactions" },
+        "/health": { "Proxy": "http://bot:8080/health" }
+      }
+    }
+  },
+  "AllowFunnel": { "${TS_CERT_DOMAIN}:443": true }
+}

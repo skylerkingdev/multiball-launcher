@@ -1,0 +1,117 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace Multiball.Bot;
+
+/// <summary>A published release: version, what changed (the bullets of its notes), its page.</summary>
+public sealed record Release(Version Version, IReadOnlyList<string> Changes, string Url, DateTime PublishedUtc);
+
+/// <summary>Releases from GitHub's public API (no token: 60 requests an hour is plenty at one every 15 minutes).</summary>
+public interface IReleaseFeed
+{
+    Task<IReadOnlyList<Release>> ReleasesAsync(CancellationToken ct = default);
+}
+
+public sealed class GitHubReleaseFeed(BotOptions options) : IReleaseFeed
+{
+    readonly HttpClient _http = MakeClient();
+
+    static HttpClient MakeClient()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("multiball-bot");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        return http;
+    }
+
+    sealed record Rel([property: JsonPropertyName("tag_name")] string? TagName, bool Draft, bool Prerelease, string? Body,
+        [property: JsonPropertyName("html_url")] string? HtmlUrl, [property: JsonPropertyName("published_at")] DateTime? PublishedAt);
+
+    public async Task<IReadOnlyList<Release>> ReleasesAsync(CancellationToken ct = default)
+    {
+        var list = await _http.GetFromJsonAsync<List<Rel>>($"https://api.github.com/repos/{options.Repo}/releases?per_page=20", ct) ?? new();
+        return list.Where(r => !r.Draft && !r.Prerelease && r.PublishedAt != null && Releases.VersionOf(r.TagName) != null)
+            .Select(r => new Release(Releases.VersionOf(r.TagName)!, Releases.Changes(r.Body), r.HtmlUrl ?? "", r.PublishedAt!.Value))
+            .OrderBy(r => r.Version).ToList();
+    }
+}
+
+/// <summary>What the bot remembers between starts (a JSON file on the container's volume).</summary>
+public sealed class BotState
+{
+    /// <summary>The newest release announced (or, at the very first start, the newest there was: nothing old is posted).</summary>
+    public string? Announced { get; set; }
+
+    /// <summary>The info channel set with /multiball-admin channel (null: the Bot__ChannelId setting).</summary>
+    public string? ChannelId { get; set; }
+
+    /// <summary>The newest profiles bundle looked at, and each game's table codes in it (null until the first look).</summary>
+    public long ProfilesSerial { get; set; }
+    public Dictionary<string, List<string>>? ProfileTables { get; set; }
+
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    public static BotState Load(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<BotState>(File.ReadAllText(path), Json) ?? new() : new(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
+    }
+
+    public void Save(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+        File.Move(tmp, path, overwrite: true);
+    }
+}
+
+public static class Releases
+{
+    /// <summary>"v0.9.37" -> 0.9.37; null for anything else.</summary>
+    public static Version? VersionOf(string? tag) =>
+        tag is { Length: > 1 } && tag[0] is 'v' or 'V' && Version.TryParse(tag[1..], out var v) && v.Build >= 0 ? v : null;
+
+    /// <summary>The bullets under the notes' "What changed" heading (the release page's own list), or every bullet if there is none.</summary>
+    public static IReadOnlyList<string> Changes(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return Array.Empty<string>();
+        var lines = body.Replace("\r", "").Split('\n');
+        int start = Array.FindIndex(lines, l => l.TrimStart().StartsWith("## What changed", StringComparison.OrdinalIgnoreCase));
+        var from = start >= 0 ? lines.Skip(start + 1).TakeWhile(l => !l.TrimStart().StartsWith("## ")) : lines;
+        return from.Select(l => l.Trim()).Where(l => l.StartsWith("- ") || l.StartsWith("* ")).Select(l => l[2..].Trim()).Where(l => l.Length > 0).ToList();
+    }
+
+    /// <summary>
+    /// The releases to announce now, oldest first. At the very first start nothing is announced: the newest is only
+    /// remembered (returned as the new mark), so joining a server never floods it with old releases.
+    /// </summary>
+    public static (IReadOnlyList<Release> Announce, Version? Mark) Due(IReadOnlyList<Release> releases, string? announced)
+    {
+        var newest = releases.MaxBy(r => r.Version);
+        if (newest == null) return (Array.Empty<Release>(), null);
+        if (announced == null || !Version.TryParse(announced, out var mark)) return (Array.Empty<Release>(), newest.Version);
+        var due = releases.Where(r => r.Version > mark).OrderBy(r => r.Version).ToList();
+        return (due, due.Count > 0 ? due[^1].Version : mark);
+    }
+
+    /// <summary>The channel post for a release: what changed (at most 8 bullets), and that installed copies update themselves.</summary>
+    public static JsonObject Announcement(Release r, string setupUrl)
+    {
+        var sb = new StringBuilder($"🎱 **Multiball Launcher {r.Version.ToString(3)}** is out.");
+        var notes = r.Changes.Take(8).ToList();
+        if (notes.Count == 0) sb.Append(" Fixes and improvements.");
+        foreach (var n in notes) sb.Append($"\n• {n}");
+        if (r.Changes.Count > notes.Count) sb.Append("\n• …and more");
+        sb.Append("\nInstalled copies update themselves (Check now in Updates gets it at once).");
+        sb.Append($" [Release notes](<{r.Url}>) · [Download the setup](<{setupUrl}>)");
+        return new JsonObject
+        {
+            ["content"] = sb.ToString(),
+            ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() },
+        };
+    }
+}

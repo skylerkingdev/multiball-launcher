@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The Multiball Discord bot (docs/discord-bot-plan.md): runs in a container next to PinBot, not on cabinets. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>Multiball.Bot</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ed25519, to check Discord's signature on every request (as PinBot does). -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the profiles bundle and its signature check (Core is plain .NET: it runs on Linux too) -->
+    <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Multiball.Tests" />
+  </ItemGroup>
+
+</Project>

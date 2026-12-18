@@ -1,0 +1,34 @@
+# The Multiball Discord bot on a NAS or home server, with its own Tailscale Funnel (public HTTPS, no router ports).
+# Put this folder anywhere on the server, fill in .env (copy .env.example), then:  docker compose up -d --build
+# To update the bot later:  docker compose up -d --build   (it builds the newest code from GitHub)
+name: multiball-bot
+
+services:
+  bot:
+    build:
+      context: https://github.com/skylerkingdev/multiball-launcher.git#main
+      dockerfile: deploy/bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      Bot__ApplicationId: ${DISCORD_APPLICATION_ID:-}
+      Bot__PublicKey: ${DISCORD_PUBLIC_KEY:-}
+      Bot__BotToken: ${DISCORD_BOT_TOKEN:-}
+      Bot__GuildId: ${DISCORD_GUILD_ID:-}
+      Bot__ChannelId: ${DISCORD_CHANNEL_ID:-} # optional: /multiball-admin channel sets it from Discord
+    volumes:
+      - ./data/bot:/data
+
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: multiball-bot
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+      - ./tailscale:/config:ro
+    depends_on:
+      - bot

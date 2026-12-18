@@ -8,3 +8,5 @@ logs/
 test-home/
 keys/*.pem
 dist/
+deploy/bot/.env
+deploy/bot/data/

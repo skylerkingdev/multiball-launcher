@@ -12,6 +12,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Multiball.Bot\Multiball.Bot.csproj" />
     <ProjectReference Include="..\..\src\Multiball.Core\Multiball.Core.csproj" />
     <ProjectReference Include="..\..\src\Multiball.Launch\Multiball.Launch.csproj" />
     <ProjectReference Include="..\..\src\Multiball.Platform\Multiball.Platform.csproj" />
