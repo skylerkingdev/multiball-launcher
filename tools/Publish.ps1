@@ -42,8 +42,11 @@ if ($SignCommand) {
 function Invoke-Sign([string]$file) {
     if (-not $signWith) { return }
     $cmd = $signWith.Replace('{file}', $file)
-    & cmd.exe /d /s /c "`"$cmd`""
-    if ($LASTEXITCODE -ne 0) { throw "signing $file failed (exit code $LASTEXITCODE)" }
+    # cmd.exe gets the command line exactly as written here. Called with "&", Windows PowerShell puts quotes of its
+    # own around an argument with a space outside quotes (signtool's path under Program Files), and cmd.exe then
+    # finds no program: '""C:\Program' is not recognized.
+    $run = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /s /c `"$cmd`"" -NoNewWindow -Wait -PassThru
+    if ($run.ExitCode -ne 0) { throw "signing $file failed (exit code $($run.ExitCode))" }
     $sig = Get-AuthenticodeSignature $file
     if ($sig.Status -ne 'Valid') { throw "signing $file failed: the signature is $($sig.Status) ($($sig.StatusMessage))" }
     if (-not $sig.TimeStamperCertificate) { throw "signing $file failed: the signature has no timestamp" }
