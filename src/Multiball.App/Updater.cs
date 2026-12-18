@@ -72,7 +72,7 @@ static class Updater
     /// <summary>Every frame on the wheel. True: an update was switched in and the app must restart now.</summary>
     public static bool Tick(double now, Func<double, bool> idleFor)
     {
-        if (!_confirmed && now > ConfirmAfterSeconds) { _confirmed = true; Confirm(); }
+        if (!_confirmed && now > ConfirmAfterSeconds) { _confirmed = true; Confirm(); if (!Unhealthy) MoveToFixedFolder(); }
         if (Unhealthy) return false;
         if (_appDir == null || Ring() == "off") return false;
         if (Ready == null && !Checking && now >= _nextCheck)
@@ -88,6 +88,25 @@ static class Updater
     }
 
     // ------------------------------------------------------------------ after a start
+
+    /// <summary>
+    /// Once a minute on the wheel went fine: an install from before the fixed folder gets one (see AppFolder), so the
+    /// next start and every update after it run from the same path. Files earlier updates set aside go too.
+    /// </summary>
+    static void MoveToFixedFolder()
+    {
+        if (_appDir == null) return;
+        try
+        {
+            if (AppFolder.IsLink(_appDir))
+            {
+                AppFolder.ConvertLink(_appDir);
+                Log.Info($"updates: the program now runs from the fixed folder {AppFolder.Current(_appDir)}");
+            }
+            if (AppFolder.CleanUp(_appDir) is > 0 and var n) Log.Info($"updates: removed {n} file(s) set aside by the last update");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"updates: fixed program folder not made yet: {e.Message}"); }
+    }
 
     /// <summary>This version is up and fine: an update that installed it is done, and old versions can go.</summary>
     static void Confirm()
@@ -108,11 +127,13 @@ static class Updater
         try { state.Save(_folder); } catch (IOException e) { Log.Warn($"update state not saved: {e.Message}"); }
         Log.Info($"update to {p.Version} is working (was {p.Previous})");
         Message = $"Updated to {p.Version} on {p.AtUtc.ToLocalTime():g}";
-        // Keep this version and the one before it (for a rollback); older ones go.
+        // Only this version's folder stays (the source for going back if the next update fails); older ones go. While
+        // app\current is still a junction the version before is kept too, as before.
+        bool link = AppFolder.IsLink(_appDir);
         foreach (var dir in Directory.GetDirectories(_appDir))
         {
             var name = Path.GetFileName(dir);
-            if (name.Equals("current", StringComparison.OrdinalIgnoreCase) || name == p.Version || name == p.Previous) continue;
+            if (name.Equals("current", StringComparison.OrdinalIgnoreCase) || name == p.Version || (link && name == p.Previous)) continue;
             if (!Version.TryParse(name.Replace(".installing", ""), out _)) continue;
             try { Directory.Delete(dir, recursive: true); Log.Info($"removed the old version {name}"); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info($"old version {name} kept for now ({e.Message})"); }
@@ -271,20 +292,20 @@ static class Updater
         var version = Ready!;
         Ready = null;
         var target = Path.Combine(_appDir!, version);
-        var previous = Junction.Resolve(Commands.CurrentDir(_folder));
-        if (!Directory.Exists(target) || previous == null) { Message = $"{version} is gone from {_appDir}"; return false; }
+        var previous = AppFolder.Active(_appDir!);
+        if (!Directory.Exists(target) || previous == null || !Directory.Exists(previous)) { Message = $"{version} or the running version is gone from {_appDir}"; return false; }
         var state = UpdateState.Load(_folder);
         state.Pending = new PendingUpdate(version, Path.GetFileName(previous), DateTime.UtcNow);
         try
         {
             state.Save(_folder);
-            Junction.Set(Commands.CurrentDir(_folder), target);
+            AppFolder.Activate(_appDir!, target); // app\current now holds the new version's files: same path, so Windows asks nothing again
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error($"updates: could not switch to {version}: {e.Message}");
             state.Pending = null;
-            try { state.Save(_folder); if (Junction.Resolve(Commands.CurrentDir(_folder)) == null) Junction.Set(Commands.CurrentDir(_folder), previous); } catch { }
+            try { state.Save(_folder); AppFolder.Activate(_appDir!, previous); } catch (Exception back) { Log.Error($"updates: could not switch back to {Path.GetFileName(previous)}: {back.Message}"); }
             Message = $"Could not install {version}: {e.Message}";
             return false;
         }

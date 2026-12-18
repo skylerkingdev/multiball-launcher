@@ -1,0 +1,131 @@
+using System.Runtime.InteropServices;
+using Multiball.Platform;
+
+namespace Multiball.Tests;
+
+public class AppFolderTests : IDisposable
+{
+    readonly string _app = Path.Combine(Path.GetTempPath(), "mb-appfolder-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public AppFolderTests() => Directory.CreateDirectory(_app);
+    public void Dispose() { try { Directory.Delete(_app, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+
+    string Version(string v, params (string Name, string Text)[] files)
+    {
+        var dir = Path.Combine(_app, v);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "multiball.exe"), "exe " + v);
+        foreach (var (name, text) in files)
+        {
+            var p = Path.Combine(dir, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllText(p, text);
+        }
+        return dir;
+    }
+
+    string Cur(string rel) => Path.Combine(AppFolder.Current(_app), rel);
+
+    [Fact]
+    public void SwitchesFilesInTheSameFolder()
+    {
+        var a = Version("1.0.0", ("same.dll", "x"), ("old.dll", "gone"), ("sub/a.txt", "1"));
+        var b = Version("1.0.1", ("same.dll", "x"), ("new.dll", "n"), ("sub/a.txt", "2"));
+        File.SetLastWriteTimeUtc(Path.Combine(b, "same.dll"), File.GetLastWriteTimeUtc(Path.Combine(a, "same.dll")));
+
+        AppFolder.Activate(_app, a);
+        Assert.Equal(a, AppFolder.Active(_app));
+        Assert.False(AppFolder.IsLink(_app));
+        AppFolder.Activate(_app, b);
+
+        Assert.Equal(b, AppFolder.Active(_app));
+        Assert.Equal("exe 1.0.1", File.ReadAllText(Cur("multiball.exe")));
+        Assert.Equal("2", File.ReadAllText(Cur("sub/a.txt")));
+        Assert.True(File.Exists(Cur("new.dll")));
+        Assert.False(File.Exists(Cur("old.dll")));
+        Assert.True(File.Exists(Path.Combine(a, "old.dll"))); // the version folder itself is untouched
+
+        AppFolder.Activate(_app, a); // a rollback is the same switch
+        Assert.Equal("exe 1.0.0", File.ReadAllText(Cur("multiball.exe")));
+        Assert.False(File.Exists(Cur("new.dll")));
+    }
+
+    [Fact]
+    public void FilesInUseAreSetAsideThenCleanedUp()
+    {
+        var sys = Path.Combine(Environment.SystemDirectory, "version.dll");
+        var a = Version("1.0.0");
+        var b = Version("1.0.1");
+        File.Copy(sys, Path.Combine(a, "lib.dll"));
+        File.WriteAllText(Path.Combine(b, "lib.dll"), "new");
+        AppFolder.Activate(_app, a);
+
+        var loaded = NativeLibrary.Load(Cur("lib.dll")); // like the running app's own libraries: cannot be deleted, can be renamed
+        try
+        {
+            AppFolder.Activate(_app, b);
+            Assert.Equal("new", File.ReadAllText(Cur("lib.dll")));
+            Assert.Single(Directory.GetFiles(AppFolder.Current(_app), "lib.dll.mbold-*"));
+            Assert.Equal(0, AppFolder.CleanUp(_app)); // still loaded
+        }
+        finally { NativeLibrary.Free(loaded); }
+        Assert.Equal(1, AppFolder.CleanUp(_app));
+        Assert.Empty(Directory.GetFiles(AppFolder.Current(_app), "*.mbold-*"));
+    }
+
+    [Fact]
+    public void AnOldJunctionBecomesAFolder()
+    {
+        var a = Version("1.0.0", ("lib.dll", "a"));
+        Junction.Set(AppFolder.Current(_app), a);
+        Assert.True(AppFolder.IsLink(_app));
+        Assert.Equal(a, AppFolder.Active(_app));
+
+        AppFolder.ConvertLink(_app);
+
+        Assert.False(AppFolder.IsLink(_app));
+        Assert.Equal(a, AppFolder.Active(_app));
+        Assert.Equal("a", File.ReadAllText(Cur("lib.dll")));
+        Assert.True(File.Exists(Path.Combine(a, "lib.dll"))); // the version folder was not emptied through the link
+    }
+
+    [Fact]
+    public void ARunningProgramSurvivesTheConversionAndAnUpdate()
+    {
+        var a = Version("1.0.0");
+        var b = Version("1.0.1");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), Path.Combine(a, "multiball.exe"), overwrite: true);
+        Junction.Set(AppFolder.Current(_app), a);
+        System.Diagnostics.Process Run() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Cur("multiball.exe"), "-n 30 127.0.0.1")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, WorkingDirectory = AppFolder.Current(_app) })!;
+        using var old = Run();
+        Thread.Sleep(300);
+        AppFolder.ConvertLink(_app); // the supervisor's case: running through the junction while it goes
+        using var p = Run();
+        try
+        {
+            Thread.Sleep(300);
+            AppFolder.Activate(_app, b);  // an update while a program runs from the fixed folder: its exe is set aside
+            Assert.False(old.HasExited);
+            Assert.False(p.HasExited);
+            Assert.Equal("exe 1.0.1", File.ReadAllText(Cur("multiball.exe")));
+            Assert.Equal(0, AppFolder.CleanUp(_app)); // still running
+        }
+        finally { foreach (var x in new[] { old, p }) { x.Kill(); x.WaitForExit(5000); } }
+        Assert.Equal(1, AppFolder.CleanUp(_app));
+    }
+
+    [Fact]
+    public void AnUpdateFromAJunctionLeavesTheOldVersionAlone()
+    {
+        var a = Version("1.0.0", ("lib.dll", "a"));
+        var b = Version("1.0.1", ("lib.dll", "b"));
+        Junction.Set(AppFolder.Current(_app), a);
+
+        AppFolder.Activate(_app, b);
+
+        Assert.False(AppFolder.IsLink(_app));
+        Assert.Equal("b", File.ReadAllText(Cur("lib.dll")));
+        Assert.Equal("a", File.ReadAllText(Path.Combine(a, "lib.dll")));
+    }
+}

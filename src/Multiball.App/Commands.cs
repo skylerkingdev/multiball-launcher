@@ -109,8 +109,9 @@ static class Commands
     static int InstallFrom(DataFolder f, string source, bool autostart, bool start, bool desktopIcon = true)
     {
         var target = Path.Combine(AppDir(f), Version);
-        bool fromInstalled = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)
-                             || string.Equals(Junction.Resolve(CurrentDir(f)), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
+        bool Is(string? a, string b) => a != null && string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        bool fromCurrent = Is(source, CurrentDir(f));
+        bool fromInstalled = fromCurrent || Is(source, target) || Is(AppFolder.Active(AppDir(f)), source);
 
         if (!StopAll()) { Log.Error("Multiball Launcher is busy (a game is running): try again when it is back on the wheel"); return 1; }
         if (!fromInstalled)
@@ -123,7 +124,8 @@ static class Commands
             Directory.Move(temp, target);
             Log.Info($"copied version {Version} to {target}");
         }
-        Junction.Set(CurrentDir(f), target);
+        // The program runs from app\current, a fixed folder (see AppFolder); app\<version> stays as the copy to go back to.
+        if (!fromCurrent) { AppFolder.Activate(AppDir(f), target); AppFolder.CleanUp(AppDir(f)); }
         var watch = Path.Combine(CurrentDir(f), "multiball-watch.exe");
         MakeShortcuts(f, autostart, desktopIcon);
         RegisterApp(f, Version);
@@ -150,7 +152,7 @@ static class Commands
                 Log.Warn($"run uninstall from a copy outside {AppDir(f)} to remove the program files (this one is running from there)");
             else
             {
-                if (Directory.Exists(CurrentDir(f))) Directory.Delete(CurrentDir(f)); // the junction only, not its target
+                if (AppFolder.IsLink(AppDir(f))) Directory.Delete(CurrentDir(f)); // an older install's junction: the link only
                 Directory.Delete(AppDir(f), recursive: true);
                 Log.Info($"removed {AppDir(f)}");
             }
@@ -161,7 +163,7 @@ static class Commands
 
     static int Status(DataFolder f)
     {
-        var current = Junction.Resolve(CurrentDir(f));
+        var current = AppFolder.Active(AppDir(f));
         Console.WriteLine($"installed:      {(current != null ? Path.GetFileName(current) + "  (" + current + ")" : "no")}");
         Console.WriteLine($"this copy:      {Version}  ({AppContext.BaseDirectory.TrimEnd('\\')})");
         Console.WriteLine($"running:        app {(Instance.IsRunning(Instance.AppMutex) ? "yes" : "no")}, supervisor {(Instance.IsRunning(Instance.WatchMutex) ? "yes" : "no")}");

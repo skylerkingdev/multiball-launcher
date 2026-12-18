@@ -134,17 +134,16 @@ static class Program
             var state = UpdateState.Load(_folder);
             if (state.Pending is not { } p) return false;
             var appDir = Path.Combine(_folder.Root, "app");
-            var current = Path.Combine(appDir, "current");
             var previous = Path.Combine(appDir, p.Previous);
-            var running = Junction.Resolve(current);
-            if (running == null || !Path.GetFileName(running).Equals(p.Version, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(previous))
+            var running = AppFolder.Active(appDir);
+            if (running == null || !Path.GetFileName(running).Equals(p.Version, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(previous, "multiball.exe")))
             {
                 Log.Warn($"update {p.Version} unconfirmed but no way back to {p.Previous}; ignoring it");
                 state.Pending = null;
                 state.Save(_folder);
                 return false;
             }
-            Junction.Set(current, previous);
+            AppFolder.Activate(appDir, previous); // app\current holds the version before again (this supervisor's own files are set aside)
             if (!state.Refused.Contains(p.Version)) state.Refused.Add(p.Version);
             state.Pending = null;
             state.LastProblem = $"The update to {p.Version} {what}; Multiball Launcher went back to {p.Previous} and will not install {p.Version} again.";

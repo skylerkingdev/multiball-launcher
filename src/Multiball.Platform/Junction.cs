@@ -3,8 +3,9 @@ using System.Diagnostics;
 namespace Multiball.Platform;
 
 /// <summary>
-/// app\current is a directory junction to the installed version's folder (app\&lt;version&gt;). A junction needs no admin
-/// rights (unlike a symbolic link), and replacing it is one quick step, so an update or a rollback is a switch.
+/// Directory junctions (no admin rights needed). Installs before the fixed program folder had app\current as a junction
+/// to app\&lt;version&gt;; AppFolder now keeps a real folder there and uses this only to put a junction back if
+/// turning one into a folder fails.
 /// </summary>
 public static class Junction
 {
