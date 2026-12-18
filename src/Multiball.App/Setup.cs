@@ -297,6 +297,15 @@ static partial class Program
         var dto = plan.Dto;
         var moves = plan.Moves.Where(m => m.Destination != null).ToList();
         int archived = 0, placed = 0;
+        // The plan was made before this job's turn: another job for the same uploads (a second device, two setups
+        // that waited for a game) may have placed them meanwhile. Then nothing is archived or moved, or the files it
+        // just placed would go to the archive.
+        var gone = moves.Where(m => !File.Exists(m.Item.Path)).Select(m => m.Item.Name).ToList();
+        if (gone.Count > 0)
+        {
+            Log.Warn($"placing files for {dto.Name}: {gone.Count} upload(s) already gone ({string.Join(", ", gone)}); nothing moved");
+            return new("These files were already placed (or removed) by another request; nothing was changed.", 0, 0, false);
+        }
         try
         {
             var replaced = moves.Select(m => m.Destination!).Where(File.Exists).ToList();
