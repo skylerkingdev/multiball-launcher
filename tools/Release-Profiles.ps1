@@ -54,9 +54,7 @@ if ($Feed) {
 }
 
 if ($GitHub) {
-    $cred = "protocol=https`nhost=github.com`n`n" | & $git credential fill
-    $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
-    if (-not $token) { throw 'no GitHub sign-in found for git' }
+    $token = & (Join-Path $PSScriptRoot 'Get-GitHubToken.ps1') $git
     $repo = 'skylerkingdev/multiball-launcher'
     $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'multiball-release' }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
