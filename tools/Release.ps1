@@ -33,6 +33,11 @@ function Get-ReleaseIntro([string]$repo, [string]$version) {
         "- ``multiball-release.json``: the signature installed copies check before updating.`n" +
         "- Source code: for developers.`n`n</details>`n`n## What changed`n"
 }
+function Get-AssetLabel([string]$name) {
+    if ($name -like '*.exe') { return "$name (setup: recommended)" }
+    if ($name -like '*.zip') { return "$name (portable: no install)" }
+    return "$name (update signature)"
+}
 $root = Split-Path $PSScriptRoot -Parent
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe' }
@@ -94,7 +99,9 @@ if ($GitHub) {
     foreach ($file in $setup, $zip, $manifest) {
         $name = Split-Path $file -Leaf
         $type = if ($name -like '*.zip') { 'application/zip' } elseif ($name -like '*.exe') { 'application/vnd.microsoft.portable-executable' } else { 'application/json' }
-        $url = $rel.upload_url -replace '\{.*\}$', "?name=$name"
+        # The label is what the release page shows; the file name stays, since installed copies look for multiball-<version>.zip.
+        $label = Get-AssetLabel $name
+        $url = $rel.upload_url -replace '\{.*\}$', "?name=$name&label=$([uri]::EscapeDataString($label))"
         Invoke-RestMethod -Method Post -Uri $url -Headers $h -InFile $file -ContentType $type | Out-Null
         Write-Host "uploaded $name"
     }
