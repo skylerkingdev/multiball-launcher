@@ -43,7 +43,7 @@ SolidCompression=yes
 CloseApplications=no
 
 [Messages]
-WelcomeLabel2=This sets up Multiball Launcher [ver] for your Windows user: no administrator rights needed.%n%nYour games, pictures and settings are kept if it is already installed.
+WelcomeLabel2=This sets up Multiball Launcher {#AppVersion} for your Windows user: no administrator rights needed.%n%nYour games, pictures and settings are kept if it is already installed.
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{tmp}\multiball"; Flags: recursesubdirs ignoreversion deleteafterinstall
@@ -88,15 +88,53 @@ begin
   if not OptionsPage.Values[1] then Result := Result + ' --no-desktop-icon';
 end;
 
+function WatchExe: String;
+begin
+  Result := ExpandConstant('{localappdata}\Multiball\app\current\multiball-watch.exe');
+end;
+
+function Installed: Boolean;
+begin
+  Result := FileExists(WatchExe);
+end;
+
+{ The install command's errors (the last ERROR lines of the newest Multiball log), for the message. }
+function LogErrors: String;
+var
+  Logs: TFindRec;
+  Newest: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  Newest := '';
+  if FindFirst(ExpandConstant('{localappdata}\Multiball\logs\multiball-*.log'), Logs) then
+  begin
+    repeat
+      if CompareText(Logs.Name, Newest) > 0 then Newest := Logs.Name;
+    until not FindNext(Logs);
+    FindClose(Logs);
+  end;
+  if (Newest = '') or not LoadStringsFromFile(ExpandConstant('{localappdata}\Multiball\logs\') + Newest, Lines) then Exit;
+  for I := GetArrayLength(Lines) - 1 downto 0 do
+    if (Pos('ERROR', Lines[I]) > 0) and (Length(Result) < 600) then
+      Result := Lines[I] + #13#10 + Result
+    else if (Length(Result) > 0) and (GetArrayLength(Lines) - I > 40) then Break;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
+  Started: Boolean;
+  Why: String;
 begin
   if CurStep <> ssPostInstall then Exit;
   WizardForm.StatusLabel.Caption := 'Installing Multiball Launcher...';
-  if not Exec(ExpandConstant('{tmp}\multiball\multiball.exe'), InstallArgs, ExpandConstant('{tmp}\multiball'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    MsgBox('Multiball Launcher could not be installed (code ' + IntToStr(Code) + ').' + #13#10#13#10 +
-      'If a game is running, close it and run the setup again. The log is in ' +
+  Started := Exec(ExpandConstant('{tmp}\multiball\multiball.exe'), InstallArgs, ExpandConstant('{tmp}\multiball'), SW_HIDE, ewWaitUntilTerminated, Code);
+  if Started then Why := 'code ' + IntToStr(Code) else Why := SysErrorMessage(Code);
+  if not Started or (Code <> 0) or not Installed then
+    MsgBox('Multiball Launcher could not be installed (' + Why + ').' + #13#10#13#10 + LogErrors + #13#10 +
+      'If a game is running, close it and run the setup again. The full log is in ' +
       ExpandConstant('{localappdata}\Multiball\logs') + '.', mbError, MB_OK);
 end;
 
@@ -106,4 +144,4 @@ begin
 end;
 
 [Run]
-Filename: "{localappdata}\Multiball\app\current\multiball-watch.exe"; Parameters: "{code:ModeArg}"; WorkingDir: "{localappdata}\Multiball\app\current"; Description: "Start Multiball Launcher"; Flags: postinstall nowait skipifsilent
+Filename: "{localappdata}\Multiball\app\current\multiball-watch.exe"; Parameters: "{code:ModeArg}"; WorkingDir: "{localappdata}\Multiball\app\current"; Description: "Start Multiball Launcher"; Flags: postinstall nowait skipifsilent; Check: Installed
