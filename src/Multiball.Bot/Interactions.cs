@@ -105,7 +105,7 @@ public static class Interactions
                 "• Hold **Exit** on the wheel for the System menu: volume, pictures, settings, power.\n\n" +
                 "**In this channel**\n" +
                 "• New versions, with what changed.\n" +
-                "• New games and tables Multiball Launcher can add by itself.",
+                "• Changes to the built-in game profiles: new games, and new tables for them.",
             ["url"] = $"https://github.com/{options.Repo}",
         }),
         ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() },
