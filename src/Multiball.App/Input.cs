@@ -4,7 +4,14 @@ using static SDL.SDL3;
 namespace Multiball.App;
 
 /// <summary>Cabinet buttons. Defaults follow VPX's keys; desktop keys (arrows, Enter, Backspace) and gamepads work too.</summary>
-enum Act { Left, Right, PrevPage, NextPage, Start, Exit }
+enum Act
+{
+    Left, Right, PrevPage, NextPage, Start, Exit,
+    /// <summary>Directions (d-pad, arrow keys): up and down move in the menus (vertical lists); on the wheel they page.</summary>
+    Up, Down,
+    /// <summary>Opens the System menu with a tap (a gamepad's Menu button).</summary>
+    Menu,
+}
 
 enum Gesture
 {
@@ -27,11 +34,12 @@ enum Gesture
 sealed class Input
 {
     readonly Dictionary<string, Act> _map = new(StringComparer.OrdinalIgnoreCase);
-    readonly bool[] _down = new bool[6];
-    readonly double[] _downAt = new double[6];
-    readonly double[] _nextRepeat = new double[6];
-    readonly bool[] _holdFired = new bool[6];
-    readonly bool[] _swallowed = new bool[6];
+    static readonly int Acts = Enum.GetValues<Act>().Length;
+    readonly bool[] _down = new bool[Acts];
+    readonly double[] _downAt = new double[Acts];
+    readonly double[] _nextRepeat = new double[Acts];
+    readonly bool[] _holdFired = new bool[Acts];
+    readonly bool[] _swallowed = new bool[Acts];
     /// <summary>Inputs now down, by name (several inputs can make the same button).</summary>
     readonly HashSet<string> _held = new(StringComparer.OrdinalIgnoreCase);
     public readonly List<(Act Act, Gesture Gesture)> Events = new();
@@ -64,11 +72,38 @@ sealed class Input
     {
         ["Left"] = new() { "Left Shift", "Left" },
         ["Right"] = new() { "Right Shift", "Right" },
-        ["PrevPage"] = new() { "Left Ctrl", "Up", "PageUp" },
-        ["NextPage"] = new() { "Right Ctrl", "Down", "PageDown" },
+        ["PrevPage"] = new() { "Left Ctrl", "PageUp" },
+        ["NextPage"] = new() { "Right Ctrl", "PageDown" },
         ["Start"] = new() { "1", "Return" },
         ["Exit"] = new() { "Escape", "Backspace" },
+        ["Up"] = new() { "Up" },
+        ["Down"] = new() { "Down" },
     };
+
+    /// <summary>Buttons that must keep at least one key or controller button (the cabinet is unusable without them).</summary>
+    public static bool Required(Act a) => a is Act.Left or Act.Right or Act.Start or Act.Exit;
+
+    /// <summary>
+    /// Settings from before Up, Down and Menu existed (0.9.20 and older) had the arrow keys and d-pad on the page
+    /// buttons and the gamepad's Start/Menu on Start: move them. True if anything changed.
+    /// </summary>
+    public static bool Migrate(Dictionary<string, List<string>> keys, Dictionary<string, List<string>> pad)
+    {
+        bool changed = false;
+        void Move(Dictionary<string, List<string>> set, string from, string name, string to)
+        {
+            if (set.ContainsKey(to) || !set.TryGetValue(from, out var list)) return;
+            set[to] = new();
+            if (list.RemoveAll(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) > 0) set[to].Add(name);
+            changed = true;
+        }
+        Move(keys, "PrevPage", "Up", "Up");
+        Move(keys, "NextPage", "Down", "Down");
+        Move(pad, "PrevPage", "Pad dpup", "Up");
+        Move(pad, "NextPage", "Pad dpdown", "Down");
+        Move(pad, "Start", "Pad start", "Menu");
+        return changed;
+    }
 
     /// <summary>
     /// Gamepads (Xbox, PlayStation, Switch, and cabinet boards that present as one). Buttons and d-pad only: on a cabinet
@@ -78,10 +113,13 @@ sealed class Input
     {
         ["Left"] = new() { "Pad leftshoulder", "Pad dpleft" },
         ["Right"] = new() { "Pad rightshoulder", "Pad dpright" },
-        ["PrevPage"] = new() { "Pad dpup" },
-        ["NextPage"] = new() { "Pad dpdown" },
-        ["Start"] = new() { "Pad a", "Pad start" },
+        ["PrevPage"] = new(),
+        ["NextPage"] = new(),
+        ["Start"] = new() { "Pad a" },
         ["Exit"] = new() { "Pad b", "Pad back" },
+        ["Up"] = new() { "Pad dpup" },
+        ["Down"] = new() { "Pad dpdown" },
+        ["Menu"] = new() { "Pad start" },
     };
 
     /// <summary>Plain names for the buttons, for menus and the companion.</summary>
@@ -92,7 +130,10 @@ sealed class Input
         Act.PrevPage => "Left magna save (page up)",
         Act.NextPage => "Right magna save (page down)",
         Act.Start => "Start (play; hold: options)",
-        _ => "Exit (back; hold: System menu)",
+        Act.Exit => "Exit (back; hold: System menu)",
+        Act.Up => "Up (menus: up; wheel: page up)",
+        Act.Down => "Down (menus: down; wheel: page down)",
+        _ => "Menu (System menu)",
     };
 
     /// <summary>An input name for people: "Gamepad left bumper", "Controller button 3", "Left Shift".</summary>
@@ -121,7 +162,7 @@ sealed class Input
         };
     }
 
-    static bool Repeats(Act a) => a is Act.Left or Act.Right or Act.PrevPage or Act.NextPage;
+    static bool Repeats(Act a) => a is Act.Left or Act.Right or Act.PrevPage or Act.NextPage or Act.Up or Act.Down;
 
     public void Key(SDL_Scancode sc, bool down, double now)
     {

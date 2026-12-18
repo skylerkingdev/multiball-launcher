@@ -104,7 +104,7 @@ static partial class Program
         foreach (var other in Enum.GetValues<Act>().Where(x => x != a))
             if (Bindings(other).Contains(name, StringComparer.OrdinalIgnoreCase))
             {
-                if (Bindings(other).Count == 1) return $"{Input.Pretty(name)} is the only button for {Input.ActName(other)}: add another one to that first";
+                if (Bindings(other).Count == 1 && Input.Required(other)) return $"{Input.Pretty(name)} is the only button for {Input.ActName(other)}: add another one to that first";
                 Remove(other, name);
             }
         var set = Input.IsPadName(name) ? _settings.Pad : _settings.Keys;
@@ -117,7 +117,7 @@ static partial class Program
     public static string? RemoveBinding(Act a, string name)
     {
         if (!Bindings(a).Contains(name, StringComparer.OrdinalIgnoreCase)) return "That button has no such input.";
-        if (Bindings(a).Count == 1) return $"{Input.ActName(a)} needs at least one key or button.";
+        if (Bindings(a).Count == 1 && Input.Required(a)) return $"{Input.ActName(a)} needs at least one key or button.";
         Remove(a, name);
         SaveControls($"{name} removed from {a}");
         return null;

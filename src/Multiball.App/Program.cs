@@ -201,6 +201,11 @@ unsafe static partial class Program
         _helpers = new HelperRunner(_platform);
         _launcher.StateChanged += OnLaunchState;
         _launcher.Ended += OnLaunchEnded;
+        if (Input.Migrate(_settings.Keys, _settings.Pad))
+        {
+            AppSettingsStore.Save(_folder, _settings);
+            Log.Info("controls: arrow keys and d-pad up/down now move in menus; the gamepad's Menu button opens the System menu");
+        }
         _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = _settings.HoldSeconds };
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
         _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
@@ -486,6 +491,16 @@ unsafe static partial class Program
                 if (!(_menus.Count > 0 && _menus[0].Title == "System")) { _menus.Clear(); OpenSystemMenu(); }
                 continue;
             }
+            if (act == Act.Menu)
+            {
+                // A gamepad's Menu button: the System menu, or closes the menus when one is open.
+                if (g == Gesture.Tap) { if (_menus.Count > 0) _menus.Clear(); else OpenSystemMenu(); }
+                continue;
+            }
+            // Up and down move in the menus (vertical lists); on the wheel (horizontal) they page.
+            bool menuShown = _menus.Count > 0 || _view is View.Collections or View.Kinds;
+            if (act == Act.Up) act = menuShown ? Act.Left : Act.PrevPage;
+            else if (act == Act.Down) act = menuShown ? Act.Right : Act.NextPage;
             if (_menus.Count > 0) MenuInput(_menus[^1], act, g);
             else if (_view is View.Collections or View.Kinds) MenuLevelInput(act, g);
             else WheelInput(act, g);
