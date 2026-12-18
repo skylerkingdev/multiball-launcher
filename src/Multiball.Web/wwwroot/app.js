@@ -25,7 +25,8 @@ if (/^#pair=/.test(location.hash)) history.replaceState(null, '', location.pathn
 // ---------------------------------------------------------------- server
 
 async function api(method, path, body) {
-  const opt = { method, headers: { 'X-Multiball': '1' }, credentials: 'same-origin' };
+  // no-store: answers describe this PC right now (what is installed, what is running), never a cached copy.
+  const opt = { method, headers: { 'X-Multiball': '1' }, credentials: 'same-origin', cache: 'no-store' };
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const r = await fetch(path, opt);
   if (r.status === 401) { S.me = { paired: false }; renderPair(); throw new Error('not paired'); }

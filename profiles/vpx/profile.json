@@ -1,7 +1,7 @@
 {
     "id":  "vpx",
     "name":  "Visual Pinball X",
-    "description":  "Visual Pinball X 10.8 and later. Every .vpx file in the tables folder is a table; tables in their own folders work as they are.",
+    "description":  "Visual Pinball X 10.9. Every .vpx file in the tables folder is a table. Each table's files go in its own folder, as 10.9 expects: the ROM in pinmame\\roms, saves in pinmame\\nvram, colors in serum or pinmame\\altcolor.",
     "fields":  [
                    {
                        "id":  "Program",
@@ -13,12 +13,6 @@
                        "id":  "Tables",
                        "label":  "Tables folder",
                        "default":  "C:\\vPinball\\VisualPinball\\Tables",
-                       "kind":  "folder"
-                   },
-                   {
-                       "id":  "VPinMAME",
-                       "label":  "VPinMAME folder (ROMs, colors, saves)",
-                       "default":  "C:\\vPinball\\VPinMAME",
                        "kind":  "folder"
                    },
                    {
@@ -70,15 +64,19 @@
                                    },
                                    {
                                        "pattern":  "*.zip",
-                                       "target":  "%VPinMAME%\\roms"
-                                   },
-                                   {
-                                       "pattern":  "*.cRZ;*.cROM;*.pal;*.pac;*.vni",
-                                       "target":  "%VPinMAME%\\altcolor\\{Rom}"
+                                       "target":  "{GameFolder}\\pinmame\\roms"
                                    },
                                    {
                                        "pattern":  "*.nv",
-                                       "target":  "%VPinMAME%\\nvram"
+                                       "target":  "{GameFolder}\\pinmame\\nvram"
+                                   },
+                                   {
+                                       "pattern":  "*.cRZ;*.cROM",
+                                       "target":  "{GameFolder}\\serum\\{Rom}"
+                                   },
+                                   {
+                                       "pattern":  "*.pal;*.pac;*.vni",
+                                       "target":  "{GameFolder}\\pinmame\\altcolor\\{Rom}"
                                    }
                                ]
              },

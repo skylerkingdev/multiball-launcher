@@ -280,9 +280,10 @@ to choose between goes straight to the kinds, and the magna saves skip such kind
 - **Placement rules** are data on each list (`placement`: file name patterns, `;`-separated, to a folder that may use
   `{GameFolder}`, `{Rom}`, `{Name}` and the game's values; an empty folder means "leave out"). The game file itself
   (the list's source pattern) always goes to its own folder `<chosen folder>\<file name>\`. A list whose recipe runs
-  `VPinballX*` gets starting rules once: table extras (`*.directb2s`, `*.vbs`, `*.ini`, …) next to the table, and,
-  when VPX's `VPinballX.ini` names `PinMAMEPath`, `*.zip` to its `roms`, colour files (`*.cRZ`, `*.cROM`, `*.pal`,
-  `*.pac`, `*.vni`) to `altcolor\{Rom}` and `*.nv` to `nvram`. A file no rule covers is asked about once; the
+  `VPinballX*` gets starting rules once: table extras (`*.directb2s`, `*.vbs`, `*.ini`, …) next to the table. The
+  VPX profile files the rest in VPX 10.9's per-table layout (docs/FileLayout.md in the vpinball repo): `*.zip` to
+  `{GameFolder}\pinmame\roms`, `*.nv` to `pinmame\nvram`, Serum colours (`*.cRZ`, `*.cROM`) to `serum\{Rom}`, other
+  colour files to `pinmame\altcolor\{Rom}`. A file no rule covers is asked about once; the
   answer becomes a rule (editable on the Lists page).
 - **New game from files**: name, maker and year come from the file name (`Name (Maker Year)`), the ROM from the
   table's script (`cGameName`, read from the `.vbs` or straight from the `.vpx`) or a single ROM zip. A zip that
