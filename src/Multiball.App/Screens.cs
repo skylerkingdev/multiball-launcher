@@ -50,6 +50,7 @@ unsafe sealed class Screen
 
     public void UpdateSize()
     {
+        if (Renderer == null) return;
         int w, h;
         SDL_GetCurrentRenderOutputSize(Renderer, &w, &h);
         OutW = w; OutH = h;
@@ -80,6 +81,7 @@ unsafe sealed class Screen
 
     public void Black()
     {
+        if (Renderer == null) return;
         SDL_SetRenderTarget(Renderer, null);
         SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);
         SDL_RenderClear(Renderer);
@@ -132,9 +134,35 @@ unsafe sealed class Screen
         UpdateSize();
     }
 
+    /// <summary>
+    /// A game is running: give back all our video memory (pictures, canvas, the renderer and its swap chain).
+    /// Nothing is drawn until CreateRenderer, when the game has ended.
+    /// </summary>
+    public long ReleaseRenderer()
+    {
+        if (Renderer == null) return 0;
+        long bytes = TextureBytes + (long)CanvasW * CanvasH * 4;
+        ImageLoader.DropAll(this);
+        if (Canvas != null) { SDL_DestroyTexture(Canvas); Canvas = null; }
+        SDL_DestroyRenderer(Renderer);
+        Renderer = null;
+        return bytes;
+    }
+
+    /// <summary>The renderer again after ReleaseRenderer (does nothing if it was never released).</summary>
+    public void CreateRenderer()
+    {
+        if (Renderer != null) return;
+        Renderer = SDL_CreateRenderer(Window, (Utf8String)null);
+        if (Renderer == null) throw new Exception("SDL_CreateRenderer: " + SDL_GetError());
+        SDL_SetRenderVSync(Renderer, Role == Role.Playfield ? 1 : 0);
+        UpdateSize();
+    }
+
     /// <summary>After a GPU device reset or loss: new renderer and canvas; all textures must be made again.</summary>
     public void RecreateRenderer()
     {
+        if (Renderer == null) return; // released while a game runs: made again when it ends
         ImageLoader.DropAll(this);
         if (Canvas != null) { SDL_DestroyTexture(Canvas); Canvas = null; }
         SDL_DestroyRenderer(Renderer);
@@ -206,23 +234,6 @@ unsafe sealed class ImageLoader : IDisposable
         screen.Textures[key] = null;
         _requests.Add((screen, key, make));
         return null;
-    }
-
-    /// <summary>
-    /// Gives back the GPU memory of every cached image not drawn in the last frame (a game is starting: its video
-    /// memory is worth more than our cache). What was on screen stays, so the wheel comes back without a blank frame.
-    /// </summary>
-    public long Trim(Screen screen)
-    {
-        long freed = 0;
-        foreach (var (key, t) in screen.Textures.Where(kv => kv.Value != null && kv.Value.LastUsed < Frame).Select(kv => (kv.Key, kv.Value!)).ToList())
-        {
-            SDL_DestroyTexture(t.Ptr);
-            screen.TextureBytes -= t.Bytes;
-            freed += t.Bytes;
-            screen.Textures.Remove(key);
-        }
-        return freed;
     }
 
     /// <summary>Drops every cached image whose key starts with prefix (e.g. a media file that was replaced).</summary>

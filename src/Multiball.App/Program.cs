@@ -996,8 +996,8 @@ unsafe static partial class Program
     }
 
     /// <summary>
-    /// While a game runs Multiball must cost it nothing: below-normal priority (the game always wins the CPU), and
-    /// memory it no longer needs given back once. Normal priority again when the game ends.
+    /// While a game runs Multiball must cost it nothing: below-normal priority (the game always wins the CPU), no
+    /// video memory at all, and memory it no longer needs given back once. All back when the game ends.
     /// </summary>
     static void StayInBackground(bool on)
     {
@@ -1009,9 +1009,17 @@ unsafe static partial class Program
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Warn($"priority: {e.Message}"); }
         if (on)
         {
-            long freed = _screens.Sum(s => _images.Trim(s));
+            // All our video memory goes back to the game (renderers, swap chains, pictures); made again when it ends.
+            long freed = _screens.Sum(s => s.ReleaseRenderer());
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            Log.Info($"in the background while the game runs ({GC.GetTotalMemory(false) / (1 << 20)} MB managed, {freed >> 20} MB of pictures given back)");
+            Log.Info($"in the background while the game runs ({GC.GetTotalMemory(false) / (1 << 20)} MB managed, renderers released with {freed >> 20} MB of pictures and canvases)");
+        }
+        else
+        {
+            var clock = Stopwatch.StartNew();
+            bool made = false;
+            foreach (var s in _screens) { made |= s.Renderer == null; s.CreateRenderer(); }
+            if (made) Log.Info($"renderers made again in {clock.ElapsedMilliseconds} ms");
         }
     }
 
