@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace Multiball.App;
 
-// System → Utilities: a picture run over the wheel that is open (a game's tables or a playlist). Each table is
+// System → Pictures: a picture run over the wheel that is open (a game's tables or a playlist). Each table is
 // started, its pictures are taken the way an automatic capture takes them, and it is closed; then the next. A run is
 // not play: no play counts, and a table that fails is listed at the end instead of counting towards hiding it.
 static partial class Program
@@ -47,7 +47,7 @@ static partial class Program
         return minutes < 90 ? $"about {minutes} minutes" : $"about {minutes / 60.0:0.#} hours";
     }
 
-    static Menu UtilitiesMenu()
+    static Menu PicturesMenu()
     {
         var (scope, games) = BatchScope();
         var missing = games.Where(MissingPictures).ToList();
@@ -58,16 +58,10 @@ static partial class Program
             new($"Take missing pictures  ({missing.Count} tables)", () => _menus.Add(BatchConfirm(scope, missing, all: false)), canRun && missing.Count > 0),
             new($"Retake all pictures  ({games.Count} tables)", () => _menus.Add(BatchConfirm(scope, games, all: true)), canRun && games.Count > 0),
             new($"Reset pictures  ({have.Count} tables)", () => _menus.Add(ResetConfirm(scope, have)), have.Count > 0),
-            new("Make a report", () =>
-            {
-                try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
-                catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
-                _menus.Clear();
-            }),
             new("Back", null),
         };
-        var m = new Menu("Utilities", items);
-        m.Lines.Add($"Pictures: for the wheel that is open, {scope}.");
+        var m = new Menu("Pictures", items);
+        m.Lines.Add($"For the wheel that is open, {scope}.");
         m.Lines.Add("Open another game or playlist first to work on that one.");
         return m;
     }

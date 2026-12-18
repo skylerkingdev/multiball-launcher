@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Multiball.Core;
@@ -640,24 +640,38 @@ unsafe static partial class Program
 
     static void OpenSystemMenu()
     {
-        var items = new List<MenuItem>
+        // What is used often first (volume, pictures), then what wants a look (upkeep), the set-once things (settings),
+        // and power last. Each submenu is one level: nothing is more than two choices away.
+        _menus.Add(new Menu("System", new List<MenuItem>
         {
             new("Back to the games", () => _menus.Clear()),
             new(() => $"Volume  {VolumeText()}", () => _menus.Add(VolumeMenu()), _platform.GetVolume() != null),
+            new("Pictures", () => _menus.Add(PicturesMenu())),
+            new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())),
+            new("Settings", () => _menus.Add(SettingsMenu())),
+            new("Power", () => _menus.Add(PowerMenu())),
+        }));
+    }
+
+    /// <summary>System → Settings: what is set once (controls, pairing, the mode).</summary>
+    static Menu SettingsMenu()
+    {
+        var items = new List<MenuItem>
+        {
+            new("Controls", () => _menus.Add(ControlsMenu())),
+            new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }),
         };
-        items.Add(new("Pair a phone or computer", () => { _menus.Clear(); PairFromWheel(); }));
-        items.Add(new(() => $"Status and upkeep{UpkeepNote()}", () => _menus.Add(UpkeepMenu())));
-        items.Add(new("Utilities", () => _menus.Add(UtilitiesMenu())));
-        items.Add(new("Controls", () => _menus.Add(ControlsMenu())));
         // Started from a cabinet or desktop shortcut: that shortcut is the mode (the other shortcut is the other mode).
         if (!_modeFromShortcut)
-        items.Add(new(() => $"Mode:  {(_settings.Desktop ? "desktop (a window)" : "cabinet (full screen)")}", () => _menus.Add(Menu.Confirm(
-            _settings.Desktop
-                ? "Switch to cabinet mode? The wheel fills the screens (playfield, backglass, DMD). Multiball Launcher restarts."
-                : "Switch to desktop mode? The wheel becomes a window. Multiball Launcher restarts.",
-            "Switch", () => { _settings.Desktop = !_settings.Desktop; AppSettingsStore.Save(_folder, _settings); RestartSelf($"mode: {(_settings.Desktop ? "desktop" : "cabinet")}"); }))));
-        items.Add(new("Power", () => _menus.Add(PowerMenu())));
-        _menus.Add(new Menu("System", items));
+            items.Add(new(() => $"Mode:  {(_settings.Desktop ? "desktop (a window)" : "cabinet (full screen)")}", () => _menus.Add(Menu.Confirm(
+                _settings.Desktop
+                    ? "Switch to cabinet mode? The wheel fills the screens (playfield, backglass, DMD). Multiball Launcher restarts."
+                    : "Switch to desktop mode? The wheel becomes a window. Multiball Launcher restarts.",
+                "Switch", () => { _settings.Desktop = !_settings.Desktop; AppSettingsStore.Save(_folder, _settings); RestartSelf($"mode: {(_settings.Desktop ? "desktop" : "cabinet")}"); }))));
+        items.Add(new("Back", null));
+        var m = new Menu("Settings", items);
+        m.Lines.Add("Everything else is in the companion (the address is under Status and upkeep).");
+        return m;
     }
 
     /// <summary>What in Status and upkeep wants a look, shown on the System menu so it is not missed.</summary>
@@ -672,13 +686,23 @@ unsafe static partial class Program
 
     static Menu UpkeepMenu()
     {
-        var items = new List<MenuItem> { new("Status", () => _menus.Add(StatusMenu())) };
-        items.Add(new(() => Updater.Ready is { } v ? $"Updates  ({v} is ready)" : "Updates", () => _menus.Add(UpdatesMenu())));
-        items.Add(new(() => _health.NeedsUser > 0 ? $"Health check  ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())));
+        // the status is shown on this menu itself (it used to be one more screen down)
+        var items = new List<MenuItem>
+        {
+            new(() => Updater.Ready is { } v ? $"Updates  ({v} is ready)" : "Updates", () => _menus.Add(UpdatesMenu())),
+            new(() => _health.NeedsUser > 0 ? $"Health check  ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())),
+        };
         var problems = ProblemGames();
         if (problems.Count > 0) items.Add(new($"Games hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
+        items.Add(new("Make a report", () =>
+        {
+            try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
+            catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
+            _menus.Clear();
+        }));
         items.Add(new("Back", null));
-        return new Menu("Status and upkeep", items);
+        var address = CompanionAddress();
+        return new Menu("Status and upkeep", items) { LiveLines = () => StatusLines(address) };
     }
 
     static Menu PowerMenu()
@@ -761,22 +785,16 @@ unsafe static partial class Program
         return m;
     }
 
-    static Menu StatusMenu()
+    /// <summary>The lines at the top of Status and upkeep: version, games, the address, how long it has run.</summary>
+    static IReadOnlyList<string> StatusLines(string address) => new[]
     {
-        var m = new Menu("Status", new[] { new MenuItem("Back", null) });
-        m.Lines.Add($"Multiball Launcher {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
-        m.Lines.Add($"{_lib.Visible().Count} games on the wheel, {_lib.Data.Lists.Count} lists");
-        foreach (var list in _lib.Data.Lists) m.Lines.Add($"  {list.Name}: {_lib.Visible(list.Id).Count}");
-        var ips = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
-            .Select(a => a.Address.ToString());
-        m.Lines.Add($"Address: {string.Join(", ", ips)}");
-        m.Lines.Add($"Running for {TimeSpan.FromSeconds(Now):h\\:mm}, {_fps:0} fps");
-        return m;
-    }
+        $"Multiball Launcher {typeof(Program).Assembly.GetName().Version?.ToString(3)}: " +
+        $"{_lib.Visible().Count} tables in {_lib.Data.Lists.Count} games",
+        $"Companion: {address}",
+        $"Running for {TimeSpan.FromSeconds(Now):h\\:mm}, {_fps:0} fps",
+    };
 
-    /// <summary>System → Status → Updates: what is running and what is coming; check now, or install a ready version now.</summary>
+    /// <summary>System → Status and upkeep → Updates: what is running and what is coming; check now, or install a ready version now.</summary>
     static Menu UpdatesMenu()
     {
         bool can = Updater.Installed && Updater.Ring() != "off";

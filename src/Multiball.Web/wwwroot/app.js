@@ -1012,7 +1012,7 @@ function archiveHtml() {
 }
 
 // A picture run: each table of a game or playlist is started, its pictures taken, and closed (also on the cabinet,
-// System → Utilities).
+// System → Pictures).
 function picturesHtml() {
   const b = S.status.pictures;
   if (!b && S.pictureRunning) S.pictures = null; // a run just ended: new counts

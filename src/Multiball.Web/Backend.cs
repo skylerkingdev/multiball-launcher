@@ -51,7 +51,7 @@ public interface ICompanionBackend
     Task<string?> TestLaunch(string gameId);
     Task<List<ArchiveEntryDto>> Archive();
 
-    // Picture runs (System → Utilities on the cabinet)
+    // Picture runs (System → Pictures on the cabinet)
     /// <summary>The wheels a run can work on, with how many tables miss pictures.</summary>
     Task<List<PictureScopeDto>> PictureScopes();
     Task<string?> StartPictures(string scopeId, bool all);

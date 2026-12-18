@@ -2,7 +2,7 @@ using Multiball.Core;
 
 namespace Multiball.App;
 
-// System → Controls: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
+// System → Settings → Controls → Buttons: which keys and controller buttons make each cabinet button. A button is learned by pressing it,
 // which adds it (it never takes away the keys that already work, so the cabinet cannot be locked out).
 static partial class Program
 {
@@ -10,13 +10,29 @@ static partial class Program
     static Act? _learning;
     const double LearnSeconds = 10;
 
+    /// <summary>System → Settings → Controls: the buttons (one level down), and how games are closed.</summary>
     static Menu ControlsMenu()
     {
+        var m = new Menu("Controls", new List<MenuItem>
+        {
+            new("Buttons (keys and gamepad)", () => _menus.Add(ButtonsMenu())),
+            new(() => $"Exit closes games:  {(_settings.ExitTapClosesGames ? "tap" : $"hold {ExitHoldSeconds:0} s")}",
+                () => SetExitTap(!_settings.ExitTapClosesGames)),
+            new(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
+                () => SetPadExitInGames(!_settings.PadExitInGames)),
+            new("Back", null),
+        });
+        m.LiveLines = () =>
+        {
+            var pads = Controllers.Connected();
+            return new[] { pads.Count == 0 ? "No game controller connected" : $"Connected: {string.Join(", ", pads)}" };
+        };
+        return m;
+    }
+
+    static Menu ButtonsMenu()
+    {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
-        items.Add(new MenuItem(() => $"Exit closes games:  {(_settings.ExitTapClosesGames ? "tap" : $"hold {ExitHoldSeconds:0} s")}",
-            () => SetExitTap(!_settings.ExitTapClosesGames)));
-        items.Add(new MenuItem(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
-            () => SetPadExitInGames(!_settings.PadExitInGames)));
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {
@@ -25,14 +41,8 @@ static partial class Program
                 Toast("Controls are back to the original ones", error: false);
             }))));
         items.Add(new MenuItem("Back", null));
-        var m = new Menu("Controls", items);
-        m.LiveLines = () =>
-        {
-            var lines = new List<string> { "Choose a button, then press the key or controller button to add to it." };
-            var pads = Controllers.Connected();
-            lines.Add(pads.Count == 0 ? "No game controller connected" : $"Connected: {string.Join(", ", pads)}");
-            return lines;
-        };
+        var m = new Menu("Buttons", items);
+        m.Lines.Add("Choose a button, then press the key or controller button to add to it.");
         return m;
     }
 

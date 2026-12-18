@@ -158,7 +158,7 @@ or the mouse.
 | Exit | Esc, Backspace | B (Circle), View | back; **hold**: System menu | back |
 | Menu | | Menu (Options) | System menu | close the menus |
 
-System → Controls (or the companion's Cabinet → Controls) adds keys and buttons to any of these, removes them, or goes
+System → Settings → Controls → Buttons (or the companion's Cabinet → Controls) adds keys and buttons to any of these, removes them, or goes
 back to the originals. Controller axes (sticks aside, nudge sensors and plungers) never move the wheel.
 
 In desktop mode the mouse works too: scroll moves, click plays (hold: options), right-click goes back (hold: System
@@ -174,8 +174,9 @@ closes games** is on: then holding the pad's View (Share) button 1.5 s closes th
 **Cabinet mode** fills the playfield, backglass and DMD screens; **desktop mode** is the wheel in a window. Each has
 its Start menu shortcut (`--cabinet`, `--desktop`), like Steam's Big Picture, and the mode holds through restarts
 and updates. On its first start a PC with three screens gets cabinet mode, any other desktop mode (a two-screen cabinet uses the cabinet shortcut); started
-without a shortcut, System → Mode switches. Both modes offer restart and shut down (of "this PC" in desktop mode).
+without a shortcut, System → Settings → Mode switches. Both modes offer restart and shut down (of "this PC" in desktop mode).
 
 Other options: `--no-power` (power actions only show a message), `--test "<game>" [--close-after s]` (launch, close
-and return self-test). The System menu has Volume, Pair a phone or computer, Status and upkeep (Status, Updates,
-Health check, games hidden after failing), Utilities, Controls, Mode and Power (restart, shut down, exit Multiball).
+and return self-test). The System menu has Volume, Pictures (picture runs for the open wheel), Status and upkeep (version, companion
+address, Updates, Health check, games hidden after failing, Make a report), Settings (Controls, Pair a phone or
+computer, Mode) and Power (restart, shut down, exit Multiball).

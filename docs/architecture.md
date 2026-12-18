@@ -145,8 +145,9 @@ key down in Windows; the app now ignores a key already down at start.
   the wheel ("The" is ignored for sorting and letters) and between lists in the collection menu. Flippers repeat
   when held (faster after 1 and 2 s). Each collection remembers its game; returning from a game shows it again.
 - Held buttons (0.8 s): Start opens the game menu (Play, the recipe's launch options, Favorites); Exit opens the
-  System menu (since 0.9.4: Volume, Pair a phone or computer, "Status and upkeep" with Status, Updates, Health
-  check and the games hidden after failures; "Utilities" (0.9.10) with the picture tools and Make a report; and
+  System menu (reorganized in 0.9.38: Volume; Pictures; "Status and upkeep" showing the status itself, with Updates,
+  Health check, the games hidden after failures and Make a report; Settings with Controls (its Buttons one level down),
+  Pair a phone or computer and Mode; and
   "Power" with Restart, Shut down and Exit Multiball; each power action asks first; the upkeep item shows what needs a
   look). `--no-power` and the `PowerActions` setting turn the power actions into a message, for testing.
 - Game profiles (0.9.11, Core `Profiles.cs`, App `ProfileUpdates.cs`; see the README): still no game in the code. A
@@ -155,7 +156,7 @@ key down in Windows; the app now ignores a key already down at start.
   while its hash equals `profileRecipeHash` (what the profile last gave). Bundles: built in (`profiles\` next to the
   exe), or downloaded from the `profiles` pre-release, signed with the release key and accepted only with a higher
   serial; checked with the update check, applied on the wheel.
-- Picture runs (0.9.10, System → Utilities, or the companion's Cabinet page for any game or playlist): for the wheel
+- Picture runs (0.9.10, System → Pictures, or the companion's Cabinet page for any game or playlist): for the wheel
   that is open, "Take missing pictures" or "Retake all pictures" starts each table in turn, takes its frames as an
   automatic capture would (whether or not the list has capture on; tables set to plain pictures are left out), closes
   it once the frames are taken (2 minutes at most) and goes on. Retaking overwrites a picture only with a good frame.
