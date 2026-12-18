@@ -74,7 +74,9 @@ public sealed partial class Library
                     var game = Data.Games.FirstOrDefault(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
                     if (game == null)
                     {
-                        Data.Games.Add(new Game { Id = id, List = list.Id, Name = Path.GetFileNameWithoutExtension(file), File = file });
+                        // "Medieval Madness (Williams 1997) VPW 1.2.vpx" → Medieval Madness, Williams, 1997, as Setup names them
+                        var (name, maker, year) = Placement.ParseName(Path.GetFileNameWithoutExtension(file));
+                        Data.Games.Add(new Game { Id = id, List = list.Id, Name = name, Manufacturer = maker, Year = year, File = file });
                         added++;
                     }
                     else game.Missing = false;

@@ -58,6 +58,17 @@ public class LibraryTests
     }
 
     [Fact]
+    public void Scan_names_new_files_by_name_maker_and_year()
+    {
+        using var t = new TempDir();
+        t.File(@"EM\Mata Hari (Bally 1977)\Mata Hari v2 (Bally 1977) VPW.vpx");
+        var lib = Make(t);
+        lib.Scan();
+        var g = lib.Data.Games.Single(x => x.File != null);
+        Assert.Equal(("Mata Hari v2", "Bally", 1977), (g.Name, g.Manufacturer, g.Year));
+    }
+
+    [Fact]
     public void Scan_finds_files_skips_excluded_and_marks_missing()
     {
         using var t = new TempDir();

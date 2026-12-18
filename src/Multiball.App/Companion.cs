@@ -112,8 +112,9 @@ unsafe static partial class Program
         if (string.IsNullOrEmpty(code)) return;
         if (_view == View.Attract) LeaveAttract();
         var items = new List<MenuItem>();
-        // In a window this PC is likely the one to pair: its browser opens the companion with the code filled in.
-        if (_settings.Desktop) items.Add(new MenuItem("Open in browser", () => { OpenCompanionHere(); _menus.Clear(); _pairMenu = null; }));
+        // This PC's browser opens the companion with the code filled in: in a window, or on a cabinet with a keyboard
+        // and mouse plugged in.
+        items.Add(new MenuItem("Open in browser", () => { OpenCompanionHere(); _menus.Clear(); _pairMenu = null; }));
         items.Add(new MenuItem("Done", () => { _companion?.Pairing.CancelCode(); _menus.Clear(); _pairMenu = null; }));
         var m = new Menu("Pair a phone or computer", items);
         var address = CompanionAddress();
