@@ -76,7 +76,9 @@ public sealed class Pairing
         lock (_gate)
         {
             var now = _now();
-            RetireCode(now);
+            // A network code that has been guessed at ends here, before the check: its strike counts now, so asking
+            // for a new code after a few wrong tries (one short of the limit) meets the longer wait.
+            RetireCode(now, force: _code != null && _codeFromNetwork && _wrongTries > 0);
             if (now < _nextNetworkCode)
             {
                 if (_lockoutLogged != _nextNetworkCode && _strikes > 0)
@@ -88,7 +90,7 @@ public sealed class Pairing
             }
             var code = Issue(fromNetwork: true);
             _lastNetworkCode = now;
-            _nextNetworkCode = now + NetworkSpacing;
+            if (now + NetworkSpacing > _nextNetworkCode) _nextNetworkCode = now + NetworkSpacing; // only ever later
             return (code, TimeSpan.Zero);
         }
     }

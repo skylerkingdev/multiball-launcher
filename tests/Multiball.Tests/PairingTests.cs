@@ -92,12 +92,47 @@ public class PairingTests : IDisposable
         var (code, _) = p.RequestCode();
         Assert.Null(p.Pair(Wrong(code!), "x", null));
         _now += Pairing.NetworkSpacing;
-        var second = p.RequestCode().Code; // first strike: 30 s, already waited
+        Assert.Equal(Pairing.NetworkSpacing, p.RequestCode().Wait); // asking again ends the guessed-at code: first strike
+        Assert.Null(p.CurrentCode);
+        _now += Pairing.NetworkSpacing;
+        var second = p.RequestCode().Code;
         Assert.NotNull(second);
         Assert.Null(p.Pair(Wrong(second!), "x", null));
         _now += Pairing.NetworkSpacing;
         p.NewCode(); // replaced on the cabinet: the second guessed-at code is a strike
         Assert.Equal(TimeSpan.FromSeconds(60), p.RequestCode().Wait);
+    }
+
+    [Fact]
+    public void FourGuessesPerCodeStillMeetTheEscalatingWait()
+    {
+        // One short of the limit each time, then a new code as soon as one is given: the attack must slow down.
+        var p = New();
+        var start = _now;
+        int codes = 0, guesses = 0;
+        while (_now - start < TimeSpan.FromMinutes(20))
+        {
+            var (code, wait) = p.RequestCode();
+            if (code == null) { _now += wait; continue; }
+            codes++;
+            for (int i = 0; i < Pairing.MaxWrongTries - 1; i++, guesses++) Assert.Null(p.Pair(Wrong(code), "x", null));
+            _now += TimeSpan.FromSeconds(1);
+        }
+        // Waits of 30 s, 1, 2, 4 and 8 min fit in 20 minutes; the 16-minute one does not.
+        Assert.Equal(6, codes);
+        Assert.Equal(24, guesses);
+        // It goes on doubling up to the cap: the 7th code costs 32 minutes, the 8th an hour.
+        Assert.Equal(TimeSpan.FromSeconds(1920), WaitAfterOneMoreGuessedCode(p));
+        Assert.Equal(Pairing.MaxLockout, WaitAfterOneMoreGuessedCode(p));
+    }
+
+    TimeSpan WaitAfterOneMoreGuessedCode(Pairing p)
+    {
+        var (c, w) = p.RequestCode();
+        if (c == null) { _now += w; c = p.RequestCode().Code; }
+        for (int i = 0; i < Pairing.MaxWrongTries - 1; i++) Assert.Null(p.Pair(Wrong(c!), "x", null));
+        _now += TimeSpan.FromSeconds(1);
+        return p.RequestCode().Wait;
     }
 
     [Fact]
