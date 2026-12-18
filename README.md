@@ -9,12 +9,24 @@ are managed from your phone or any computer on your network.
   (another emulator, a Steam game, any program) can be added too.
 - **Managed from your phone or computer:** add and update tables, make playlists, see what is running. Pair a device
   by scanning a code on the cabinet.
-- **Pictures:** it can take its own pictures of each table's playfield, backglass and DMD while you play.
-- **Updates:** it updates itself while the wheel sits idle. Nothing to do.
-- **Stays out of the way:** it uses no CPU or graphics memory while a game runs, and restarts itself if anything
-  goes wrong.
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
+
+## Why
+
+It was built for a home cabinet, to get rid of what kept getting in the way:
+
+- **Setup that takes a weekend.** Databases, scripts and media packs to configure before anything works. Here you add
+  a game, drop in tables and play.
+- **Windows in the wrong place.** Games opening behind the frontend, the mouse pointer on screen, a backglass left up
+  after a game. Each game starts in front, the pointer stays hidden, and the wheel comes back when the game closes.
+- **Hunting for media.** Wheel images and backglass and DMD videos to find for every table. Multiball Launcher takes
+  its own pictures from the table while you play.
+- **Copying files by hand.** Tables, ROMs and backglasses each in their own folder. The companion puts each file where
+  its game expects it, and keeps replaced files in an archive.
+- **Upkeep.** Updates to install, and screens and settings that change after a Windows update. It updates itself
+  while the wheel is idle, its health check puts screens and settings back, and it restarts itself if it crashes.
+- **A frontend that slows games down.** While a game runs it uses no CPU or graphics memory.
 
 ## Install
 
