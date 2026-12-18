@@ -187,4 +187,82 @@ public class AppFolderTests : IDisposable
         Assert.Equal("b", File.ReadAllText(Cur("lib.dll")));
         Assert.Equal("a", File.ReadAllText(Path.Combine(a, "lib.dll")));
     }
+
+    [Fact]
+    public void FoldersAVersionNoLongerHasGoWithTheirFiles()
+    {
+        var a = Version("1.0.0", ("de/res.dll", "de"), ("ja/res.dll", "ja"), ("deep/er/x.txt", "x"), ("kept/a.txt", "1"), ("kept/gone/b.txt", "2"));
+        var b = Version("1.0.1", ("kept/a.txt", "1"));
+        AppFolder.Activate(_app, a);
+        AppFolder.Activate(_app, b);
+
+        Assert.False(Directory.Exists(Cur("de")));
+        Assert.False(Directory.Exists(Cur("ja")));
+        Assert.False(Directory.Exists(Cur("deep"))); // the folder and the folder it was in
+        Assert.False(Directory.Exists(Cur("kept/gone")));
+        Assert.True(File.Exists(Cur("kept/a.txt")));
+        Assert.True(Directory.Exists(Path.Combine(a, "de"))); // the version folder itself is untouched
+
+        AppFolder.Activate(_app, a); // a rollback brings them back
+        Assert.Equal("de", File.ReadAllText(Cur("de/res.dll")));
+        Assert.Equal("x", File.ReadAllText(Cur("deep/er/x.txt")));
+        Assert.Equal("2", File.ReadAllText(Cur("kept/gone/b.txt")));
+    }
+
+    [Fact]
+    public void CleanUpRemovesFoldersAnEarlierSwitchLeftEmpty()
+    {
+        AppFolder.Activate(_app, Version("1.0.1", ("kept/a.txt", "1")));
+        Directory.CreateDirectory(Cur("de"));       // left by a version whose switch removed files only
+        Directory.CreateDirectory(Cur("zh/Hant"));
+        Directory.CreateDirectory(Cur("fr"));       // held by a file that was in use during the switch
+        File.WriteAllText(Cur("fr/res.dll.mbold-0123abcd"), "old");
+
+        Assert.Equal(1, AppFolder.CleanUp(_app)); // files set aside, as before: folders are not counted
+
+        Assert.False(Directory.Exists(Cur("de")));
+        Assert.False(Directory.Exists(Cur("zh")));
+        Assert.False(Directory.Exists(Cur("fr")));
+        Assert.True(File.Exists(Cur("kept/a.txt")));
+        Assert.True(File.Exists(Cur("multiball.exe")));
+        Assert.Equal("1.0.1", File.ReadAllText(Cur(".version")));
+    }
+
+    [Fact]
+    public void AFolderStillHoldingAFileInUseStays()
+    {
+        var a = Version("1.0.0");
+        var b = Version("1.0.1");
+        Directory.CreateDirectory(Path.Combine(a, "de"));
+        File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), Path.Combine(a, "de", "lib.dll"));
+        AppFolder.Activate(_app, a);
+
+        var loaded = NativeLibrary.Load(Cur("de/lib.dll")); // like a language file the running supervisor has loaded
+        try
+        {
+            AppFolder.Activate(_app, b);
+            Assert.False(File.Exists(Cur("de/lib.dll")));
+            Assert.Single(Directory.GetFiles(Cur("de"), "lib.dll.mbold-*")); // set aside: the folder is not empty yet
+            Assert.Equal(0, AppFolder.CleanUp(_app));
+            Assert.True(Directory.Exists(Cur("de")));
+        }
+        finally { NativeLibrary.Free(loaded); }
+        Assert.Equal(1, AppFolder.CleanUp(_app));
+        Assert.False(Directory.Exists(Cur("de")));
+    }
+
+    [Fact]
+    public void ALinkInsideTheFolderIsNeitherFollowedNorRemoved()
+    {
+        var outside = Path.Combine(_app, "outside");
+        Directory.CreateDirectory(Path.Combine(outside, "empty"));
+        AppFolder.Activate(_app, Version("1.0.0"));
+        Junction.Set(Cur("link"), outside);
+
+        AppFolder.CleanUp(_app);
+        AppFolder.Activate(_app, Version("1.0.1"));
+
+        Assert.True(Directory.Exists(Path.Combine(outside, "empty"))); // not this folder's to remove
+        Assert.True(Directory.Exists(Cur("link")));
+    }
 }

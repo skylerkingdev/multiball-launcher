@@ -50,7 +50,8 @@ public static class AppFolder
 
     /// <summary>
     /// Makes app\current hold exactly the files of versionDir. Unchanged files stay; files in use are renamed aside;
-    /// files the version does not have go. The version marker is written last: a switch cut short has none.
+    /// files the version does not have go, and so do folders that leaves empty. The version marker is written last:
+    /// a switch cut short has none.
     /// </summary>
     public static void Activate(string appDir, string versionDir)
     {
@@ -82,6 +83,7 @@ public static class AppFolder
             if (wanted.Contains(rel) || rel.Equals(Marker, StringComparison.OrdinalIgnoreCase) || rel.Contains(Aside)) continue;
             try { Remove(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        RemoveEmptyFolders(cur);
         File.WriteAllText(marker, Path.GetFileName(src));
     }
 
@@ -133,7 +135,11 @@ public static class AppFolder
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Junction.Set(cur, active); throw; }
     }
 
-    /// <summary>Deletes files earlier switches set aside; those still in use stay for another time. Returns how many went.</summary>
+    /// <summary>
+    /// Deletes files earlier switches set aside; those still in use stay for another time. Returns how many went.
+    /// Folders left empty go too: the ones a set-aside file kept, and the ones a switch made by an older version
+    /// (which removed files only) left behind.
+    /// </summary>
     public static int CleanUp(string appDir)
     {
         var cur = Current(appDir);
@@ -141,7 +147,23 @@ public static class AppFolder
         int n = 0;
         foreach (var f in Directory.GetFiles(cur, $"*{Aside}*", SearchOption.AllDirectories))
             try { File.Delete(f); n++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        RemoveEmptyFolders(cur);
         return n;
+    }
+
+    // Folders under app\current that hold nothing (a version without some of the last one's folders), deepest first.
+    // A version's own folders all hold files, so none of them goes. One that cannot go (in use) stays for another time.
+    // Links (junctions) are neither followed nor removed: what they point at is not this folder's.
+    static void RemoveEmptyFolders(string cur)
+    {
+        try
+        {
+            var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (var d in Directory.GetDirectories(cur, "*", all).OrderByDescending(d => d.Length))
+                try { if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     // Copies keep the write time, so a file with the same size and time is the same file.
