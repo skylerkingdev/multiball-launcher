@@ -104,7 +104,7 @@ public static class Interactions
                 "• Add your games (VPX, Pinball FX and others) in the companion, from your phone or any computer on the same network.\n" +
                 "• Hold **Exit** on the wheel for the System menu: volume, pictures, settings, power.\n\n" +
                 "**In this channel**\n" +
-                "• Each new version, once, with what changed.\n" +
+                "• New versions, with what changed.\n" +
                 "• New games and tables Multiball Launcher can add by itself.",
             ["url"] = $"https://github.com/{options.Repo}",
         }),
