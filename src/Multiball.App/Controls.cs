@@ -13,6 +13,13 @@ static partial class Program
     static Menu ControlsMenu()
     {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
+        items.Add(new MenuItem(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}", () =>
+        {
+            _settings.PadExitInGames = !_settings.PadExitInGames;
+            Controllers.Stop();
+            Controllers.Start(_settings.PadExitInGames);
+            SaveControls(_settings.PadExitInGames ? "gamepads can close games (read while games run)" : "gamepads are not read while games run");
+        }));
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {

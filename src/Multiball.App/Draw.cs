@@ -143,7 +143,7 @@ static partial class Program
         // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
         double hint = Now - _hintsAt;
         if (hint < HintSeconds)
-            Text(s, "Start: play   ·   hold Start: options   ·   Exit: playlists   ·   hold Exit: system", h * 0.0105f,
+            Text(s, WheelHints(), h * 0.0105f,
                 new SKColor(130, 130, 140), 0, h * 0.962f, w, h * 0.02f, alpha: Faded(shown, (int)(255 * Math.Clamp((HintSeconds - hint) / 1.5, 0, 1))));
 
         double since = Now - _letterAt;
@@ -193,8 +193,7 @@ static partial class Program
             Text(s, name, h * (sub ? 0.018f : 0.021f), sel ? SKColors.White : sub ? Dim : new SKColor(225, 225, 230), w * (sub ? 0.16f : 0.09f), y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
             Text(s, _lib.GamesIn(c).Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
         }
-        Text(s, kinds || single ? "Flippers: move   ·   Start: open   ·   Exit: back to the games"
-                      : "Flippers: move   ·   magna saves: other kind   ·   Start: open   ·   Exit: up", h * 0.0105f,
+        Text(s, MenuHints(top: kinds || single), h * 0.0105f,
             new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
     }
 

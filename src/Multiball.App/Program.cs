@@ -21,6 +21,11 @@ sealed class AppSettings
     public Dictionary<string, List<string>> Pad { get; set; } = Input.DefaultPadBindings();
     /// <summary>Which defaults Keys and Pad were last brought up to (Input.Migrate); 0 in settings from before 0.9.22.</summary>
     public int ControlsVersion { get; set; }
+    /// <summary>
+    /// Gamepads are read while a game runs, so holding the pad's View/Back (or Guide) closes the game as holding the
+    /// Exit key does. Off by default: then nothing of ours touches the controllers during a game.
+    /// </summary>
+    public bool PadExitInGames { get; set; }
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
     /// <summary>
@@ -216,7 +221,8 @@ unsafe static partial class Program
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
-        Controllers.Start(); // stopped while games run
+        Controllers.Start(_settings.PadExitInGames); // stopped while games run, unless pads may close games
+        _input.DeviceChanged += () => _hintsAt = Now; // the hints come back in the new device's words
         CreateScreens();
         _images = new ImageLoader();
         // Open on the first list (not a built-in collection), as the wheel did before.
@@ -245,6 +251,7 @@ unsafe static partial class Program
                 break;
             }
             _input.Update(Now);
+            TickMouse();
             WatchGameExit();
             _launcher.Tick();
             _capture?.Tick(loading: _platform.IsHung(_launcher.GameWindow));
@@ -320,8 +327,11 @@ unsafe static partial class Program
                     break;
                 case SDL_EventType.SDL_EVENT_MOUSE_MOTION when (e.motion.xrel != 0 || e.motion.yrel != 0) && Now >= _ignoreMouseUntil:
                 case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
+                case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
                     if (_hidden) break; // a game is running: the pointer is the game's business
+                    MouseEvent(e);
+                    if (e.Type == SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP) break;
                     _mouseAt = Now;
                     if (!_cursorShown) { SDL_ShowCursor(); _cursorShown = true; }
                     break;
@@ -826,7 +836,9 @@ unsafe static partial class Program
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
         _input.Learner = null;
-        Controllers.Stop(); // the game has the controllers to itself (and nothing of ours polls them)
+        // The game has the controllers to itself (and nothing of ours polls them), unless pads may close games.
+        if (!_settings.PadExitInGames) Controllers.Stop();
+        _padExitFired = false;
         ParkCursor();
         _gameSince = DateTime.Now;
         _launchClock = Now;
@@ -874,7 +886,7 @@ unsafe static partial class Program
         _hidden = false;
         _gameExitHeld.Reset();
         _input.Reset(Now);
-        Controllers.Start();
+        Controllers.Start(_settings.PadExitInGames);
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
         EndTest(r);
         if (_batch != null) { BatchTableEnded(id, r, took); Refresh(); return; }
@@ -929,10 +941,45 @@ unsafe static partial class Program
         return (text, false);
     }
 
+    /// <summary>
+    /// The gamepad buttons that close a game when held (with "Gamepad closes games" on): the View/Back and Guide
+    /// buttons bound to Exit or Menu. Face buttons, bumpers and the d-pad are the game's: never these.
+    /// </summary>
+    static IEnumerable<string> PadExitInputs() =>
+        Bindings(Act.Exit).Concat(Bindings(Act.Menu))
+            .Where(n => n.Equals("Pad back", StringComparison.OrdinalIgnoreCase) || n.Equals("Pad guide", StringComparison.OrdinalIgnoreCase))
+            .DefaultIfEmpty("Pad back");
+
+    static string PadExitName() => Controllers.Label(PadExitInputs().First()) ?? "View";
+
+    const double PadExitHoldSeconds = 1.5;
+    static readonly Stopwatch _padExitHeld = new();
+    static bool _padExitFired;
+
     static void WatchGameExit()
     {
         bool down = _platform.IsKeyDown(_settings.ExitVirtualKey);
         bool active = _launcher.State != LaunchState.Idle;
+        // A gamepad closes the game with a hold (a tap of View is often the game's own menu): asked to close after
+        // PadExitHoldSeconds, forced as with the key after ForceCloseSeconds more.
+        if (_settings.PadExitInGames && active && _hidden)
+        {
+            bool pad = Controllers.AnyDown(PadExitInputs());
+            if (!pad) { _padExitHeld.Reset(); _padExitFired = false; }
+            else if (!_padExitHeld.IsRunning) _padExitHeld.Restart();
+            else if (!_padExitFired && _padExitHeld.Elapsed.TotalSeconds >= PadExitHoldSeconds)
+            {
+                _padExitFired = true;
+                Log.Info($"gamepad {PadExitName()} held: closing the game");
+                _launcher.RequestClose();
+                if (_batch != null) StopBatch("Exit held on a gamepad during a table");
+            }
+            else if (_padExitFired && _padExitHeld.Elapsed.TotalSeconds >= PadExitHoldSeconds + _settings.ForceCloseSeconds)
+            {
+                _launcher.ForceClose($"gamepad {PadExitName()} held");
+                _padExitHeld.Reset();
+            }
+        }
         if (active && down && !_gameExitWasDown)
         {
             _gameExitHeld.Restart();

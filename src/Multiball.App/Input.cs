@@ -13,6 +13,9 @@ enum Act
     Menu,
 }
 
+/// <summary>Kinds of input, for hints: keys (keyboards and keyboard encoders), gamepads, other controllers, the mouse.</summary>
+enum Device { Keys, Pad, Joy, Mouse }
+
 enum Gesture
 {
     /// <summary>Button went down (flippers and magna saves act on this).</summary>
@@ -47,6 +50,25 @@ sealed class Input
     public double LastInput { get; private set; }
     /// <summary>While set, the next input pressed goes here (by name) instead of being a button: learning a control.</summary>
     public Action<string>? Learner { get; set; }
+    /// <summary>What was pressed last, for the on-screen hints.</summary>
+    public Device LastDevice { get; private set; } = Device.Keys;
+    /// <summary>Set when the device pressed last changes (the hints show again).</summary>
+    public event Action? DeviceChanged;
+
+    void Used(Device d)
+    {
+        if (d == LastDevice) return;
+        LastDevice = d;
+        DeviceChanged?.Invoke();
+    }
+
+    /// <summary>A gesture from outside the button inputs (the mouse in desktop mode).</summary>
+    public void Inject(Act act, Gesture g, double now)
+    {
+        Used(Device.Mouse);
+        LastInput = now;
+        Events.Add((act, g));
+    }
 
     public Input(params Dictionary<string, List<string>>[] bindings) => SetBindings(bindings);
 
@@ -189,6 +211,8 @@ sealed class Input
         if (down)
         {
             if (!_held.Add(name)) return; // OS key repeat: we make our own
+            Used(name.StartsWith("Pad ", StringComparison.OrdinalIgnoreCase) ? Device.Pad
+                : name.StartsWith("Joy ", StringComparison.OrdinalIgnoreCase) ? Device.Joy : Device.Keys);
             if (Learner is { } learn) { Learner = null; LastInput = now; learn(name); return; }
         }
         else if (!_held.Remove(name)) return;

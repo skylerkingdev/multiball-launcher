@@ -15,6 +15,75 @@ unsafe static class Controllers
     static readonly HashSet<string> _axesDown = new();
     static readonly Dictionary<SDL_JoystickID, byte> _hats = new();
     static bool _on;
+    /// <summary>The gamepad pressed last: its buttons name the hints.</summary>
+    static SDL_JoystickID _lastPad;
+
+    /// <summary>
+    /// A gamepad input's name on the pad pressed last: "A" or "Cross", "LB" or "L1", "Menu" or "Options", "D-pad".
+    /// Null for names that are not a gamepad's.
+    /// </summary>
+    public static string? Label(string input)
+    {
+        if (!input.StartsWith("Pad ", StringComparison.OrdinalIgnoreCase)) return null;
+        var p = input[4..].ToLowerInvariant();
+        _pads.TryGetValue(_lastPad, out var handle);
+        var pad = (SDL_Gamepad*)handle;
+        var type = pad != null ? SDL_GetGamepadType(pad) : SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOXONE;
+        bool ps = type is SDL_GamepadType.SDL_GAMEPAD_TYPE_PS3 or SDL_GamepadType.SDL_GAMEPAD_TYPE_PS4 or SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5;
+        bool nintendo = type.ToString().Contains("NINTENDO", StringComparison.Ordinal);
+        if (p is "a" or "b" or "x" or "y")
+        {
+            var button = SDL_GetGamepadButtonFromString(p);
+            var label = pad != null ? SDL_GetGamepadButtonLabel(pad, button) : SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
+            return label switch
+            {
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_A => "A",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_B => "B",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_X => "X",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_Y => "Y",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_CROSS => "Cross",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_CIRCLE => "Circle",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_SQUARE => "Square",
+                SDL_GamepadButtonLabel.SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE => "Triangle",
+                _ => p.ToUpperInvariant(),
+            };
+        }
+        return p switch
+        {
+            "start" => ps ? "Options" : nintendo ? "+" : "Menu",
+            "back" => ps ? "Share" : nintendo ? "\u2212" : "View",
+            "guide" => "Home",
+            "leftshoulder" => ps ? "L1" : nintendo ? "L" : "LB",
+            "rightshoulder" => ps ? "R1" : nintendo ? "R" : "RB",
+            "lefttrigger+" => ps ? "L2" : nintendo ? "ZL" : "LT",
+            "righttrigger+" => ps ? "R2" : nintendo ? "ZR" : "RT",
+            "dpleft" or "dpright" or "dpup" or "dpdown" => "D-pad",
+            _ when p.StartsWith("left", StringComparison.Ordinal) => "Left stick",
+            _ when p.StartsWith("right", StringComparison.Ordinal) => "Right stick",
+            _ => p,
+        };
+    }
+
+    /// <summary>
+    /// Whether any of these inputs is down now, read from the controllers' state (used while a game runs, when the
+    /// wheel's events are not read). Gamepad buttons and other controllers' buttons only.
+    /// </summary>
+    public static bool AnyDown(IEnumerable<string> inputs)
+    {
+        if (!_on) return false;
+        foreach (var name in inputs)
+        {
+            if (name.StartsWith("Pad ", StringComparison.OrdinalIgnoreCase))
+            {
+                var b = SDL_GetGamepadButtonFromString(name[4..]);
+                if (b == SDL_GamepadButton.SDL_GAMEPAD_BUTTON_INVALID) continue;
+                foreach (var p in _pads.Values) if (SDL_GetGamepadButton((SDL_Gamepad*)p, b)) return true;
+            }
+            else if (name.StartsWith("Joy button ", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[11..], out var n) && n > 0)
+                foreach (var j in _sticks.Values) if (SDL_GetJoystickButton((SDL_Joystick*)j, n - 1)) return true;
+        }
+        return false;
+    }
 
     /// <summary>Names of the connected controllers, for the companion.</summary>
     public static List<string> Connected()
@@ -25,10 +94,11 @@ unsafe static class Controllers
         return names;
     }
 
-    public static void Start()
+    /// <param name="duringGames">controllers are also read while a game has the screen (a pad's Exit closes the game)</param>
+    public static void Start(bool duringGames = false)
     {
         if (_on) return;
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, duringGames ? "1" : "0");
         _on = SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
         if (!_on) Multiball.Core.Log.Warn($"controllers: {SDL_GetError()}");
         // Devices already connected arrive as ADDED events.
@@ -74,10 +144,12 @@ unsafe static class Controllers
 
             case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_UP:
+                if (e.Type == SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN) _lastPad = e.gbutton.which;
                 if (active && SDL_GetGamepadStringForButton((SDL_GamepadButton)e.gbutton.button) is { } b)
                     input.Named("Pad " + b, e.Type == SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN, now);
                 return true;
             case SDL_EventType.SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                if (Math.Abs((int)e.gaxis.value) > 16000) _lastPad = e.gaxis.which;
                 if (active && SDL_GetGamepadStringForAxis((SDL_GamepadAxis)e.gaxis.axis) is { } a)
                 {
                     int v = e.gaxis.value;
