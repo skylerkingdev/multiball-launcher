@@ -18,6 +18,21 @@
 #>
 param([string[]]$Notes = @(), [switch]$GitHub, [string]$Feed)
 $ErrorActionPreference = 'Stop'
+
+# The top of the release page: one obvious download for people who just want it, the rest folded away. GitHub
+# lists assets alphabetically and always adds "Source code", so the page text has to say which file is the one.
+function Get-ReleaseIntro([string]$repo, [string]$version) {
+    $setupUrl = "https://github.com/$repo/releases/download/v$version/MultiballLauncherSetup.exe"
+    return "## [Download Multiball Launcher $version for Windows]($setupUrl)`n`n" +
+        "Run it and choose **Pinball cabinet** or **Desktop**. It installs for your Windows user (no admin), adds Start " +
+        "menu shortcuts, and keeps itself up to date.`n`n" +
+        "Windows may say it protected your PC (the download is not code-signed): click **More info**, then **Run anyway**.`n`n" +
+        "<details><summary>Other files</summary>`n`n" +
+        "- ``MultiballLauncherSetup.exe``: the download above.`n" +
+        "- ``multiball-$version.zip``: the portable version. Unzip it and run ``multiball.exe``; nothing is installed and it does not update itself. Installed copies also update from this file.`n" +
+        "- ``multiball-release.json``: the signature installed copies check before updating.`n" +
+        "- Source code: for developers.`n`n</details>`n`n## What changed`n"
+}
 $root = Split-Path $PSScriptRoot -Parent
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe' }
@@ -69,20 +84,14 @@ if ($GitHub) {
     if (-not $token) { throw 'no GitHub sign-in found for git' }
     $repo = 'skylerkingdev/multiball-launcher'
     $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'multiball-release' }
-    $intro = "**Download ``MultiballLauncherSetup.exe`` below and run it.** It installs for your Windows user (no admin): " +
-             "Start menu shortcuts for cabinet mode, desktop mode and the companion, an entry in Settings > Apps, and " +
-             "updates by itself.`n`nOr ``MultiballLauncher-$version-portable.zip``: unzip it and run ``multiball.exe``, " +
-             "nothing installed. (``multiball-$version.zip`` and ``multiball-release.json`` are what installed copies update from.)" +
-             "`n`nWindows may say it protected your PC the first time (the download is not code-signed): More info, then Run anyway.`n`n## What changed`n"
+    $intro = Get-ReleaseIntro $repo $version
     $body = @{ tag_name = "v$version"; target_commitish = $head; name = "Multiball Launcher $version"
                body = $intro + (($Notes | ForEach-Object { "- $_" }) -join "`n"); draft = $false; prerelease = $false } | ConvertTo-Json
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     # As UTF-8 bytes: Windows PowerShell would send a string in the system code page.
     $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $h -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
     $setup = Join-Path $root 'publish\MultiballLauncherSetup.exe'
-    $portable = Join-Path $out "MultiballLauncher-$version-portable.zip"
-    Copy-Item $zip $portable -Force # the same build: the update zip under a name people can tell apart
-    foreach ($file in $setup, $portable, $zip, $manifest) {
+    foreach ($file in $setup, $zip, $manifest) {
         $name = Split-Path $file -Leaf
         $type = if ($name -like '*.zip') { 'application/zip' } elseif ($name -like '*.exe') { 'application/vnd.microsoft.portable-executable' } else { 'application/json' }
         $url = $rel.upload_url -replace '\{.*\}$', "?name=$name"

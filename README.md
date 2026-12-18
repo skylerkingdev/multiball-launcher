@@ -4,6 +4,12 @@ A hands-off, self-repairing game launcher and frontend for pinball cabinets and 
 (VPX tables, Pinball FX, Steam games, any program) from data-only recipes, comes back to the wheel every time,
 updates and recovers itself, and is managed from a phone or desktop through a built-in web companion.
 
+### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
+
+Run it and choose **Pinball cabinet** or **Desktop**; it installs for your Windows user and keeps itself up to date.
+Windows may say it protected your PC (the download is not code-signed): **More info**, then **Run anyway**. More in
+[Install](#install).
+
 Status: **milestone 6** (self-updates) done: version 1 is feature complete and runs on the author's cabinet; see the results in the architecture doc. Releases: [GitHub Releases](https://github.com/skylerkingdev/multiball-launcher/releases).
 
 - [docs/requirements.md](docs/requirements.md): what it must do, and the decisions made so far
@@ -60,7 +66,7 @@ a cabinet) and whether to start with Windows (on for a cabinet), and installs fo
 - an entry in Settings → Apps with Uninstall (the library, media and settings stay);
 - self-updates (see below). Running a newer setup over it is fine too; games and settings are kept.
 
-Or the **portable zip** (`MultiballLauncher-<version>-portable.zip`): unzip and run `multiball.exe`. Nothing is
+Or the **portable version**, `multiball-<version>.zip` on the same release (also what installed copies update from): unzip and run `multiball.exe`. Nothing is
 installed and it does not update itself; its System menu (Status and upkeep → Updates) can still install it.
 
 With no games yet the wheel shows the companion's address; add games there (Games → Add a game).
