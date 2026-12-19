@@ -29,3 +29,11 @@ posting again. A card it cannot find (deleted, or posted by an older bot in a ch
 History) is posted once more; delete the old one by hand then.
 
 To update the bot: `docker compose pull`, then `docker compose up -d` (on Synology: stop the project, then Build).
+
+If Synology's Stop fails ("Stop project 'multiball' failed." in Container Manager → Log, and the containers keep
+running), look at Container Manager → Container for a name with a hash prefix, such as
+`ec916c89a828_multiball-bot-1`, often with "-" for CPU and RAM. Container Manager sometimes keeps the temporary name
+Compose gives a container while it recreates it, after the container itself is gone, and the project's Stop then fails
+on it. To clear it, restart Container Manager in Package Center (Stop, then Run): this restarts every container on
+the NAS, not only the bot's. Then stop the project and Build again. A Build can leave a new stale name behind, so check
+the names afterwards and restart Container Manager once more if one is there.
