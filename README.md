@@ -7,6 +7,11 @@ PC.
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
 
+![The three screens of a cabinet: the wheel over the selected table's playfield picture, and that table's backglass and DMD pictures](docs/images/cabinet.jpg)
+
+*A cabinet's three screens: the wheel on the playfield, the selected table's backglass and DMD on the other two.
+Shown: Attack from Mars (Bally, 1995) in Visual Pinball X.*
+
 ## Why
 
 Most pinball frontends are built around one emulator and take a weekend of databases, scripts and media packs before
