@@ -36,4 +36,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/multiball-bot:latest
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # the source label also tells the NAS updater which old images are the bot's to prune
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
