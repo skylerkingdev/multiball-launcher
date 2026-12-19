@@ -8,50 +8,9 @@
   MultiballLauncherSetup.exe (installer\multiball.iss, Inno Setup 7) is what people download: it asks cabinet or
   desktop, then runs "multiball.exe install" from the build it carries.
   Install the folder build by hand with:  publish\multiball\multiball.exe install [--mode cabinet|desktop] [--no-autostart]
-
-  Code signing (Authenticode, SHA-256 with an RFC 3161 timestamp) is off unless one of these is given:
-    -SignCertificate THUMBPRINT  (or $env:MULTIBALL_SIGN_CERT): a code-signing certificate with its private key in the
-                                 user's or the machine's certificate store, used through signtool.exe from the Windows SDK.
-    -SignCommand "CMD"           (or $env:MULTIBALL_SIGN_COMMAND): any signing command, with {file} where the file to
-                                 sign goes (quote it: "{file}"), for a cloud or hardware-token signer. It must sign
-                                 with SHA-256 and timestamp itself.
-    -TimestampUrl URL            (or $env:MULTIBALL_SIGN_TIMESTAMP): the RFC 3161 server for -SignCertificate.
-  multiball.exe and multiball-watch.exe are signed before the setup is built (and so before Release.ps1 zips them),
-  then the setup itself. Each signature is checked afterwards; any failure stops the publish.
 #>
-param(
-    [string]$Configuration = 'Release',
-    [string]$SignCertificate = $env:MULTIBALL_SIGN_CERT,
-    [string]$SignCommand = $env:MULTIBALL_SIGN_COMMAND,
-    [string]$TimestampUrl = $(if ($env:MULTIBALL_SIGN_TIMESTAMP) { $env:MULTIBALL_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' })
-)
+param([string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
-
-# The signing command, with {file} for the file, or $null when signing is off.
-$signWith = $null
-if ($SignCommand) {
-    if ($SignCommand -notmatch '\{file\}') { throw 'the signing command needs {file} where the file to sign goes' }
-    $signWith = $SignCommand
-} elseif ($SignCertificate) {
-    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-        Sort-Object FullName | Select-Object -Last 1
-    if (-not $signtool) { throw 'signtool.exe not found: install the Windows SDK (signing tools for desktop apps)' }
-    $thumb = $SignCertificate -replace '[^0-9A-Fa-f]', ''
-    $signWith = "`"$($signtool.FullName)`" sign /fd sha256 /tr `"$TimestampUrl`" /td sha256 /sha1 $thumb `"{file}`""
-}
-function Invoke-Sign([string]$file) {
-    if (-not $signWith) { return }
-    $cmd = $signWith.Replace('{file}', $file)
-    # cmd.exe gets the command line exactly as written here. Called with "&", Windows PowerShell puts quotes of its
-    # own around an argument with a space outside quotes (signtool's path under Program Files), and cmd.exe then
-    # finds no program: '""C:\Program' is not recognized.
-    $run = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /s /c `"$cmd`"" -NoNewWindow -Wait -PassThru
-    if ($run.ExitCode -ne 0) { throw "signing $file failed (exit code $($run.ExitCode))" }
-    $sig = Get-AuthenticodeSignature $file
-    if ($sig.Status -ne 'Valid') { throw "signing $file failed: the signature is $($sig.Status) ($($sig.StatusMessage))" }
-    if (-not $sig.TimeStamperCertificate) { throw "signing $file failed: the signature has no timestamp" }
-    Write-Host "signed $(Split-Path $file -Leaf) ($($sig.SignerCertificate.Subject))"
-}
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'publish\multiball'
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
@@ -62,8 +21,9 @@ if (-not $iscc) { throw 'Inno Setup 7 is needed to build the setup (ISCC.exe): h
 # Directory.Build.props has more than one PropertyGroup: only one holds the version (the others give $null here).
 $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$version' in Directory.Build.props is not x.y.z" }
-foreach ($d in $out, (Join-Path $root 'publish\single')) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
-foreach ($f in 'MultiballLauncher.exe', 'MultiballLauncherSetup.exe') { $p = Join-Path $root "publish\$f"; if (Test-Path $p) { Remove-Item $p -Force } }
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+$setup = Join-Path $root 'publish\MultiballLauncherSetup.exe'
+if (Test-Path $setup) { Remove-Item $setup -Force }
 
 # The profiles as they are in the repo, built into the app (an embedded resource): a cabinet has them before it ever
 # downloads newer ones.
@@ -77,33 +37,72 @@ foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
 }
 
 # The licences go with the build, so with the setup, the portable zip and every installed copy: LICENSE.txt is
-# Multiball Launcher's own, THIRD-PARTY-NOTICES.txt is NOTICE.md followed by the notice files that the packages of
+# Multiball Launcher's own, THIRD-PARTY-NOTICES.txt is NOTICE.md followed by the notice files that the packages in
 # this very build carry for the software inside them (.NET, ASP.NET Core, Skia and what Skia uses), unchanged.
-# Which packages those are is read from what the publish just restored (obj\project.assets.json), not listed here:
-# a package update brings its own notice file along.
+#
+# Which packages are in the build is read from the build, not listed here and not taken from what was restored: a
+# package is in the build when at least one of its files is in the output, byte for byte. A package that was restored
+# but has no file there (one for another system, or one whose file lost to a newer one of the runtime) is not
+# shipped, so it is not in NOTICE.md and its notice file is not added. NOTICE.md is checked against exactly that:
+# the publish stops when it leaves out a package that is in the build, or names one that is not.
 $utf8 = New-Object Text.UTF8Encoding $false
 function Get-WindowsText([string]$file) { [IO.File]::ReadAllText($file) -replace "`r?`n", "`r`n" }
+function Test-InBuild([string]$file) {
+    $built = Join-Path $out (Split-Path $file -Leaf)
+    return (Test-Path -LiteralPath $built) -and (Get-Item -LiteralPath $built).Length -eq (Get-Item -LiteralPath $file).Length -and
+        (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+}
 [IO.File]::WriteAllText((Join-Path $out 'LICENSE.txt'), (Get-WindowsText (Join-Path $root 'LICENSE')), $utf8)
-$carried = [ordered]@{}   # a notice file's hash -> its bytes and the packages that carry it (many carry the same one)
+$noticeText = [IO.File]::ReadAllText((Join-Path $root 'NOTICE.md'))
+$inBuild = [ordered]@{}   # "Name Version" -> the package's folder, for the packages in the build
+$notInBuild = @()         # "Name Version" of restored packages with no file in the build
 foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
     $assets = Get-Content (Join-Path $root "$project\obj\project.assets.json") -Raw | ConvertFrom-Json
-    $packages = @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object { $_.Name })
+    $target = $assets.targets.PSObject.Properties | Where-Object { $_.Name -like '*/win-x64' } | Select-Object -First 1
+    if (-not $target) { throw "$project was not restored for win-x64" }
+    # each package with the files it would put in a win-x64 build
+    $candidates = @()
+    foreach ($lib in $target.Value.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' }) {
+        $files = @()
+        foreach ($kind in 'runtime', 'native') {
+            if ($lib.Value.$kind) { $files += @($lib.Value.$kind.PSObject.Properties.Name | Where-Object { $_ -notmatch '/_\._$' }) }
+        }
+        $candidates += @{ Package = $lib.Name; Files = $files }
+    }
     # The runtime itself (self-contained): "Microsoft.NETCore.App.Runtime.win-x64", version "[10.0.15, 10.0.15]".
     foreach ($framework in $assets.project.frameworks.PSObject.Properties) {
         foreach ($d in @($framework.Value.downloadDependencies)) {
-            if ($d) { $packages += "$($d.name)/$(($d.version -replace '[\[\]\s]', '') -replace ',.*$', '')" }
+            if ($d) { $candidates += @{ Package = "$($d.name)/$(($d.version -replace '[\[\]\s]', '') -replace ',.*$', '')"; Files = $null } }
         }
     }
-    foreach ($package in $packages | Sort-Object -Unique) {
-        $dir = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object { Join-Path $_ $package.ToLowerInvariant() } |
+    foreach ($candidate in $candidates) {
+        $name = $candidate.Package.Replace('/', ' ')
+        if ($inBuild.Contains($name)) { continue }
+        $dir = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object { Join-Path $_ $candidate.Package.ToLowerInvariant() } |
             Where-Object { Test-Path $_ } | Select-Object -First 1
-        if (-not $dir) { throw "package $package is not in the package folders: its notices cannot be added" }
-        foreach ($file in Get-ChildItem $dir -File -Filter 'THIRD-PARTY-NOTICES*') {
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-            if (-not $carried.Contains($hash)) { $carried[$hash] = @{ Bytes = [IO.File]::ReadAllBytes($file.FullName); Packages = @() } }
-            $name = $package.Replace('/', ' ')
-            if ($carried[$hash].Packages -notcontains $name) { $carried[$hash].Packages += $name }
-        }
+        if (-not $dir) { throw "package $($candidate.Package) is not in the package folders: its licence cannot be checked" }
+        $files = if ($null -ne $candidate.Files) { @($candidate.Files | ForEach-Object { Join-Path $dir ($_ -replace '/', '\') }) }
+                 else { @(Get-ChildItem $dir -Recurse -File -Include *.dll, *.exe | ForEach-Object { $_.FullName }) }
+        $found = $false
+        foreach ($file in $files) { if (Test-InBuild $file) { $found = $true; break } }
+        if ($found) { $inBuild[$name] = $dir; $notInBuild = @($notInBuild | Where-Object { $_ -ne $name }) }
+        elseif ($notInBuild -notcontains $name) { $notInBuild += $name }
+    }
+}
+foreach ($name in $inBuild.Keys) {
+    # the runtime packs are named in NOTICE.md by the framework they are (Microsoft.NETCore.App), the rest by name and version
+    $as = if ($name -match '^(Microsoft\.\w+\.App)\.Runtime\.win-x64 ') { $Matches[1] } else { $name }
+    if (-not $noticeText.Contains($as)) { throw "$name is in the build but NOTICE.md does not name it ('$as'): add it with its licence and copyright line" }
+}
+foreach ($name in $notInBuild) {
+    if ($noticeText.Contains($name)) { throw "NOTICE.md names $name, which has no file in the build: take it out" }
+}
+$carried = [ordered]@{}   # a notice file's hash -> its bytes and the packages that carry it (many carry the same one)
+foreach ($name in $inBuild.Keys) {
+    foreach ($file in Get-ChildItem $inBuild[$name] -File -Filter 'THIRD-PARTY-NOTICES*') {
+        $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+        if (-not $carried.Contains($hash)) { $carried[$hash] = @{ Bytes = [IO.File]::ReadAllBytes($file.FullName); Packages = @() } }
+        $carried[$hash].Packages += $name
     }
 }
 $named = @($carried.Values | ForEach-Object { $_.Packages })
@@ -121,24 +120,12 @@ foreach ($notice in $carried.Values) {
     Add-Notice $bytes
 }
 [IO.File]::WriteAllBytes((Join-Path $out 'THIRD-PARTY-NOTICES.txt'), $notices.ToArray())
-Write-Host ("licences: LICENSE.txt, THIRD-PARTY-NOTICES.txt ({0} notice files of {1} packages)" -f $carried.Count, $named.Count)
+Write-Host ("licences: LICENSE.txt, THIRD-PARTY-NOTICES.txt ({0} packages in the build, {1} notice files of {2} of them; restored but not in the build: {3})" -f
+    $inBuild.Count, $carried.Count, $named.Count, $(if ($notInBuild) { $notInBuild -join ', ' } else { 'none' }))
 
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("published to {0} ({1:0} MB)" -f $out, $size)
-foreach ($exe in 'multiball.exe', 'multiball-watch.exe') { Invoke-Sign (Join-Path $out $exe) }
 
-$isccArgs = @('/Q', "/DAppVersion=$version", "/DSourceDir=$out", "/DOutputDir=$(Join-Path $root 'publish')")
-if ($signWith) {
-    # Inno Setup signs the setup itself through a named sign tool: $f is the file (quoted by Inno), $q a quote.
-    $isccArgs += "/Smbsign=$($signWith.Replace('"{file}"', '$f').Replace('{file}', '$f').Replace('"', '$q'))"
-    $isccArgs += '/DSignTool=mbsign'
-}
-& $iscc @isccArgs (Join-Path $root 'installer\multiball.iss')
+& $iscc '/Q' "/DAppVersion=$version" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'publish')" (Join-Path $root 'installer\multiball.iss')
 if ($LASTEXITCODE -ne 0) { throw 'building the setup failed' }
-$setup = Join-Path $root 'publish\MultiballLauncherSetup.exe'
-if ($signWith) {
-    $sig = Get-AuthenticodeSignature $setup
-    if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) { throw "the setup is not signed and timestamped: $($sig.Status) ($($sig.StatusMessage))" }
-    Write-Host "signed $(Split-Path $setup -Leaf) ($($sig.SignerCertificate.Subject))"
-}
 Write-Host ("setup {0} ({1:0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))

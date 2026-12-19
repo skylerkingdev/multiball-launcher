@@ -18,21 +18,16 @@
                     tests passed there). It is downloaded and checked against its own list of hashes and against the
                     commit. A commit GitHub has not built, or no longer keeps, is built now; this waits for it.
              Local: built on this PC with tools\Package.ps1 (needs Inno Setup 7), after the tests passed here.
-  -SignCertificate / -SignCommand / -TimestampUrl  Authenticode-sign the programs and the setup (see Publish.ps1;
-             the same environment variables work too). Off when none is given. Only with -Build Local.
 
 .EXAMPLE
   tools\Release.ps1 -Notes "Self-updates", "Faster wheel" -GitHub
 #>
-param([string[]]$Notes = @(), [switch]$GitHub, [string]$Feed, [ValidateSet('CI', 'Local')][string]$Build,
-      [string]$SignCertificate, [string]$SignCommand, [string]$TimestampUrl)
+param([string[]]$Notes = @(), [switch]$GitHub, [string]$Feed, [ValidateSet('CI', 'Local')][string]$Build)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell's progress bar makes a download many times slower
 $repo = 'skylerkingdev/multiball-launcher'
 if (-not $Build) { $Build = if ($GitHub) { 'CI' } else { 'Local' } }
-$publishArgs = @{}
-foreach ($k in 'SignCertificate', 'SignCommand', 'TimestampUrl') { if ($PSBoundParameters[$k]) { $publishArgs[$k] = $PSBoundParameters[$k] } }
-if ($Build -eq 'CI' -and $publishArgs.Count) { throw 'code signing needs -Build Local: the build GitHub makes is not code-signed' }
+
 
 # The build GitHub made of a commit on main: the files of the "release-build" artifact of the build workflow's run
 # for that commit, downloaded into $into. Starts a run when there is none (or its files are no longer kept), waits
@@ -163,7 +158,7 @@ if ($Build -eq 'CI') {
     # No release without passing tests: they run before anything is built or signed.
     & $dotnet test (Join-Path $root 'tests\Multiball.Tests') -c Release -nologo
     if ($LASTEXITCODE -ne 0) { throw 'the tests failed: nothing was built or signed' }
-    & (Join-Path $PSScriptRoot 'Package.ps1') @publishArgs
+    & (Join-Path $PSScriptRoot 'Package.ps1')
 }
 $zip = Join-Path $out "multiball-$version.zip"
 $setup = Join-Path $out 'MultiballLauncherSetup.exe'

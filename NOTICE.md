@@ -16,8 +16,6 @@ The .NET runtime:
   Copyright (c) .NET Foundation and Contributors - https://github.com/dotnet/dotnet
 - System.Management 11.0.1 and System.CodeDom 11.0.1 - MIT License - Copyright (c) .NET Foundation and Contributors -
   read the PC's details for the health page and problem reports.
-- System.Drawing.Common 6.0.0 and Microsoft.Win32.SystemEvents 6.0.0 - MIT License - Copyright (c) .NET Foundation
-  and Contributors - asked for by QRCoder; the files in the download are the newer ones of Windows Forms above.
 
 Drawing and input:
 
@@ -32,7 +30,7 @@ Drawing and input:
   <slouken@libsdl.org> - https://github.com/libsdl-org/SDL
 - Vortice.Direct3D11 3.9.0, Vortice.DXGI 3.9.0 and Vortice.DirectX 3.9.0 - MIT License - Copyright (c) Amer Koleci
   and Contributors - https://github.com/amerkoleci/Vortice.Windows - takes the table pictures on HDR screens.
-- Vortice.Mathematics 2.1.0 - MIT License - Copyright (c) Amer Koleci and contributors -
+- Vortice.Mathematics 2.1.0 - MIT License - Copyright (c) Amer Koleci and Contributors -
   https://github.com/amerkoleci/Vortice.Mathematics
 - SharpGen.Runtime 2.4.2-beta and SharpGen.Runtime.COM 2.4.2-beta - MIT License - (c) 2010-2017 Alexandre Mutel,
   2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci - https://github.com/SharpGenTools/SharpGenTools - used by
@@ -43,8 +41,6 @@ Other:
 - QRCoder 1.9.0 - MIT License - Copyright (c) 2013-2025 Raffael Herrmann, Copyright (c) 2024-2025 Shane Krueger -
   https://github.com/Shane32/QRCoder - the QR code of the companion's address.
 
-Not in the download: SkiaSharp.NativeAssets.macOS 4.159.0 (MIT License) comes with SkiaSharp and has no files in a
-Windows build.
 
 ## The setup program
 
@@ -58,8 +54,8 @@ The bot (`src/Multiball.Bot`) is a separate container image and not part of the 
 
 - BouncyCastle.Cryptography 2.4.0 - MIT License - Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc.
   (https://www.bouncycastle.org) - checks Discord's signature on every request.
-- The image is built on Microsoft's ASP.NET Core runtime image (`mcr.microsoft.com/dotnet/aspnet`), which carries the
-  licence and notices of the .NET runtime inside it.
+- The image is built on Microsoft's ASP.NET Core runtime image (`mcr.microsoft.com/dotnet/aspnet`), which contains
+  the .NET runtime and ASP.NET Core - MIT License - Copyright (c) .NET Foundation and Contributors.
 
 ## Licence texts
 

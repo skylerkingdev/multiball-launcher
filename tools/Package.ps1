@@ -9,19 +9,14 @@
     multiball-build.json         the version, the commit the build is stamped with, and each file's size and SHA-256
   Nothing is signed with the release key here and no key is needed: GitHub builds every commit on main this way
   (.github\workflows\build.yml, job "package"), and tools\Release.ps1 signs and publishes such a build.
-
-  -SignCertificate / -SignCommand / -TimestampUrl  Authenticode-sign the programs and the setup (see Publish.ps1).
 #>
-param([string]$SignCertificate, [string]$SignCommand, [string]$TimestampUrl)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 # Directory.Build.props has more than one PropertyGroup: only one holds the version (the others give $null here).
 $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version '$version' in Directory.Build.props is not x.y.z" }
 
-$publishArgs = @{}
-foreach ($k in 'SignCertificate', 'SignCommand', 'TimestampUrl') { if ($PSBoundParameters[$k]) { $publishArgs[$k] = $PSBoundParameters[$k] } }
-& (Join-Path $PSScriptRoot 'Publish.ps1') @publishArgs
+& (Join-Path $PSScriptRoot 'Publish.ps1')
 
 $out = Join-Path $root "dist\v$version"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }

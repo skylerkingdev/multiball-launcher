@@ -7,8 +7,7 @@ namespace Multiball.App;
 
 /// <summary>
 /// Command-line verbs (multiball.exe &lt;verb&gt;), the PinBot way: per-user install with no admin and no installer.
-///   install [--no-autostart] [--no-start]   copy this build (or, from the one-file MultiballLauncher.exe, this
-///                                           version's signed release) to app\&lt;version&gt;, point app\current at it,
+///   install [--no-autostart] [--no-start]   copy this build to app\&lt;version&gt;, point app\current at it,
 ///                                           Start menu and desktop shortcuts, start with Windows (Startup folder), start it
 ///   uninstall [--quiet]                     stop, remove shortcuts and app\ (library, media and logs stay); says so in a box
 ///   status                                  installed version, running, autostart, auto-logon

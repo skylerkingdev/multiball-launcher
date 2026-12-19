@@ -751,8 +751,8 @@ unsafe static partial class Program
     }
 
     /// <summary>
-    /// Starts Multiball Launcher again: the supervisor does it when installed; the one-file download starts a new copy
-    /// of itself, which waits for this one to finish.
+    /// Starts Multiball Launcher again: the supervisor does it when installed; a copy that is not installed (the
+    /// portable zip, a build folder) starts a new copy of itself, which waits for this one to finish.
     /// </summary>
     static void RestartSelf(string why)
     {
