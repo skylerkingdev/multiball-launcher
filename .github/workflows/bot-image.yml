@@ -1,5 +1,6 @@
 # The Discord bot's container image, built on GitHub (a NAS has no git or SDK to build it) and pulled by
-# deploy/bot/docker-compose.yml. Rebuilt whenever the bot or the code it uses changes on main.
+# deploy/bot/docker-compose.yml. Rebuilt whenever the bot or the code it uses changes on main; the compose file's
+# updater service installs each new image within BOT_UPDATE_INTERVAL_MINUTES.
 name: bot-image
 
 on:
