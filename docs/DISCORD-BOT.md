@@ -28,7 +28,16 @@ message up to date: when a new version of the bot words the card differently, it
 posting again. A card it cannot find (deleted, or posted by an older bot in a channel where it lacks Read Message
 History) is posted once more; delete the old one by hand then.
 
-To update the bot: `docker compose pull`, then `docker compose up -d` (on Synology: stop the project, then Build).
+**Updates are automatic.** The project's `updater` container checks the bot's image every 15 minutes
+(`BOT_UPDATE_INTERVAL_MINUTES` in `.env`, at least 5). GitHub builds a new image on each change to the bot on `main`,
+so a change reaches the bot within about 15 minutes of that build. When the image changed, the updater recreates only
+the bot container and removes the bot's older unused images; Tailscale keeps running. A bot you stopped yourself is
+left stopped. Its log: Container Manager → Container → `<project>-updater-1` → Log (or `docker compose logs updater`).
+The updater runs with the Docker socket, so it can change any container on the host; it only ever touches this
+project's bot.
+
+To update by hand (or after changing `docker-compose.yml`): `docker compose pull`, then `docker compose up -d` (on
+Synology: stop the project, then Build).
 
 If Synology's Stop fails ("Stop project 'multiball' failed." in Container Manager → Log, and the containers keep
 running), look at Container Manager → Container for a name with a hash prefix, such as

@@ -1,6 +1,6 @@
 # The Multiball Discord bot on a NAS or home server, with its own Tailscale Funnel (public HTTPS, no router ports).
 # Put this folder anywhere on the server, fill in .env (copy .env.example), then:  docker compose up -d
-# The image is built on GitHub (.github/workflows/bot-image.yml); to update the bot:  docker compose pull; docker compose up -d
+# The image is built on GitHub (.github/workflows/bot-image.yml) and the updater service below installs each new one.
 name: multiball-bot
 
 services:
@@ -31,6 +31,69 @@ services:
       - ./tailscale:/config:ro
     depends_on:
       - bot
+
+  # Keeps the bot on the newest image: every BOT_UPDATE_INTERVAL_MINUTES (15) it pulls the bot's image and, when that
+  # changed, recreates only the bot container (Tailscale keeps running), then removes the bot's old unused images.
+  # A bot you stopped yourself stays stopped. It finds this project's name and folder from its own container's
+  # Compose labels, so it works under whatever name Container Manager gave the project. Log: its container's log.
+  updater:
+    image: docker:27-cli # the docker CLI with Compose; 27 still talks to the older Docker on a Synology NAS
+    restart: unless-stopped
+    environment:
+      BOT_UPDATE_INTERVAL_MINUTES: ${BOT_UPDATE_INTERVAL_MINUTES:-15}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock # to pull the image and recreate the bot
+      - ./:/project:ro # this folder: the compose file and .env the bot is recreated from
+    depends_on:
+      - bot
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        log() { echo "$$(date -u '+%Y-%m-%d %H:%M:%S')Z $$*"; }
+        label() { docker inspect -f "{{index .Config.Labels \"$$2\"}}" "$$1" 2>/dev/null; }
+        minutes=$${BOT_UPDATE_INTERVAL_MINUTES:-15}
+        case "$$minutes" in ''|*[!0-9]*) minutes=15 ;; esac
+        [ "$$minutes" -lt 5 ] && minutes=5
+        # Compose hands relative paths to the host's Docker, so it must run from the project's host path: make that
+        # path exist in here as a link to /project, the same folder.
+        project=$$(label "$$(hostname)" com.docker.compose.project)
+        dir=$$(label "$$(hostname)" com.docker.compose.project.working_dir)
+        files=$$(label "$$(hostname)" com.docker.compose.project.config_files)
+        if [ -z "$$project" ] || [ -z "$$dir" ] || [ -z "$$files" ]; then
+          log "cannot read this project's Compose labels: start it with docker compose or Container Manager. Idle."
+          while true; do sleep 3600; done
+        fi
+        if [ ! -e "$$dir" ]; then mkdir -p "$$(dirname "$$dir")" && ln -s /project "$$dir"; fi
+        set -- -p "$$project" --project-directory "$$dir"
+        for f in $$(echo "$$files" | tr ',' ' '); do
+          if [ ! -f "$$f" ]; then log "cannot see $$f from here (is $$dir mounted at /project?). Idle."; while true; do sleep 3600; done; fi
+          set -- "$$@" -f "$$f"
+        done
+        log "watching the bot of project $$project ($$dir), every $$minutes minutes"
+        while true; do
+          bot=$$(docker compose "$$@" ps -q bot 2>/dev/null | head -n 1)
+          if [ -n "$$bot" ]; then
+            image=$$(docker inspect -f '{{.Config.Image}}' "$$bot")
+            running=$$(docker inspect -f '{{.Image}}' "$$bot")
+            if docker pull -q "$$image" >/dev/null 2>&1; then
+              latest=$$(docker image inspect -f '{{.Id}}' "$$image")
+              if [ -n "$$latest" ] && [ "$$latest" != "$$running" ]; then
+                log "new bot image $$latest: recreating the bot"
+                if docker compose "$$@" up -d --no-deps --pull never bot; then
+                  log "the bot runs the new image"
+                  source=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$$latest")
+                  [ -n "$$source" ] && docker image prune -f --filter "label=org.opencontainers.image.source=$$source" >/dev/null
+                else
+                  log "recreating the bot failed: it is tried again next time"
+                fi
+              fi
+            else
+              log "pulling $$image failed (network or registry): tried again next time"
+            fi
+          fi
+          sleep $$((minutes * 60))
+        done
 
 volumes:
   bot-data:
