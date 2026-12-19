@@ -39,7 +39,8 @@
         "code":  "188",
         "name":  "Banzai Run",
         "manufacturer":  "Williams",
-        "year":  2024
+        "year":  1988,
+        "was":  [ { "year":  2024 } ]
     },
     {
         "code":  "107",
@@ -62,7 +63,8 @@
         "code":  "190",
         "name":  "Black Knight 2000",
         "manufacturer":  "Williams",
-        "year":  2024
+        "year":  1989,
+        "was":  [ { "year":  2024 } ]
     },
     {
         "code":  "118",
@@ -118,8 +120,9 @@
     {
         "code":  "127",
         "name":  "Cirqus Voltaire",
-        "manufacturer":  "Williams",
-        "year":  1997
+        "manufacturer":  "Bally",
+        "year":  1997,
+        "was":  [ { "manufacturer":  "Williams" } ]
     },
     {
         "code":  "1",
@@ -137,13 +140,15 @@
         "code":  "199",
         "name":  "Comet",
         "manufacturer":  "Williams",
-        "year":  2026
+        "year":  1985,
+        "was":  [ { "year":  2026 } ]
     },
     {
         "code":  "131",
         "name":  "Creature from the Black Lagoon",
-        "manufacturer":  "Zen Studios",
-        "year":  1992
+        "manufacturer":  "Bally",
+        "year":  1992,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "161",
@@ -198,13 +203,21 @@
         "code":  "189",
         "name":  "Earthshaker",
         "manufacturer":  "Williams",
-        "year":  2024
+        "year":  1989,
+        "was":  [ { "year":  2024 } ]
     },
     {
-        "code":  "198",
+        "code":  "204",
+        "name":  "Elektra",
+        "manufacturer":  "Bally",
+        "year":  1981
+    },
+    {
+        "code":  "197",
         "name":  "Elvira and the Party Monsters",
-        "manufacturer":  "Williams",
-        "year":  2025
+        "manufacturer":  "Bally",
+        "year":  1989,
+        "was":  [ { "name":  "Scared Stiff", "manufacturer":  "Williams", "year":  2025 } ]
     },
     {
         "code":  "67",
@@ -253,7 +266,8 @@
         "code":  "200",
         "name":  "Fire",
         "manufacturer":  "Williams",
-        "year":  2026
+        "year":  1987,
+        "was":  [ { "year":  2026 } ]
     },
     {
         "code":  "108",
@@ -270,8 +284,9 @@
     {
         "code":  "134",
         "name":  "FunHouse",
-        "manufacturer":  "williams",
-        "year":  1990
+        "manufacturer":  "Williams",
+        "year":  1990,
+        "was":  [ { "manufacturer":  "williams" } ]
     },
     {
         "code":  "145",
@@ -317,7 +332,8 @@
     {
         "code":  "10",
         "name":  "Han Solo",
-        "manufacturer":  "Williams"
+        "manufacturer":  "Zen Studios",
+        "was":  [ { "manufacturer":  "Williams" } ]
     },
     {
         "code":  "138",
@@ -340,7 +356,9 @@
     {
         "code":  "126",
         "name":  "Hurricane",
-        "manufacturer":  "Zen Studios"
+        "manufacturer":  "Williams",
+        "year":  1991,
+        "was":  [ { "manufacturer":  "Zen Studios", "year":  0 } ]
     },
     {
         "code":  "133",
@@ -354,10 +372,22 @@
         "manufacturer":  "Zen Studios"
     },
     {
+        "code":  "205",
+        "name":  "Jack·Bot",
+        "manufacturer":  "Williams",
+        "year":  1995
+    },
+    {
         "code":  "95",
         "name":  "Jaws Pinball",
         "manufacturer":  "Zen Studios",
         "year":  2017
+    },
+    {
+        "code":  "202",
+        "name":  "Judge Dredd",
+        "manufacturer":  "Bally",
+        "year":  1993
     },
     {
         "code":  "110",
@@ -436,8 +466,9 @@
     {
         "code":  "109",
         "name":  "Medieval Madness",
-        "manufacturer":  "Zen Studios",
-        "year":  1997
+        "manufacturer":  "Williams",
+        "year":  1997,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "89",
@@ -447,8 +478,9 @@
     {
         "code":  "130",
         "name":  "Monster Bash",
-        "manufacturer":  "Zen Studios",
-        "year":  1998
+        "manufacturer":  "Williams",
+        "year":  1998,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "49",
@@ -458,8 +490,9 @@
     {
         "code":  "128",
         "name":  "No Good Gofers",
-        "manufacturer":  "Zen Studios",
-        "year":  1997
+        "manufacturer":  "Williams",
+        "year":  1997,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "186",
@@ -482,7 +515,8 @@
         "code":  "194",
         "name":  "PIN·BOT",
         "manufacturer":  "Williams",
-        "year":  2025
+        "year":  1986,
+        "was":  [ { "year":  2025 } ]
     },
     {
         "code":  "123",
@@ -491,10 +525,17 @@
         "year":  2023
     },
     {
+        "code":  "203",
+        "name":  "Radical!",
+        "manufacturer":  "Bally",
+        "year":  1990
+    },
+    {
         "code":  "125",
         "name":  "Red and Ted's Road Show",
-        "manufacturer":  "Zen Studios",
-        "year":  1194
+        "manufacturer":  "Williams",
+        "year":  1994,
+        "was":  [ { "manufacturer":  "Zen Studios", "year":  1194 } ]
     },
     {
         "code":  "98",
@@ -509,14 +550,16 @@
     {
         "code":  "122",
         "name":  "Safe Cracker",
-        "manufacturer":  "Zen Studios",
-        "year":  1196
+        "manufacturer":  "Bally",
+        "year":  1996,
+        "was":  [ { "manufacturer":  "Zen Studios", "year":  1196 } ]
     },
     {
-        "code":  "197",
+        "code":  "198",
         "name":  "Scared Stiff",
-        "manufacturer":  "Williams",
-        "year":  2025
+        "manufacturer":  "Bally",
+        "year":  1996,
+        "was":  [ { "name":  "Elvira and the Party Monsters", "manufacturer":  "Williams", "year":  2025 } ]
     },
     {
         "code":  "66",
@@ -554,8 +597,9 @@
     {
         "code":  "129",
         "name":  "Space Station",
-        "manufacturer":  "Zen Studios",
-        "year":  1987
+        "manufacturer":  "Williams",
+        "year":  1987,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "46",
@@ -583,8 +627,9 @@
     {
         "code":  "163",
         "name":  "Star Trek TNG",
-        "manufacturer":  "Zen Studios",
-        "year":  1993
+        "manufacturer":  "Williams",
+        "year":  1993,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "77",
@@ -599,20 +644,23 @@
     {
         "code":  "149",
         "name":  "Swords of Fury",
-        "manufacturer":  "Zen Studios",
-        "year":  1988
+        "manufacturer":  "Williams",
+        "year":  1988,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "132",
         "name":  "Tales of the Arabian Nights",
-        "manufacturer":  "Zen Studios",
-        "year":  1996
+        "manufacturer":  "Williams",
+        "year":  1996,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "196",
         "name":  "TAXI",
         "manufacturer":  "Williams",
-        "year":  2025
+        "year":  1988,
+        "was":  [ { "year":  2025 } ]
     },
     {
         "code":  "173",
@@ -623,14 +671,16 @@
     {
         "code":  "156",
         "name":  "The Addams Family",
-        "manufacturer":  "Williams",
-        "year":  1992
+        "manufacturer":  "Bally",
+        "year":  1992,
+        "was":  [ { "manufacturer":  "Williams" } ]
     },
     {
         "code":  "121",
         "name":  "The Champion Pub",
-        "manufacturer":  "Zen Studios",
-        "year":  1998
+        "manufacturer":  "Bally",
+        "year":  1998,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "47",
@@ -645,8 +695,9 @@
     {
         "code":  "111",
         "name":  "The Getaway: High Speed II",
-        "manufacturer":  "Zen Studios",
-        "year":  1992
+        "manufacturer":  "Williams",
+        "year":  1992,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "60",
@@ -661,8 +712,9 @@
     {
         "code":  "148",
         "name":  "The Machine : Bride of Pin-Bot",
-        "manufacturer":  "Zen Studios",
-        "year":  1991
+        "manufacturer":  "Williams",
+        "year":  1991,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "136",
@@ -673,8 +725,9 @@
     {
         "code":  "120",
         "name":  "The Party Zone",
-        "manufacturer":  "Zen Studios",
-        "year":  1991
+        "manufacturer":  "Bally",
+        "year":  1991,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "184",
@@ -685,8 +738,9 @@
     {
         "code":  "117",
         "name":  "Theatre of Magic",
-        "manufacturer":  "Zen Studios",
-        "year":  1995
+        "manufacturer":  "Bally",
+        "year":  1995,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "7",
@@ -714,8 +768,9 @@
     {
         "code":  "162",
         "name":  "Twilight Zone",
-        "manufacturer":  "Zen Studios",
-        "year":  1193
+        "manufacturer":  "Bally",
+        "year":  1993,
+        "was":  [ { "manufacturer":  "Zen Studios", "year":  1193 } ]
     },
     {
         "code":  "73",
@@ -731,20 +786,23 @@
     {
         "code":  "168",
         "name":  "Whirlwind",
-        "manufacturer":  "Zen Studios",
-        "year":  1990
+        "manufacturer":  "Williams",
+        "year":  1990,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "124",
         "name":  "White Water",
-        "manufacturer":  "Zen Studios",
-        "year":  1993
+        "manufacturer":  "Williams",
+        "year":  1993,
+        "was":  [ { "manufacturer":  "Zen Studios" } ]
     },
     {
         "code":  "195",
         "name":  "WHO dunnit",
-        "manufacturer":  "Williams",
-        "year":  2025
+        "manufacturer":  "Bally",
+        "year":  1995,
+        "was":  [ { "manufacturer":  "Williams", "year":  2025 } ]
     },
     {
         "code":  "75",
@@ -760,8 +818,9 @@
     {
         "code":  "157",
         "name":  "World Cup Soccer",
-        "manufacturer":  "Williams",
-        "year":  1994
+        "manufacturer":  "Bally",
+        "year":  1994,
+        "was":  [ { "manufacturer":  "Williams" } ]
     },
     {
         "code":  "56",

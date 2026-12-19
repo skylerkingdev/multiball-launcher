@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Multiball.Core;
 
@@ -10,7 +11,8 @@ namespace Multiball.Core;
 // in a recipe, a list and (for games whose tables are codes, not files) a table list. Using a profile copies it into
 // the library; after that two things follow the profile, and nothing else ever does:
 //   - its table list: tables the profile gains are added to the list (shown or hidden, the list's choice); tables it
-//     loses stay; what the user changed on a table (hidden, favorite, name, pictures) is never touched;
+//     loses stay; what the user changed on a table (hidden, favorite, name, pictures) is never touched. An entry the
+//     profile had wrong (a table's code, name, maker or year) is put right where the game still has the wrong value;
 //   - its launch setup, only while the recipe is still exactly what the profile gave: once the user changes it, it is
 //     theirs, and a newer setup is only offered.
 
@@ -30,6 +32,28 @@ public sealed class ProfileTable
     public string Code { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Manufacturer { get; set; }
+    public int? Year { get; set; }
+    /// <summary>What this entry said before a correction (tables.json "was"); null: it was never corrected.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ProfileTableWas>? Was { get; set; }
+}
+
+/// <summary>
+/// An entry as it was published before a correction: only what was wrong, the rest left out. A game that still has a
+/// wrong value takes the entry's current one; a value the user changed matches nothing here and stays theirs.
+/// </summary>
+public sealed class ProfileTableWas
+{
+    /// <summary>The wrong code the table was listed under.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Code { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; set; }
+    /// <summary>"": there was none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Manufacturer { get; set; }
+    /// <summary>0: there was none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Year { get; set; }
 }
 
@@ -83,6 +107,10 @@ public sealed class ProfileBundle
             if (File.Exists(tf)) p.Tables = JsonSerializer.Deserialize<List<ProfileTable>>(File.ReadAllText(tf), Json) ?? new();
             var dupes = p.Tables.GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
             if (dupes.Count > 0) throw new InvalidDataException($"{p.Id}: table codes used twice: {string.Join(", ", dupes)}");
+            // A former code that is some table's code now would move that table's game to another table.
+            var codes = new HashSet<string>(p.Tables.Select(t => t.Code), StringComparer.OrdinalIgnoreCase);
+            var reused = p.Tables.SelectMany(t => t.Was ?? new()).Select(w => w.Code).Where(c => !string.IsNullOrWhiteSpace(c) && codes.Contains(c!)).ToList();
+            if (reused.Count > 0) throw new InvalidDataException($"{p.Id}: a former code (\"was\") is a table's code now: {string.Join(", ", reused)}");
             if (p.Tables.Count > 0 && string.IsNullOrWhiteSpace(p.TableValue)) throw new InvalidDataException($"{p.Id}: tables need a tableValue");
             b.Profiles.Add(p);
         }
@@ -127,7 +155,7 @@ public static class ProfileSigning
 }
 
 /// <summary>What one sync changed, for the log and a toast.</summary>
-public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated);
+public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected);
 
 public static class ProfileSync
 {
@@ -301,7 +329,7 @@ public static class ProfileSync
         list.ProfileRecipeHash = Hash(r);
     }
 
-    /// <summary>Brings a list up to date with its profile: new tables, and the launch setup if the user never changed it.</summary>
+    /// <summary>Brings a list up to date with its profile: its corrections, new tables, and the launch setup if the user never changed it.</summary>
     public static ProfileSyncResult Sync(LibraryData lib, GameList list, Profile p, DateTime nowUtc)
     {
         bool recipeUpdated = false;
@@ -314,7 +342,65 @@ public static class ProfileSync
             list.ProfileRecipeHash = theirHash;
             recipeUpdated = true;
         }
-        return new ProfileSyncResult(list.Name, AddTables(lib, list, p, nowUtc), recipeUpdated);
+        var corrected = Correct(lib, list, p); // first: a table whose code was wrong is not added a second time
+        return new ProfileSyncResult(list.Name, AddTables(lib, list, p, nowUtc), recipeUpdated, corrected);
+    }
+
+    /// <summary>
+    /// Puts right what the profile had wrong (its tables' "was"), in the games that still have the wrong value:
+    ///   - a wrong code: the game takes the right one and stays the same game (its id, pictures, plays, playlists).
+    ///     If the list already has the table under its right code too (a version that did not know corrections added
+    ///     it), that one stays, takes over what the user chose for the wrong one (favorite, hidden, playlists, their
+    ///     own name), and the wrong one goes; its pictures and plays, which were of no table, are not carried over;
+    ///   - a wrong name, maker or year: replaced, each on its own, where the game still has exactly the wrong value.
+    /// Returns the names of the tables that changed.
+    /// </summary>
+    static List<string> Correct(LibraryData lib, GameList list, Profile p)
+    {
+        var names = new List<string>();
+        if (p.TableValue is not { Length: > 0 } key) return names;
+        string CodeOf(Game g) => g.Values.TryGetValue(key, out var c) ? c : "";
+        bool Mine(Game g) => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase);
+        foreach (var t in p.Tables)
+        {
+            if (t.Was is not { Count: > 0 } was || string.IsNullOrWhiteSpace(t.Code)) continue;
+            bool changed = false;
+            foreach (var w in was.Where(w => !string.IsNullOrWhiteSpace(w.Code)))
+                foreach (var wrong in lib.Games.Where(g => Mine(g) && CodeOf(g).Equals(w.Code, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    changed = true;
+                    if (lib.Games.FirstOrDefault(g => g != wrong && Mine(g) && CodeOf(g).Equals(t.Code, StringComparison.OrdinalIgnoreCase)) is not { } right)
+                    {
+                        wrong.Values[key] = t.Code;
+                        continue;
+                    }
+                    right.Favorite |= wrong.Favorite;
+                    right.Hidden = wrong.Hidden;
+                    right.PlaylistsOnly = wrong.PlaylistsOnly;
+                    right.NoCapture |= wrong.NoCapture;
+                    right.Override ??= wrong.Override;
+                    right.CaptureDelay ??= wrong.CaptureDelay;
+                    right.Added = wrong.Added;
+                    if (wrong.Name != t.Name && was.All(x => x.Name != wrong.Name)) right.Name = wrong.Name; // the user's own name
+                    foreach (var pl in lib.Playlists)
+                    {
+                        int at = pl.Games.FindIndex(id => id.Equals(wrong.Id, StringComparison.OrdinalIgnoreCase));
+                        if (at < 0) continue;
+                        if (pl.Games.Contains(right.Id, StringComparer.OrdinalIgnoreCase)) pl.Games.RemoveAt(at);
+                        else pl.Games[at] = right.Id;
+                    }
+                    lib.Games.Remove(wrong);
+                }
+            foreach (var g in lib.Games.Where(g => Mine(g) && CodeOf(g).Equals(t.Code, StringComparison.OrdinalIgnoreCase)))
+                foreach (var w in was)
+                {
+                    if (w.Name != null && g.Name == w.Name && g.Name != t.Name) { g.Name = t.Name; changed = true; }
+                    if (w.Manufacturer != null && (g.Manufacturer ?? "") == w.Manufacturer && (g.Manufacturer ?? "") != (t.Manufacturer ?? "")) { g.Manufacturer = t.Manufacturer; changed = true; }
+                    if (w.Year != null && (g.Year ?? 0) == w.Year && (g.Year ?? 0) != (t.Year ?? 0)) { g.Year = t.Year; changed = true; }
+                }
+            if (changed) names.Add(t.Name);
+        }
+        return names;
     }
 
     /// <summary>Adds the profile's tables the list lacks (matched by code); added: when, to mark them new (null: not).</summary>
@@ -350,7 +436,7 @@ public static class ProfileSync
             if (bundle.Get(list.Profile) is { } p)
             {
                 var r = Sync(lib, list, p, nowUtc);
-                if (r.Added.Count > 0 || r.RecipeUpdated) results.Add(r);
+                if (r.Added.Count > 0 || r.RecipeUpdated || r.Corrected.Count > 0) results.Add(r);
             }
         return results;
     }

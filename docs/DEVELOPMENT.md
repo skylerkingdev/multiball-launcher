@@ -104,3 +104,15 @@ tools\Release-Profiles.ps1 -GitHub
 
 This signs `multiball-profiles.json` and puts it on the `profiles` pre-release. Installed copies pick it up with their
 update check.
+
+An installed copy adds the tables its list lacks and otherwise leaves a list's games alone. To correct an entry that
+was published wrong, change it and add what it said before under `"was"`, with only the wrong values:
+
+```json
+{ "code": "201", "name": "Diner", "manufacturer": "Williams", "year": 1990, "was": [ { "code": "1201", "year": 2026 } ] }
+```
+
+A game that still has a wrong value takes the right one; a value its owner changed stays. A `"was"` maker of `""` or
+year of `0` means there was none. Versions up to 0.9.53 do not know `"was"`: they ignore it, and add a table whose
+code changed as a second one next to the old. A version that knows `"was"` makes the two one again, so publish a
+changed code only once that version is out.

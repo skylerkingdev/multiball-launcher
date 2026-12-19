@@ -1211,12 +1211,12 @@ unsafe static partial class Program
         && Now - _input.LastInput >= seconds && _waiting.Count == 0 && _capture is null or { Done: true }
         && _trial is null or { Phase: "done" } && _batch == null;
 
-    /// <summary>Games that follow a profile take its new tables (and its launch setup while theirs is unchanged). True: something changed.</summary>
+    /// <summary>Games that follow a profile take its new tables and its corrections (and its launch setup while theirs is unchanged). True: something changed.</summary>
     static bool SyncProfiles(ProfileBundle bundle, bool toast)
     {
         var results = ProfileSync.SyncAll(_lib.Data, bundle, DateTime.UtcNow);
         foreach (var r in results)
-            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}");
+            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.Corrected.Count > 0 ? $", {r.Corrected.Count} corrected ({string.Join(", ", r.Corrected.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}");
         if (toast && results.Where(r => r.Added.Count > 0).ToList() is { Count: > 0 } added)
             Toast(string.Join("; ", added.Select(r => r.Added.Count == 1 ? $"{r.List}: new table {r.Added[0]}" : $"{r.List}: {r.Added.Count} new tables")), error: false);
         return results.Count > 0;
