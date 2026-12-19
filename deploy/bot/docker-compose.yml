@@ -71,8 +71,15 @@ services:
           set -- "$$@" -f "$$f"
         done
         log "watching the bot of project $$project ($$dir), every $$minutes minutes"
+        first=1
         while true; do
-          bot=$$(docker compose "$$@" ps -q bot 2>/dev/null | head -n 1)
+          if ids=$$(docker compose "$$@" ps -q bot 2>/tmp/compose.err); then
+            bot=$$(echo "$$ids" | head -n 1)
+            [ -n "$$bot" ] || log "the bot is not running: left as it is"
+          else
+            bot=""
+            log "docker compose failed: $$(tail -n 3 /tmp/compose.err | tr '\n' ' ')"
+          fi
           if [ -n "$$bot" ]; then
             image=$$(docker inspect -f '{{.Config.Image}}' "$$bot")
             running=$$(docker inspect -f '{{.Image}}' "$$bot")
@@ -87,7 +94,10 @@ services:
                 else
                   log "recreating the bot failed: it is tried again next time"
                 fi
+              elif [ "$$first" = 1 ]; then
+                log "the bot runs the newest image ($$running)"
               fi
+              first=0
             else
               log "pulling $$image failed (network or registry): tried again next time"
             fi
