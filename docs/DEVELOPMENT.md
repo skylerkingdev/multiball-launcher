@@ -59,6 +59,10 @@ GitHub built from the pushed commit, checks them against the commit and their ha
 `dist\v<version>\` and publishes them. If GitHub has not built the commit yet, or no longer keeps it, the script
 starts the build and waits for it.
 
+GitHub builds with the newest .NET 10 SDK of the day (the workflow asks for `10.0.x`), so a release can carry a newer
+patch of the .NET runtime than a build on your PC does. Which one it is stands in the build's
+`THIRD-PARTY-NOTICES.txt`, in the headings of the runtime's notice files.
+
 The signature is always made on your PC. Signing needs `keys\update-signing.pem`, which is not in the repository and
 is not given to GitHub. **Keep a backup of it.** Without it no installed copy accepts another update until it is
 reinstalled by hand.
@@ -75,12 +79,18 @@ tools\Package.ps1                                     # only the release files, 
 ## Licences of what is shipped
 
 [NOTICE.md](../NOTICE.md) lists every package the download and the bot contain, with its version, licence and
-copyright line. When you add, remove or update a package, update it too: a test fails when a package in a
-`packages.lock.json` of the app, the supervisor or the bot is not named there with its version.
+copyright line, and names nothing else. When you add, remove or update a package, update it too: a test fails when a
+package in a `packages.lock.json` of the app, the supervisor or the bot is not named there with its version.
+
+A package can be restored without any of its files ending up in the build (one for another system, or one whose
+file the .NET runtime replaces with a newer one). Such a package is not shipped, so `NOTICE.md` does not name it; the
+test has the short list of them. `tools\Publish.ps1` checks both ways against the build it has just made, comparing
+each package's files with the output: it stops when `NOTICE.md` leaves out a package that is in the build, or names
+one that is not.
 
 `tools\Publish.ps1` puts `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` in the build. The second is `NOTICE.md`
-followed by the notice files the packages themselves carry (.NET, ASP.NET Core, SkiaSharp), taken from the packages
-of that build.
+followed by the notice files that the packages in the build carry themselves (today: .NET, ASP.NET Core, SkiaSharp
+and System.Management), unchanged.
 
 ## Game profiles
 

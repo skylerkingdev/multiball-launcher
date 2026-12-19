@@ -69,7 +69,7 @@ foreach ($project in 'src\Multiball.App', 'src\Multiball.Watch') {
         }
         $candidates += @{ Package = $lib.Name; Files = $files }
     }
-    # The runtime itself (self-contained): "Microsoft.NETCore.App.Runtime.win-x64", version "[10.0.15, 10.0.15]".
+    # The runtime itself (self-contained): "Microsoft.NETCore.App.Runtime.win-x64", its version as "[x.y.z, x.y.z]".
     foreach ($framework in $assets.project.frameworks.PSObject.Properties) {
         foreach ($d in @($framework.Value.downloadDependencies)) {
             if ($d) { $candidates += @{ Package = "$($d.name)/$(($d.version -replace '[\[\]\s]', '') -replace ',.*$', '')"; Files = $null } }
