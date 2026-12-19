@@ -33,7 +33,7 @@ services:
       - bot
 
   # Keeps the bot on the newest image: every BOT_UPDATE_INTERVAL_MINUTES (15) it pulls the bot's image and, when that
-  # changed, recreates only the bot container (Tailscale keeps running), then removes the bot's old unused images.
+  # changed, replaces only the bot container (Tailscale keeps running), then removes the bot's old unused images.
   # A bot you stopped yourself stays stopped. It finds this project's name and folder from its own container's
   # Compose labels, so it works under whatever name Container Manager gave the project. Log: its container's log.
   updater:
@@ -72,10 +72,19 @@ services:
         done
         log "watching the bot of project $$project ($$dir), every $$minutes minutes"
         first=1
+        removed="" # set while the old bot is gone and the new one has not started: retried each pass
         while true; do
+          if [ -n "$$removed" ]; then
+            if docker compose "$$@" up -d --no-deps --pull never bot; then
+              removed=""
+              log "the bot runs the new image"
+            else
+              log "starting the bot failed again: tried again next time"
+            fi
+          fi
           if ids=$$(docker compose "$$@" ps -q bot 2>/tmp/compose.err); then
             bot=$$(echo "$$ids" | head -n 1)
-            [ -n "$$bot" ] || log "the bot is not running: left as it is"
+            [ -n "$$bot" ] || [ -n "$$removed" ] || log "the bot is not running: left as it is"
           else
             bot=""
             log "docker compose failed: $$(tail -n 3 /tmp/compose.err | tr '\n' ' ')"
@@ -86,13 +95,21 @@ services:
             if docker pull -q "$$image" >/dev/null 2>&1; then
               latest=$$(docker image inspect -f '{{.Id}}' "$$image")
               if [ -n "$$latest" ] && [ "$$latest" != "$$running" ]; then
-                log "new bot image $$latest: recreating the bot"
-                if docker compose "$$@" up -d --no-deps --pull never bot; then
-                  log "the bot runs the new image"
-                  source=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$$latest")
-                  [ -n "$$source" ] && docker image prune -f --filter "label=org.opencontainers.image.source=$$source" >/dev/null
+                log "new bot image $$latest: replacing the bot"
+                # removed, then created afresh, rather than recreated in place: a recreate first renames the old
+                # container, and Synology's Container Manager keeps showing that temporary name, then fails to stop
+                # the project
+                if docker compose "$$@" rm -s -f bot >/dev/null 2>&1; then
+                  if docker compose "$$@" up -d --no-deps --pull never bot; then
+                    log "the bot runs the new image"
+                    source=$$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$$latest")
+                    [ -n "$$source" ] && docker image prune -f --filter "label=org.opencontainers.image.source=$$source" >/dev/null
+                  else
+                    removed=1
+                    log "starting the new bot failed: tried again next time"
+                  fi
                 else
-                  log "recreating the bot failed: it is tried again next time"
+                  log "removing the old bot failed: tried again next time"
                 fi
               elif [ "$$first" = 1 ]; then
                 log "the bot runs the newest image ($$running)"
