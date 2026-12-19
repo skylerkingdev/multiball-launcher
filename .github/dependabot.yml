@@ -1,0 +1,13 @@
+# The workflows' actions are pinned by commit, so nothing moves by itself. Once a month Dependabot proposes the newer
+# versions in one pull request, which the build workflow tests; a person merges it.
+# NuGet packages are not listed here on purpose: a package update also needs NOTICE.md (a test checks it). Security
+# fixes for them still come as soon as one is published, when Dependabot security updates are on for the repository.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
