@@ -25,7 +25,7 @@ ports. The image is built by GitHub Actions (`ghcr.io/skylerkingdev/multiball-bo
 
 The first time a channel is chosen, the bot posts a "How Multiball Launcher works" card there. It keeps that one
 message up to date: when a new version of the bot words the card differently, it edits the message instead of
-posting again. A card it cannot find (deleted, or posted by an older bot in a channel it may not read back) is posted
-once more; delete the old one by hand then.
+posting again. A card it cannot find (deleted, or posted by an older bot in a channel where it lacks Read Message
+History) is posted once more; delete the old one by hand then.
 
 To update the bot: `docker compose pull`, then `docker compose up -d` (on Synology: stop the project, then Build).

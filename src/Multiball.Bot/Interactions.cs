@@ -122,14 +122,20 @@ public static class Interactions
             return did;
         }, ct);
 
-    /// <summary>The bot's own card among the channel's newest messages (its link is the repository), or null.</summary>
+    /// <summary>
+    /// The bot's own card among the channel's newest messages, or null: a message the bot itself wrote (Discord says
+    /// who the bot is) whose card links to the repository. Anybody's message with that link gets a link preview with
+    /// the same address, so the author is what tells them apart.
+    /// </summary>
     static async Task<string?> FindGuideAsync(BotOptions options, string channel, IDiscordApi discord, CancellationToken ct)
     {
         JsonArray messages;
         try { messages = await discord.RecentMessagesAsync(channel, ct); }
         catch (DiscordRestException e) when (e.Status is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound) { return null; }
+        if (messages.Count == 0) return null; // also what Discord answers without Read Message History
+        var me = await discord.MyUserIdAsync(ct);
         var link = Guide(options)["embeds"]![0]!["url"]!.GetValue<string>();
-        return messages.FirstOrDefault(m => m?["author"]?["id"]?.GetValue<string>() == options.ApplicationId
+        return messages.FirstOrDefault(m => m?["author"]?["id"]?.GetValue<string>() == me
             && m?["embeds"] is JsonArray embeds && embeds.Any(e => e?["url"]?.GetValue<string>() == link))?["id"]?.GetValue<string>();
     }
 

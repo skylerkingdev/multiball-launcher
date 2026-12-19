@@ -159,7 +159,7 @@ public class BotTests
             discord.Messages["222"].Clear();
             var other = Interactions.Guide(options);
             other["id"] = "900";
-            other["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "someone-else" };
+            other["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "1" }; // not the bot's user, even with the application's id
             discord.Messages["222"].Add(other);
             await store.UseAsync(s => { s.GuideMessage = null; s.GuideMark = null; store.Save(s); return Task.FromResult(0); });
             Assert.Equal("posted again", await Keep());
@@ -175,7 +175,11 @@ public class BotTests
         public Dictionary<string, List<System.Text.Json.Nodes.JsonObject>> Messages { get; } = new();
         public string? Refuse { get; set; }
         public bool NoHistory { get; set; }
+        /// <summary>The bot's user id, as Discord gives it: not the application id of the options ("1").</summary>
+        public const string Me = "7001";
         int _next = 100;
+
+        public Task<string> MyUserIdAsync(CancellationToken ct = default) => Task.FromResult(Me);
 
         public Task<string> PostMessageAsync(string channelId, System.Text.Json.Nodes.JsonObject message, CancellationToken ct = default)
         {
@@ -183,7 +187,7 @@ public class BotTests
             Posts.Add(channelId);
             var stored = (System.Text.Json.Nodes.JsonObject)message.DeepClone();
             stored["id"] = (++_next).ToString();
-            stored["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "1" }; // the bot: its user id is the application id
+            stored["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = Me }; // written by the bot's own user
             if (!Messages.TryGetValue(channelId, out var list)) Messages[channelId] = list = new();
             list.Insert(0, stored);                                                     // newest first, as Discord lists them
             return Task.FromResult(stored["id"]!.GetValue<string>());
@@ -200,7 +204,7 @@ public class BotTests
 
         public Task<System.Text.Json.Nodes.JsonArray> RecentMessagesAsync(string channelId, CancellationToken ct = default)
         {
-            if (NoHistory) throw new DiscordRestException(System.Net.HttpStatusCode.Forbidden, "Missing Access");
+            if (NoHistory) return Task.FromResult(new System.Text.Json.Nodes.JsonArray()); // Discord: no messages without Read Message History
             var list = Messages.TryGetValue(channelId, out var l) ? l : new();
             return Task.FromResult(new System.Text.Json.Nodes.JsonArray(list.Select(m => m.DeepClone()).ToArray()));
         }

@@ -12,8 +12,11 @@ public interface IDiscordApi
     Task<string> PostMessageAsync(string channelId, JsonObject message, CancellationToken ct = default);
     /// <summary>Replaces what a message of the bot's own says (NotFound when the message is gone).</summary>
     Task EditMessageAsync(string channelId, string messageId, JsonObject message, CancellationToken ct = default);
-    /// <summary>The newest messages of a channel, newest first, at most 100 (Forbidden without Read Message History).</summary>
+    /// <summary>The newest messages of a channel, newest first, at most 100. Discord returns none when the bot lacks
+    /// Read Message History there, and refuses (Forbidden) without View Channel.</summary>
     Task<JsonArray> RecentMessagesAsync(string channelId, CancellationToken ct = default);
+    /// <summary>The id of the bot's own user: the author of the messages it posts.</summary>
+    Task<string> MyUserIdAsync(CancellationToken ct = default);
     Task RegisterGuildCommandsAsync(string applicationId, string guildId, JsonArray commands, CancellationToken ct = default);
 }
 
@@ -64,6 +67,13 @@ public sealed class DiscordRestApi : IDiscordApi
     {
         var resp = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, $"channels/{channelId}/messages?limit=100"), ct);
         return await resp.Content.ReadFromJsonAsync<JsonArray>(cancellationToken: ct) ?? new JsonArray();
+    }
+
+    public async Task<string> MyUserIdAsync(CancellationToken ct = default)
+    {
+        var resp = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "users/@me"), ct);
+        var body = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: ct);
+        return body!["id"]!.GetValue<string>();
     }
 
     public async Task RegisterGuildCommandsAsync(string applicationId, string guildId, JsonArray commands, CancellationToken ct = default) =>
