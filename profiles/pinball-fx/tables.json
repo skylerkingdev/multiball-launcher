@@ -173,10 +173,11 @@
         "manufacturer":  "Zen Studios"
     },
     {
-        "code":  "1201",
+        "code":  "201",
         "name":  "Diner",
         "manufacturer":  "Williams",
-        "year":  2026
+        "year":  1990,
+        "was":  [ { "code":  "1201", "year":  2026 } ]
     },
     {
         "code":  "30",
