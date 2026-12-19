@@ -59,7 +59,7 @@ function Get-CiBuild([hashtable]$h, [string]$head, [string]$into) {
         if ($start) {
             $ask = [Text.Encoding]::UTF8.GetBytes('{"ref":"main"}')
             Invoke-RestMethod -Method Post -Uri "$api/actions/workflows/build.yml/dispatches" -Headers $h -Body $ask -ContentType 'application/json' | Out-Null
-            Write-Host "$start`: started one (about 10 minutes)"
+            Write-Host "$start`: started one, and waiting for it"
             $asked = $true
         }
         if (-not $artifact) {
