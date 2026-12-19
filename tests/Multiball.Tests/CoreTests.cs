@@ -236,6 +236,17 @@ public class CollectionTests
         lib.SetStartHere(inB, false);
         Assert.Equal("List B", Start("b"));
 
+        // A playlist turned off is not on the menus, so the start is All games again; turned on, it is back.
+        lib.SetStartHere(second, true);
+        second.Off = true;
+        Assert.DoesNotContain("Second", lib.Collections().Select(c => c.Name));
+        Assert.Equal("List A", Start("a"));
+        across.Off = true;
+        Assert.DoesNotContain("Mix", lib.Collections().Select(c => c.Name));
+        second.Off = across.Off = false;
+        Assert.Equal("Second", Start("a"));
+        Assert.Contains("Mix", lib.Collections().Select(c => c.Name));
+
         // A playlist across lists never has the mark.
         lib.SetStartHere(across, true);
         Assert.False(across.StartHere);

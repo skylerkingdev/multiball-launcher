@@ -168,6 +168,8 @@ public sealed class Playlist
     /// <summary>The playlist the cursor is on when its game's playlists open (one per list at most; none: "All games").
     /// Means nothing on a playlist across lists.</summary>
     public bool StartHere { get; set; }
+    /// <summary>Turned off: kept with its games, but not on the cabinet's menus and adding nothing to attract mode.</summary>
+    public bool Off { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
 }

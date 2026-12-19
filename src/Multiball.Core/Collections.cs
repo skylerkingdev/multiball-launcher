@@ -13,7 +13,7 @@ public sealed partial class Library
     /// <summary>
     /// Everything the wheel can show, as two levels: each list (a kind of game: depth 0, its "All games") followed by
     /// its own collections (depth 1: Favorites, Recently played, Most played, then its playlists), then playlists
-    /// across lists (depth 0, opened directly). Empty collections are left out.
+    /// across lists (depth 0, opened directly). Empty collections and playlists turned off are left out.
     /// </summary>
     public List<Collection> Collections()
     {
@@ -25,10 +25,10 @@ public sealed partial class Library
             if (w.Favorites) all.Add(new($"builtin:favorites:{list.Id}", "Favorites", CollectionKind.Favorites, list.Id, null, 1));
             if (w.RecentlyPlayed) all.Add(new($"builtin:recent:{list.Id}", "Recently played", CollectionKind.Recent, list.Id, null, 1));
             if (w.MostPlayed) all.Add(new($"builtin:most:{list.Id}", "Most played", CollectionKind.MostPlayed, list.Id, null, 1));
-            foreach (var p in Data.Playlists.Where(p => p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)))
+            foreach (var p in Data.Playlists.Where(p => !p.Off && p.List != null && p.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)))
                 all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, list.Id, p, 1));
         }
-        foreach (var p in Data.Playlists.Where(p => p.List == null))
+        foreach (var p in Data.Playlists.Where(p => !p.Off && p.List == null))
             all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, null, p, 0));
         return all.Where(c => GamesIn(c).Count > 0).ToList();
     }

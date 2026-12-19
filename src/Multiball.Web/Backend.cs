@@ -235,6 +235,8 @@ public sealed class PlaylistDto
     public bool? InAttract { get; set; }
     /// <summary>The playlist the cursor starts on when its game's playlists open. Saving: null leaves it as it is.</summary>
     public bool? StartHere { get; set; }
+    /// <summary>Turned off: not on the cabinet's menus. Saving: null leaves it as it is.</summary>
+    public bool? Off { get; set; }
     public List<string> Games { get; set; } = new();
 }
 

@@ -950,7 +950,7 @@ unsafe static partial class Program
     /// </summary>
     static List<Game> AttractGames() =>
         _lib.Data.Lists.Where(l => !l.Hidden && l.InAttract).SelectMany(l => _lib.Visible(l.Id).Where(g => !g.PlaylistsOnly))
-            .Concat(_lib.Data.Playlists.Where(p => p.InAttract == true).SelectMany(p => _lib.Visible(p.List, p)))
+            .Concat(_lib.Data.Playlists.Where(p => p.InAttract == true && !p.Off).SelectMany(p => _lib.Visible(p.List, p)))
             .Distinct().ToList();
 
     static void NextAttractGame()
