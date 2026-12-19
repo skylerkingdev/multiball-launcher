@@ -44,18 +44,30 @@ static partial class Program
     static string WheelHints()
     {
         if (_input.LastDevice == Device.Mouse)
-            return "Click the middle one: play   ·   hold: options   ·   click another or scroll: move   ·   right-click: playlists   ·   hold right-click: system";
+            return "Click the middle one: play   ·   hold: options   ·   click another or scroll: move   ·   right-click: playlists   ·   " + SystemHint();
         string start = HintName(Act.Start), exit = HintName(Act.Exit);
-        var system = _input.LastDevice == Device.Pad && Bindings(Act.Menu).Count > 0 ? $"{HintName(Act.Menu)}: system" : $"hold {exit}: system";
-        return $"{start}: play   ·   hold {start}: options   ·   {exit}: playlists   ·   {system}";
+        return $"{start}: play   ·   hold {start}: options   ·   {exit}: playlists   ·   {SystemHint()}";
     }
+
+    /// <summary>
+    /// How the System menu opens with the device used last. It opens the same way from the wheel and from the lists
+    /// (what to play, the playlists), so both hint lines end with it.
+    /// </summary>
+    static string SystemHint() => _input.LastDevice switch
+    {
+        Device.Mouse => "hold right-click: system",
+        Device.Pad when Bindings(Act.Menu).Count > 0 => $"{HintName(Act.Menu)}: system",
+        _ => $"hold {HintName(Act.Exit)}: system",
+    };
 
     static string MenuHints(bool top)
     {
         if (_input.LastDevice == Device.Mouse)
-            return top ? "Click one: open   ·   scroll: move   ·   right-click: back to the games" : "Click one: open   ·   scroll: move   ·   right-click: up";
+            return (top ? "Click one: open   ·   scroll: move   ·   right-click: back to the games" : "Click one: open   ·   scroll: move   ·   right-click: up")
+                + $"   ·   {SystemHint()}";
         string move = MoveHint(menu: true), start = HintName(Act.Start), exit = HintName(Act.Exit);
-        return top ? $"{move}: move   ·   {start}: open   ·   {exit}: back to the games"
-                   : $"{move}: move   ·   {HintName(Act.PrevPage)}: other kind   ·   {start}: open   ·   {exit}: up";
+        return (top ? $"{move}: move   ·   {start}: open   ·   {exit}: back to the games"
+                    : $"{move}: move   ·   {HintName(Act.PrevPage)}: other kind   ·   {start}: open   ·   {exit}: up")
+            + $"   ·   {SystemHint()}";
     }
 }
