@@ -33,6 +33,35 @@ public sealed partial class Library
         return all.Where(c => GamesIn(c).Count > 0).ToList();
     }
 
+    /// <summary>
+    /// Where the cursor starts when a list's playlists open: the index in <paramref name="all"/> of its playlist marked
+    /// "start here", else of the list itself ("All games"); -1 when the list is not there. A marked playlist that is
+    /// not shown (it is empty) does not count.
+    /// </summary>
+    public static int StartEntry(IReadOnlyList<Collection> all, string listId)
+    {
+        int list = -1;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var c = all[i];
+            if (c.ListId == null || !c.ListId.Equals(listId, StringComparison.OrdinalIgnoreCase)) continue;
+            if (c.Kind == CollectionKind.Playlist && c.Playlist!.StartHere) return i;
+            if (c.Kind == CollectionKind.List) list = i;
+        }
+        return list;
+    }
+
+    /// <summary>Marks a playlist as its list's "start here" (taking the mark off the list's others), or takes it off.
+    /// A playlist across lists never has it.</summary>
+    public void SetStartHere(Playlist p, bool on)
+    {
+        on &= p.List != null;
+        if (on)
+            foreach (var other in Data.Playlists.Where(x => x != p && x.List != null && x.List.Equals(p.List, StringComparison.OrdinalIgnoreCase)))
+                other.StartHere = false;
+        p.StartHere = on;
+    }
+
     /// <summary>The games of a collection in wheel order (by name; by recency or plays for those built-ins).</summary>
     public List<Game> GamesIn(Collection c)
     {

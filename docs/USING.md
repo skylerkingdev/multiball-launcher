@@ -77,7 +77,8 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 
 - **Tables:** search, favorite, hide, test launch.
 - **Games:** add a game, its playlists, and **On the cabinet**: how the menus on the cabinet look (order, names,
-  which playlists show). A playlist can be exported to a file and imported on another cabinet.
+  which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
+  here** on a playlist to have its game's menu open with that playlist selected, in place of All games.
 - **Problems:** the health check and anything that needs a look.
 - **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
 

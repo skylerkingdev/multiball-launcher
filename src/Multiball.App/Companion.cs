@@ -284,7 +284,7 @@ unsafe static partial class Program
                     g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers,
                     g.Added is { } a && a > newSince);
             }).ToList();
-            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, Games = p.Games.ToList() }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, StartHere = p.StartHere, Games = p.Games.ToList() }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
         });
 
@@ -413,9 +413,11 @@ unsafe static partial class Program
             p.List = dto.List;
             p.Color = string.IsNullOrEmpty(dto.Color) ? null : dto.Color.ToLowerInvariant();
             p.InAttract = dto.InAttract;
+            // Also when only the list changed: the mark does not follow a playlist to "all games", and a list has one.
+            _lib.SetStartHere(p, dto.StartHere ?? p.StartHere);
             p.Games = games;
             _folder.Save(_lib);
-            Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games)");
+            Log.Info($"companion: playlist {p.Name} saved ({p.Games.Count} games{(p.StartHere ? ", start here" : "")})");
             Refresh();
             return (null, p.Id);
         });

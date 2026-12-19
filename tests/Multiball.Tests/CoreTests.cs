@@ -200,6 +200,48 @@ public class CollectionTests
     }
 
     [Fact]
+    public void A_lists_playlists_open_on_its_start_here_playlist_or_on_all_games()
+    {
+        var lib = Make("One", "Two");
+        lib.Data.Games.Add(new Game { Id = "b:x", List = "b", Name = "Other" });
+        var first = new Playlist { Id = "p1", Name = "First", List = "a", Games = { "a:One" } };
+        var second = new Playlist { Id = "p2", Name = "Second", List = "a", Games = { "a:Two" } };
+        var inB = new Playlist { Id = "p3", Name = "In B", List = "b", Games = { "b:x" } };
+        var across = new Playlist { Id = "mix", Name = "Mix", Games = { "a:One", "b:x" } };
+        lib.Data.Playlists.AddRange(new[] { first, second, inB, across });
+        string Start(string list) { var all = lib.Collections(); int i = Library.StartEntry(all, list); return i < 0 ? "" : all[i].Name; }
+
+        // No playlist marked: All games.
+        Assert.Equal("List A", Start("a"));
+        Assert.Equal("List B", Start("b"));
+        Assert.Equal("", Start("nope"));
+
+        lib.SetStartHere(second, true);
+        Assert.Equal("Second", Start("a"));
+        Assert.Equal("List B", Start("b"));
+
+        // One per list: marking another takes it off the first, and leaves other lists' alone.
+        lib.SetStartHere(inB, true);
+        lib.SetStartHere(first, true);
+        Assert.True(first.StartHere);
+        Assert.False(second.StartHere);
+        Assert.True(inB.StartHere);
+        Assert.Equal("First", Start("a"));
+        Assert.Equal("In B", Start("b"));
+
+        // A marked playlist that is not shown (nothing in it) does not count.
+        first.Games.Clear();
+        Assert.Equal("List A", Start("a"));
+
+        lib.SetStartHere(inB, false);
+        Assert.Equal("List B", Start("b"));
+
+        // A playlist across lists never has the mark.
+        lib.SetStartHere(across, true);
+        Assert.False(across.StartHere);
+    }
+
+    [Fact]
     public void Collections_list_builtins_lists_and_playlists_and_skip_empty_ones()
     {
         var lib = Make("One", "Two", "Three");

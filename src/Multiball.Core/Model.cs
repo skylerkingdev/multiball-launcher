@@ -165,6 +165,9 @@ public sealed class Playlist
     /// <summary>True: its games join attract mode (on top of the lists with attract on). Null or false: it adds nothing
     /// (false was "never" before 0.9.5; a playlist no longer takes tables away).</summary>
     public bool? InAttract { get; set; }
+    /// <summary>The playlist the cursor is on when its game's playlists open (one per list at most; none: "All games").
+    /// Means nothing on a playlist across lists.</summary>
+    public bool StartHere { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
 }

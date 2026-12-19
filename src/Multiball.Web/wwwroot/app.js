@@ -456,7 +456,7 @@ function renderLists() {
       return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables</div></div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -502,6 +502,7 @@ function playlistForm(p) {
       <option value="">With all games</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
     <label class="switch"><span>Own color on the cabinet (off: near black, like the rest)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
     <label class="switch"><span>In attract mode (adds its tables to those of the games with attract mode on)</span><input type="checkbox" name="attract" ${p?.inAttract === true ? 'checked' : ''}></label>
+    <label class="switch"><span>Start here when this game opens (off on all of a game's playlists: All games; not for a playlist shown with all games)</span><input type="checkbox" name="startHere" ${p?.startHere ? 'checked' : ''}></label>
     <label class="field"><span>Color</span><input type="color" name="color" value="${esc(p?.color || '#d06090')}"></label>
    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`;
 }
@@ -540,7 +541,7 @@ const actions = {
   newPlaylist: () => openDialog(playlistForm(null), async () => {
     const f = $('#dialog-body');
     let id;
-    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.checked ? true : null, games: [] })).id; }, 'Playlist made');
+    const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.checked ? true : null, startHere: f.startHere.checked, games: [] })).id; }, 'Playlist made');
     if (ok) { S.openPlaylist = id; await load('library'); renderLists(); }
     return ok;
   }),
@@ -548,7 +549,7 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     openDialog(playlistForm(p), () => {
       const f = $('#dialog-body');
-      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null }), 'Saved');
+      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null, startHere: f.startHere.checked }), 'Saved');
     });
   },
   // A playlist as a file for another cabinet: its tables by name, maker, year and file name, matched there on import.

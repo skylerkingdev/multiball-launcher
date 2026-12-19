@@ -6,15 +6,13 @@ namespace Multiball.App;
 /// <summary>
 /// Three levels on the cabinet: the kind of game (each list, plus playlists across lists) → that kind's playlists
 /// ("All games", Favorites, Recently played, Most played, its playlists) → the game wheel. Exit goes up one level,
-/// Start goes down. The wheel last used (and its game) is kept across restarts.
+/// Start goes down. A kind's playlists open with the cursor on its "start here" playlist, or on "All games" when it
+/// has none. The wheel last used (and its game) is kept across restarts.
 /// </summary>
 static partial class Program
 {
     /// <summary>The list whose playlists the second level shows.</summary>
     static string? _kindList;
-    /// <summary>The collection last opened in each kind, so going back down lands where you were.</summary>
-    static readonly Dictionary<string, string> _lastColIn = new(StringComparer.OrdinalIgnoreCase);
-
     static string WheelStatePath => Path.Combine(_folder.Root, "wheel.json");
     sealed record WheelState(string? Collection, string? Game);
 
@@ -51,8 +49,9 @@ static partial class Program
         _kindList = listId;
         var rows = MenuEntries();
         int fallback = rows.Count > 0 ? rows[0] : 0;
-        int last = _lastColIn.TryGetValue(listId, out var id) ? _collections.FindIndex(c => c.Id == id) : -1;
-        _colSel = select is { } s && rows.Contains(s) ? s : rows.Contains(last) ? last : fallback;
+        // Coming up from a wheel the cursor stays on that wheel's entry; coming down it starts on "start here".
+        int start = Library.StartEntry(_collections, listId);
+        _colSel = select is { } s && rows.Contains(s) ? s : rows.Contains(start) ? start : fallback;
         _colPos = SelRow();
     }
 
@@ -61,8 +60,6 @@ static partial class Program
     {
         OpenCollection(idx);
         _view = View.Wheel;
-        var c = _collections[_col];
-        if (c.ListId != null && c.Depth == 1 || c.Kind == CollectionKind.List) _lastColIn[c.ListId!] = c.Id;
         SaveWheelState();
     }
 
@@ -148,7 +145,7 @@ static partial class Program
         if (DirectGame(_collections[_col]) != null) OpenKinds(_col);
     }
 
-    /// <summary>Magna saves on the playlists level: the previous or next kind of game, on its last-used playlist.</summary>
+    /// <summary>Magna saves on the playlists level: the previous or next kind of game, on its "start here" playlist.</summary>
     static void NextKind(int dir)
     {
         var kinds = _collections.Select((c, i) => (c, i)).Where(x => x.c.Kind == CollectionKind.List).Select(x => x.c.ListId!).ToList();
@@ -193,7 +190,6 @@ static partial class Program
         var c = _collections.Count > 0 ? _collections[_col] : null;
         // Last used was a program started straight from the game menu: start on that menu, not on a wheel of one.
         if (c != null && DirectGame(c) != null && !SingleMenu) { OpenKinds(_col); return; }
-        if (c?.ListId != null) _lastColIn[c.ListId] = c.Id;
         if (_lib.Data.Wheel.StartOn == "top" && c != null)
             OpenKinds(SingleMenu || c.ListId == null ? _col : Math.Max(0, _collections.FindIndex(x => x.Kind == CollectionKind.List && x.ListId == c.ListId)));
     }

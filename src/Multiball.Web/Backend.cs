@@ -233,6 +233,8 @@ public sealed class PlaylistDto
     public string? Color { get; set; }
     /// <summary>null follows the list, true always, false never.</summary>
     public bool? InAttract { get; set; }
+    /// <summary>The playlist the cursor starts on when its game's playlists open. Saving: null leaves it as it is.</summary>
+    public bool? StartHere { get; set; }
     public List<string> Games { get; set; } = new();
 }
 
