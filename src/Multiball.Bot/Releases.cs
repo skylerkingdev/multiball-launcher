@@ -51,6 +51,11 @@ public sealed class BotState
     /// <summary>The channel the "How Multiball works" card was last posted in (posted again only in a new channel).</summary>
     public string? GuideChannel { get; set; }
 
+    /// <summary>That card's message, and a mark of the text it was given: when the card's text changes with a new
+    /// version of the bot, the message is edited (null: posted by a bot that did not remember it yet).</summary>
+    public string? GuideMessage { get; set; }
+    public string? GuideMark { get; set; }
+
     /// <summary>The newest profiles bundle looked at, and each game's table codes in it (null until the first look).</summary>
     public long ProfilesSerial { get; set; }
     public Dictionary<string, List<string>>? ProfileTables { get; set; }

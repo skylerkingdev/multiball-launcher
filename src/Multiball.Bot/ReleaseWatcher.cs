@@ -36,7 +36,7 @@ public sealed class ReleaseWatcher(BotOptions options, IReleaseFeed feed, IProfi
     {
         while (!stop.IsCancellationRequested)
         {
-            foreach (var check in new Func<CancellationToken, Task>[] { CheckReleasesAsync, CheckProfilesAsync })
+            foreach (var check in new Func<CancellationToken, Task>[] { CheckGuideAsync, CheckReleasesAsync, CheckProfilesAsync })
             {
                 try { await check(stop); }
                 catch (Exception e) when (e is HttpRequestException or DiscordRestException or TaskCanceledException
@@ -51,6 +51,12 @@ public sealed class ReleaseWatcher(BotOptions options, IReleaseFeed feed, IProfi
     }
 
     bool CanPost(BotState s) => options.Enabled && (s.ChannelId ?? options.ChannelId) != null;
+
+    /// <summary>The "How Multiball works" card says what this version of the bot says (no Discord call when it already does).</summary>
+    internal async Task CheckGuideAsync(CancellationToken ct)
+    {
+        if (await Interactions.KeepGuideCurrentAsync(store, options, discord, ct) is { } did) log.LogInformation("the guide card was {Done}", did);
+    }
 
     internal async Task CheckReleasesAsync(CancellationToken ct)
     {

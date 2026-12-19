@@ -108,16 +108,101 @@ public class BotTests
         Assert.DoesNotMatch(@"\d+\.\d+", text.Replace(options.SetupUrl, ""));
     }
 
+    [Fact]
+    public async Task The_guide_card_is_edited_when_its_text_changes()
+    {
+        var dir = Directory.CreateTempSubdirectory("mb-bot-");
+        try
+        {
+            var options = new BotOptions("1", "00", "t", "g", "111", "o/r", Path.Combine(dir.FullName, "state.json"), TimeSpan.FromMinutes(15));
+            var store = new StateStore(options);
+            var discord = new FakeDiscord();
+            string Text(string id) => discord.Messages["222"].Single(m => m["id"]!.GetValue<string>() == id)["embeds"]![0]!["description"]!.GetValue<string>();
+            Task<string?> Keep() => Interactions.KeepGuideCurrentAsync(store, options, discord, default);
+
+            Assert.Null(await Keep());                                   // no card was ever posted: nothing to keep
+            await Interactions.SetChannelAsync(store, options, "222", discord, default);
+            Assert.Null(await Keep());                                   // just posted by this version: it is current
+            Assert.Empty(discord.Edits);
+
+            // the card as an older version of the bot left it: other text, and (first) its message not remembered
+            var card = discord.Messages["222"].Single();
+            var id = card["id"]!.GetValue<string>();
+            card["embeds"]![0]!["description"] = "the Windows setup, now 0.9.41 and three steps";
+            await store.UseAsync(s => { s.GuideMessage = null; s.GuideMark = null; store.Save(s); return Task.FromResult(0); });
+            Assert.Equal("edited", await Keep());                        // found among the channel's messages
+            Assert.Equal(new[] { id }, discord.Edits);
+            Assert.DoesNotContain("0.9.41", Text(id));
+            Assert.Single(discord.Posts);                                // no second post
+            Assert.Null(await Keep());                                   // and nothing more to do
+
+            // its text changes with a new version of the bot: the remembered message is edited, without a look round
+            await store.UseAsync(s => { s.GuideMark = "older"; store.Save(s); return Task.FromResult(0); });
+            discord.NoHistory = true;
+            Assert.Equal("edited", await Keep());
+            Assert.Equal(new[] { id, id }, discord.Edits);
+
+            // somebody deleted the card: it is posted again, once
+            discord.Messages["222"].Clear();
+            await store.UseAsync(s => { s.GuideMark = "older"; store.Save(s); return Task.FromResult(0); });
+            Assert.Equal("posted again", await Keep());
+            Assert.Equal(2, discord.Posts.Count);
+            Assert.Null(await Keep());
+
+            // not remembered and the bot may not read the channel: posted again rather than left out of date
+            await store.UseAsync(s => { s.GuideMessage = null; s.GuideMark = null; store.Save(s); return Task.FromResult(0); });
+            Assert.Equal("posted again", await Keep());
+            Assert.Equal(3, discord.Posts.Count);
+
+            // somebody else's message with the same link is not the bot's card
+            discord.NoHistory = false;
+            discord.Messages["222"].Clear();
+            var other = Interactions.Guide(options);
+            other["id"] = "900";
+            other["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "someone-else" };
+            discord.Messages["222"].Add(other);
+            await store.UseAsync(s => { s.GuideMessage = null; s.GuideMark = null; store.Save(s); return Task.FromResult(0); });
+            Assert.Equal("posted again", await Keep());
+            Assert.DoesNotContain("900", discord.Edits);
+        }
+        finally { dir.Delete(true); }
+    }
+
     sealed class FakeDiscord : IDiscordApi
     {
         public List<string> Posts { get; } = new();
+        public List<string> Edits { get; } = new();
+        public Dictionary<string, List<System.Text.Json.Nodes.JsonObject>> Messages { get; } = new();
         public string? Refuse { get; set; }
+        public bool NoHistory { get; set; }
+        int _next = 100;
 
         public Task<string> PostMessageAsync(string channelId, System.Text.Json.Nodes.JsonObject message, CancellationToken ct = default)
         {
             if (channelId == Refuse) throw new DiscordRestException(System.Net.HttpStatusCode.Forbidden, "Missing Access");
             Posts.Add(channelId);
-            return Task.FromResult("1");
+            var stored = (System.Text.Json.Nodes.JsonObject)message.DeepClone();
+            stored["id"] = (++_next).ToString();
+            stored["author"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "1" }; // the bot: its user id is the application id
+            if (!Messages.TryGetValue(channelId, out var list)) Messages[channelId] = list = new();
+            list.Insert(0, stored);                                                     // newest first, as Discord lists them
+            return Task.FromResult(stored["id"]!.GetValue<string>());
+        }
+
+        public Task EditMessageAsync(string channelId, string messageId, System.Text.Json.Nodes.JsonObject message, CancellationToken ct = default)
+        {
+            var found = Messages.TryGetValue(channelId, out var list) ? list.FirstOrDefault(m => m["id"]!.GetValue<string>() == messageId) : null;
+            if (found == null) throw new DiscordRestException(System.Net.HttpStatusCode.NotFound, "Unknown Message");
+            Edits.Add(messageId);
+            foreach (var (key, value) in message) found[key] = value?.DeepClone();
+            return Task.CompletedTask;
+        }
+
+        public Task<System.Text.Json.Nodes.JsonArray> RecentMessagesAsync(string channelId, CancellationToken ct = default)
+        {
+            if (NoHistory) throw new DiscordRestException(System.Net.HttpStatusCode.Forbidden, "Missing Access");
+            var list = Messages.TryGetValue(channelId, out var l) ? l : new();
+            return Task.FromResult(new System.Text.Json.Nodes.JsonArray(list.Select(m => m.DeepClone()).ToArray()));
         }
 
         public Task RegisterGuildCommandsAsync(string applicationId, string guildId, System.Text.Json.Nodes.JsonArray commands, CancellationToken ct = default) => Task.CompletedTask;

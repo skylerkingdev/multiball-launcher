@@ -10,6 +10,10 @@ public interface IDiscordApi
 {
     /// <summary>Posts a message; returns its id.</summary>
     Task<string> PostMessageAsync(string channelId, JsonObject message, CancellationToken ct = default);
+    /// <summary>Replaces what a message of the bot's own says (NotFound when the message is gone).</summary>
+    Task EditMessageAsync(string channelId, string messageId, JsonObject message, CancellationToken ct = default);
+    /// <summary>The newest messages of a channel, newest first, at most 100 (Forbidden without Read Message History).</summary>
+    Task<JsonArray> RecentMessagesAsync(string channelId, CancellationToken ct = default);
     Task RegisterGuildCommandsAsync(string applicationId, string guildId, JsonArray commands, CancellationToken ct = default);
 }
 
@@ -51,6 +55,15 @@ public sealed class DiscordRestApi : IDiscordApi
         var resp = await SendAsync(() => new HttpRequestMessage(HttpMethod.Post, $"channels/{channelId}/messages") { Content = JsonContent.Create(message) }, ct);
         var body = await resp.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: ct);
         return body!["id"]!.GetValue<string>();
+    }
+
+    public async Task EditMessageAsync(string channelId, string messageId, JsonObject message, CancellationToken ct = default) =>
+        await SendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"channels/{channelId}/messages/{messageId}") { Content = JsonContent.Create(message) }, ct);
+
+    public async Task<JsonArray> RecentMessagesAsync(string channelId, CancellationToken ct = default)
+    {
+        var resp = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, $"channels/{channelId}/messages?limit=100"), ct);
+        return await resp.Content.ReadFromJsonAsync<JsonArray>(cancellationToken: ct) ?? new JsonArray();
     }
 
     public async Task RegisterGuildCommandsAsync(string applicationId, string guildId, JsonArray commands, CancellationToken ct = default) =>

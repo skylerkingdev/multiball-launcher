@@ -77,20 +77,69 @@ public static class Interactions
                     : "No info channel yet: pick one with `/multiball-admin channel info:`.";
             if (state.GuideChannel != picked)
             {
-                try { await discord.PostMessageAsync(picked, Guide(options), ct); }
+                var card = Guide(options);
+                try { state.GuideMessage = await discord.PostMessageAsync(picked, card, ct); }
                 catch (DiscordRestException e) when (e.Status is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
                 {
                     return $"The bot can't post in <#{picked}>: give it View Channel and Send Messages there, then try again. Nothing was changed.";
                 }
                 state.GuideChannel = picked;
+                state.GuideMark = GuideMark(card);
             }
             state.ChannelId = picked;
             store.Save(state);
             return $"New releases and game news will be posted in <#{picked}>.";
         }, ct);
 
+    /// <summary>
+    /// Keeps the card in the info channel saying what this version of the bot says: when its text has changed, the
+    /// message is edited in place (no new post, no notification). Returns what was done, or null when nothing was.
+    /// A card posted by a bot that did not remember its message yet is looked for among the channel's newest messages;
+    /// a card that was deleted, or cannot be found, is posted again.
+    /// </summary>
+    internal static Task<string?> KeepGuideCurrentAsync(StateStore store, BotOptions options, IDiscordApi discord, CancellationToken ct) =>
+        store.UseAsync<string?>(async state =>
+        {
+            if (!options.Enabled || state.GuideChannel is not { } channel) return null; // no card was ever posted
+            var card = Guide(options);
+            var mark = GuideMark(card);
+            if (state.GuideMessage != null && state.GuideMark == mark) return null;
+            var id = state.GuideMessage ?? await FindGuideAsync(options, channel, discord, ct);
+            var did = "edited";
+            if (id != null)
+            {
+                try { await discord.EditMessageAsync(channel, id, card, ct); }
+                catch (DiscordRestException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { id = null; }
+            }
+            if (id == null)
+            {
+                id = await discord.PostMessageAsync(channel, card, ct);
+                did = "posted again";
+            }
+            state.GuideMessage = id;
+            state.GuideMark = mark;
+            store.Save(state);
+            return did;
+        }, ct);
+
+    /// <summary>The bot's own card among the channel's newest messages (its link is the repository), or null.</summary>
+    static async Task<string?> FindGuideAsync(BotOptions options, string channel, IDiscordApi discord, CancellationToken ct)
+    {
+        JsonArray messages;
+        try { messages = await discord.RecentMessagesAsync(channel, ct); }
+        catch (DiscordRestException e) when (e.Status is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound) { return null; }
+        var link = Guide(options)["embeds"]![0]!["url"]!.GetValue<string>();
+        return messages.FirstOrDefault(m => m?["author"]?["id"]?.GetValue<string>() == options.ApplicationId
+            && m?["embeds"] is JsonArray embeds && embeds.Any(e => e?["url"]?.GetValue<string>() == link))?["id"]?.GetValue<string>();
+    }
+
+    /// <summary>A mark of the card's text: it changes exactly when the card does.</summary>
+    internal static string GuideMark(JsonObject card) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(card.ToJsonString())))[..16];
+
     /// <summary>The "How Multiball works" card for the info channel.</summary>
-    /// It is posted once and stays, so it names no version: a number in it would be out of date after the next release.
+    /// It is posted once and stays (edited when this text changes), so it names no version: a number in it would be
+    /// out of date after the next release.
     internal static System.Text.Json.Nodes.JsonObject Guide(BotOptions options) => new()
     {
         ["embeds"] = new JsonArray(new JsonObject

@@ -20,7 +20,12 @@ ports. The image is built by GitHub Actions (`ghcr.io/skylerkingdev/multiball-bo
    `docker compose up -d` (on Synology: Container Manager → Project → Create).
 3. In the developer portal, set the **Interactions Endpoint URL** to
    `https://multiball-bot.<your tailnet>.ts.net/interactions`. It saves only once the bot is running and reachable.
-4. Invite the bot with the `bot` and `applications.commands` scopes and the View Channel and Send Messages
-   permissions, then run `/multiball-admin channel` in your server.
+4. Invite the bot with the `bot` and `applications.commands` scopes and the View Channel, Send Messages and Read
+   Message History permissions, then run `/multiball-admin channel` in your server.
+
+The first time a channel is chosen, the bot posts a "How Multiball Launcher works" card there. It keeps that one
+message up to date: when a new version of the bot words the card differently, it edits the message instead of
+posting again. A card it cannot find (deleted, or posted by an older bot in a channel it may not read back) is posted
+once more; delete the old one by hand then.
 
 To update the bot: `docker compose pull`, then `docker compose up -d` (on Synology: stop the project, then Build).
