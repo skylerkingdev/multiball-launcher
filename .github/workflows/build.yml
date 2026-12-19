@@ -1,6 +1,11 @@
 # Builds the solution and runs the tests on Windows for every push and pull request. Packages are restored in
 # locked mode: a change to a package needs its packages.lock.json committed too.
 # Actions are pinned by commit (the version is in the comment); the ones used here run on Node 24.
+#
+# Every commit on main is then also built as a release would be (job "package"): the setup and the zip, kept for 30
+# days as the "release-build" files of the run. tools\Release.ps1 -GitHub takes exactly these files for the commit
+# it releases, checks them, signs them on the maintainer's PC and publishes them. No key or secret is used here:
+# the job cannot sign or publish anything.
 name: build
 
 on:
@@ -28,3 +33,55 @@ jobs:
         run: dotnet build Multiball.sln -c Release --no-restore
       - name: Test
         run: dotnet test tests/Multiball.Tests -c Release --no-build --logger "console;verbosity=normal"
+
+  package:
+    needs: build   # only what passed the tests is built as a release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      RestoreLockedMode: true   # every restore of this job, also the ones inside the publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+      # The setup is built with Inno Setup 7; the runner image has only version 6. The installer comes from Inno
+      # Setup's own releases and must be the file with this SHA-256 (the digest GitHub lists for that release file).
+      # A newer Inno Setup means changing the address and the hash together.
+      - name: Install Inno Setup 7
+        shell: powershell
+        env:
+          INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+          INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest -Uri $env:INNO_URL -OutFile $setup -UseBasicParsing
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:INNO_SHA256) { throw "the Inno Setup download is not the expected file (SHA-256 $hash)" }
+          $run = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "the Inno Setup installer ended with code $($run.ExitCode)" }
+          $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup 7 was installed but ISCC.exe is not where tools\Publish.ps1 looks' }
+          Write-Host "Inno Setup 7 at $iscc"
+      - name: Build the release files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & tools\Package.ps1
+          Get-ChildItem dist -Recurse -File | ForEach-Object { '{0}  {1:N0} bytes' -f $_.FullName.Substring($PWD.Path.Length + 1), $_.Length }
+          Get-Content (Get-ChildItem dist -Recurse -Filter multiball-build.json).FullName
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0   # the setup and the zip are compressed already

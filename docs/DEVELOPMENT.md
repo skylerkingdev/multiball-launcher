@@ -53,11 +53,24 @@ Bump `<Version>` in `Directory.Build.props`, commit and push, then:
 tools\Release.ps1 -GitHub -Notes 'First change', 'Second change'
 ```
 
-It builds, zips and signs the release into `dist\v<version>\` and publishes it on GitHub. `-Feed <folder>` writes a
-local test feed instead (`updateFeed` in `settings.json`).
+The setup and the zip of a release are built on GitHub, not on your PC: the build workflow builds every commit on
+`main` as a release (after the tests pass) and keeps the files for 30 days. `Release.ps1 -GitHub` takes the files
+GitHub built from the pushed commit, checks them against the commit and their hashes, signs them into
+`dist\v<version>\` and publishes them. If GitHub has not built the commit yet, or no longer keeps it, the script
+starts the build and waits for it.
 
-Signing needs `keys\update-signing.pem`, which is not in the repository. **Keep a backup of it.** Without it no
-installed copy accepts another update until it is reinstalled by hand.
+The signature is always made on your PC. Signing needs `keys\update-signing.pem`, which is not in the repository and
+is not given to GitHub. **Keep a backup of it.** Without it no installed copy accepts another update until it is
+reinstalled by hand.
+
+Other ways to run it:
+
+```powershell
+tools\Release.ps1 -GitHub -Build Local -Notes '...'   # build on this PC instead (needs Inno Setup 7)
+tools\Release.ps1 -Feed C:\feed                       # a local test feed of a local build (`updateFeed` in `settings.json`)
+tools\Release.ps1 -Feed C:\feed -Build CI             # the same, with the build GitHub made of the pushed commit
+tools\Package.ps1                                     # only the release files, unsigned, into dist\v<version>\
+```
 
 ## Licences of what is shipped
 
