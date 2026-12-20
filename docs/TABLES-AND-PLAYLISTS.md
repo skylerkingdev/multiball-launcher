@@ -79,8 +79,8 @@ Profiles can't carry playlists today. Built-in playlists make a new cabinet usef
 - Entries can name a table by its **code** (Pinball FX family) as well as by name, maker and year.
 - A file can say it starts **off**: present in the companion, not on the cabinet until turned on. Whatever the owner
   turns on or off stays as they set it through later updates.
-- To start with: default playlists for the Pinball FX games, on, and a small starter set for VPX, off by default (the
-  owner's own playlists are never shipped).
+- To start with: default playlists for Pinball FX, Pinball FX Midnight and Pinball FX Classic, **on by default**, and
+  a small starter set for VPX, off by default (the owner's own playlists are never shipped).
 
 ## 5. VPX without a fixed layout
 
@@ -126,7 +126,7 @@ Each step ships on its own:
 2. Item 2 (follow moves).
 3. Items 5 and 6 (VPX without a fixed layout, detection).
 4. Item 3 (playlist files in the tables folder).
-5. Item 4 (profile playlists), with the Pinball FX defaults and the VPX starter set.
+5. Item 4 (profile playlists), with the defaults for the three Pinball FX games and the VPX starter set.
 
 Profile and playlist files gain only optional fields, so an older Multiball ignores what it doesn't know. The library
 gains per-cabinet settings for file playlists as optional fields, without a schema change.
