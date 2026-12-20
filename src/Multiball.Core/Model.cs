@@ -106,6 +106,11 @@ public sealed class GameList
     /// <summary>Hash of the profile's placement rules last taken; the rules follow the profile while they still match.
     /// Null: never taken (a list from before rules followed, or rules of the owner's own).</summary>
     public string? ProfilePlacementHash { get; set; }
+    /// <summary>
+    /// The profile's playlists this list was offered (their ids in the profile), whether they were added, left out
+    /// because the list had a playlist of that name, or removed since: none of them comes a second time. Null: none yet.
+    /// </summary>
+    public List<string>? ProfilePlaylists { get; set; }
     /// <summary>Tables a profile update brings: "show" on the wheel, or "hide" until turned on.</summary>
     public string NewTables { get; set; } = "show";
 }

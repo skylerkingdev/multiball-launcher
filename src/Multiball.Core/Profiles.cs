@@ -102,6 +102,26 @@ public sealed class ProfileListDefaults
     public List<List<PlacementRule>>? PlacementWas { get; set; }
 }
 
+/// <summary>
+/// A playlist that comes with a profile (profiles\game\playlists\id.multiball-playlist.json): a game made from the
+/// profile gets it as a playlist of its own, with the tables it has.
+/// </summary>
+public sealed class ProfilePlaylist
+{
+    /// <summary>Its file's name without the ending; with the list's id, the playlist's id in a library.</summary>
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Color { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? InAttract { get; set; }
+    /// <summary>It starts turned off on the cabinet (the owner turns it on in the companion).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Off { get; set; }
+    /// <summary>Its tables: by code where the game's tables are codes, else by name, maker and year.</summary>
+    public List<PlaylistFileGame> Games { get; set; } = new();
+}
+
 public sealed class Profile
 {
     public string Id { get; set; } = "";
@@ -116,6 +136,9 @@ public sealed class Profile
     public string? TableValue { get; set; }
     /// <summary>The game's tables (from tables.json next to profile.json).</summary>
     public List<ProfileTable> Tables { get; set; } = new();
+    /// <summary>The playlists that come with the game (from the playlists folder next to profile.json); null: none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ProfilePlaylist>? Playlists { get; set; }
 }
 
 /// <summary>All profiles, as published: Serial grows with every publication (yyyyMMddHHmm).</summary>
@@ -128,7 +151,10 @@ public sealed class ProfileBundle
 
     public Profile? Get(string? id) => id == null ? null : Profiles.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The repo's layout: one folder per profile with profile.json and, for code tables, tables.json.</summary>
+    /// <summary>
+    /// The repo's layout: one folder per profile with profile.json, for code tables tables.json, and the playlists
+    /// that come with the game in playlists\*.multiball-playlist.json.
+    /// </summary>
     public static ProfileBundle FromFolder(string dir, long serial)
     {
         var b = new ProfileBundle { Serial = serial };
@@ -147,9 +173,36 @@ public sealed class ProfileBundle
             var reused = p.Tables.SelectMany(t => t.Was ?? new()).Select(w => w.Code).Where(c => !string.IsNullOrWhiteSpace(c) && codes.Contains(c!)).ToList();
             if (reused.Count > 0) throw new InvalidDataException($"{p.Id}: a former code (\"was\") is a table's code now: {string.Join(", ", reused)}");
             if (p.Tables.Count > 0 && string.IsNullOrWhiteSpace(p.TableValue)) throw new InvalidDataException($"{p.Id}: tables need a tableValue");
+            p.Playlists = ReadPlaylists(p, Path.Combine(sub, "playlists"), codes);
             b.Profiles.Add(p);
         }
         return b;
+    }
+
+    /// <summary>A profile's playlist files, by file name; null when it has none. A mistake in one stops the build.</summary>
+    static List<ProfilePlaylist>? ReadPlaylists(Profile p, string dir, HashSet<string> codes)
+    {
+        if (!Directory.Exists(dir)) return null;
+        var all = new List<ProfilePlaylist>();
+        foreach (var file in Directory.GetFiles(dir, "*" + PlaylistTransfer.FileSuffix).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileName(file);
+            var id = name[..^PlaylistTransfer.FileSuffix.Length].ToLowerInvariant();
+            if (id.Length == 0 || !id.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+                throw new InvalidDataException($"{p.Id}: playlists\\{name}: the file name before {PlaylistTransfer.FileSuffix} is the playlist's id: letters, digits and - only");
+            var content = PlaylistTransfer.Parse(File.ReadAllText(file)) ?? throw new InvalidDataException($"{p.Id}: playlists\\{name} is not a playlist file");
+            if (content.Games.Count == 0) throw new InvalidDataException($"{p.Id}: playlists\\{name} has no tables");
+            if (content.Games.Any(g => string.IsNullOrWhiteSpace(g.Name))) throw new InvalidDataException($"{p.Id}: playlists\\{name}: every table needs its name");
+            var unknown = content.Games.Where(g => g.Code != null && !codes.Contains(g.Code)).Select(g => g.Code!).ToList();
+            if (unknown.Count > 0) throw new InvalidDataException($"{p.Id}: playlists\\{name}: codes that are not in tables.json: {string.Join(", ", unknown)}");
+            if (all.Any(x => x.Name.Equals(content.Name.Trim(), StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException($"{p.Id}: two playlists are called {content.Name}");
+            all.Add(new ProfilePlaylist
+            {
+                Id = id, Name = content.Name.Trim(), Color = PlaylistTransfer.ColorOf(content), InAttract = content.InAttract,
+                Off = content.Off == true, Games = content.Games,
+            });
+        }
+        return all.Count == 0 ? null : all;
     }
 
     public static ProfileBundle Parse(string json) => JsonSerializer.Deserialize<ProfileBundle>(json, Json) ?? new();
@@ -192,10 +245,13 @@ public static class ProfileSigning
 /// <summary>What one sync changed, for the log and a toast.</summary>
 /// <param name="PlacementUpdated">the list took the profile's newer placement rules</param>
 /// <param name="Found">labels of profile fields that got a value found on this PC</param>
+/// <param name="Playlists">names of the profile's playlists the list got</param>
+/// <param name="PlaylistsChanged">a playlist of the profile changed (its name or tables), or one was noted as offered</param>
 public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected,
-    bool PlacementUpdated = false, List<string>? Found = null)
+    bool PlacementUpdated = false, List<string>? Found = null, List<string>? Playlists = null, bool PlaylistsChanged = false)
 {
-    public bool Any => Added.Count > 0 || RecipeUpdated || Corrected.Count > 0 || PlacementUpdated || Found is { Count: > 0 };
+    public bool Any => Added.Count > 0 || RecipeUpdated || Corrected.Count > 0 || PlacementUpdated || Found is { Count: > 0 }
+        || Playlists is { Count: > 0 } || PlaylistsChanged;
 }
 
 public static class ProfileSync
@@ -518,8 +574,59 @@ public static class ProfileSync
         list.ProfilePlacementHash = HashRules(list.Placement);
         lib.Lists.Add(list);
         AddTables(lib, list, p, null);
+        SyncPlaylists(lib, list, p, fresh: true);
         return list;
     }
+
+    /// <summary>
+    /// The profile's playlists in a list that follows it. Each is an ordinary playlist with the id
+    /// "profile:list:id", whose name and tables follow the profile (the tables the list has, matched again here);
+    /// what the owner sets on it (on the cabinet, colour, attract mode, start here) is never touched.
+    /// A playlist is offered to a list once: a new game (fresh) gets it on or off as the profile says; a game the
+    /// cabinet already had gets it turned off, and not at all when it has a playlist of that name, so an update never
+    /// changes what the menus show. One the owner removed does not come back. add: false only matches again.
+    /// Returns the names of the playlists added, and whether anything else changed.
+    /// </summary>
+    static (List<string> Added, bool Changed) SyncPlaylists(LibraryData lib, GameList list, Profile p, bool fresh, bool add = true)
+    {
+        var added = new List<string>();
+        bool changed = false;
+        if (p.Playlists is not { Count: > 0 } theirs) return (added, false);
+        bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        var pool = lib.Games.Where(g => !g.Missing && Same(g.List, list.Id)).ToList();
+        Func<Game, string?>? codeOf = p.TableValue is { Length: > 0 } key ? g => g.Values.TryGetValue(key, out var c) ? c : null : null;
+        foreach (var theirOne in theirs)
+        {
+            var id = $"{PlaylistTransfer.ProfilePrefix}{list.Id}:{theirOne.Id}";
+            var mine = lib.Playlists.FirstOrDefault(x => Same(x.Id, id));
+            if (mine == null && (!add || list.ProfilePlaylists?.Contains(theirOne.Id, StringComparer.OrdinalIgnoreCase) == true)) continue;
+            var games = PlaylistTransfer.Match(pool, theirOne.Games, strictYear: true, codeOf).Picked;
+            if (mine != null)
+            {
+                if (mine.Name != theirOne.Name || !mine.Games.SequenceEqual(games, StringComparer.OrdinalIgnoreCase)) changed = true;
+                mine.Name = theirOne.Name;
+                mine.Games = games;
+                continue;
+            }
+            (list.ProfilePlaylists ??= new()).Add(theirOne.Id);
+            changed = true;
+            if (!fresh && lib.Playlists.Any(x => Same(x.List, list.Id) && Same(x.Name, theirOne.Name))) continue;
+            lib.Playlists.Add(new Playlist
+            {
+                Id = id, Name = theirOne.Name, List = list.Id, Games = games,
+                Color = theirOne.Color, InAttract = theirOne.InAttract, Off = !fresh || theirOne.Off,
+            });
+            added.Add(theirOne.Name);
+        }
+        return (added, changed);
+    }
+
+    /// <summary>
+    /// The profiles' playlists matched again to the tables their lists have now (after a scan found or lost tables).
+    /// Returns how many lists had a playlist change.
+    /// </summary>
+    public static int MatchPlaylists(LibraryData lib, ProfileBundle bundle) =>
+        lib.Lists.Count(list => bundle.Get(list.Profile) is { } p && SyncPlaylists(lib, list, p, fresh: false, add: false).Changed);
 
     /// <summary>
     /// An existing game (list) starts following a profile. Its recipe stays as it is: if it differs from the profile's,
@@ -563,7 +670,9 @@ public static class ProfileSync
             recipeUpdated = true;
         }
         var corrected = Correct(lib, list, p); // first: a table whose code was wrong is not added a second time
-        return new ProfileSyncResult(list.Name, AddTables(lib, list, p, nowUtc), recipeUpdated, corrected, placementUpdated, found);
+        var tables = AddTables(lib, list, p, nowUtc);
+        var (playlists, playlistsChanged) = SyncPlaylists(lib, list, p, fresh: false); // last: they hold the tables the list has now
+        return new ProfileSyncResult(list.Name, tables, recipeUpdated, corrected, placementUpdated, found, playlists, playlistsChanged);
     }
 
     /// <summary>

@@ -606,6 +606,7 @@ static partial class Program
         {
             if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return ("No such playlist.", null, null, null);
             if (PlaylistTransfer.IsFromFile(p)) return ("This playlist already comes from a file in the tables folder.", null, null, null);
+        if (PlaylistTransfer.IsFromProfile(p)) return ("This playlist comes with the game, so other cabinets have it already. Make a copy to save one of your own.", null, null, null);
             var list = p.List == null ? null : _lib.GetList(p.List);
             if (list == null || list.Sources.Count == 0 || string.IsNullOrWhiteSpace(list.Sources[0].Folder))
                 return ("Only a playlist of a game with a tables folder can be saved there. Use Export for this one.", null, null, null);

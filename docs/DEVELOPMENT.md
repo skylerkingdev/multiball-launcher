@@ -108,8 +108,8 @@ update check.
 **Profile files only ever gain new optional properties.** Every installed version receives the new bundle, older
 ones too. They skip a property they do not know, but a property that changes its type (a text that becomes a list,
 say) makes the whole bundle unreadable to them. So never change or reuse an existing property; add a new one that
-older versions can do without. A test reads the bundle of the day with the classes of 0.9.55
-(`LayoutTests.The_shipped_bundle_is_read_by_an_older_version`).
+older versions can do without. Playlist files follow the same rule. A test reads the
+bundle of the day with the classes of 0.9.55 (`LayoutTests.The_shipped_bundle_is_read_by_an_older_version`).
 
 What a profile can say besides how to start the game:
 
@@ -123,6 +123,36 @@ What a profile can say besides how to start the game:
 - A list follows its profile's placement rules until its owner changes them. `"placementWas"` lists rule sets
   published before, so that lists made by versions up to 0.9.55 (which kept no record of the rules they took) follow
   too. When you change published rules, add the old set there.
+
+### Playlists that come with a game
+
+A profile can bring playlists: `profiles/<game>/playlists/<id>.multiball-playlist.json`, in the format the companion
+exports. The file name is the playlist's id (lower-case letters, digits and `-`); never rename a published one, or
+cabinets get it a second time. The bundle carries them as the profile's `"playlists"`.
+
+```json
+{
+  "multiballPlaylist": 1,
+  "name": "Williams",
+  "off": true,
+  "games": [
+    { "name": "Medieval Madness", "manufacturer": "Williams", "year": 1997 },
+    { "name": "FunHouse", "manufacturer": "Williams", "year": 1990, "code": "3" }
+  ]
+}
+```
+
+- Where the game's tables are codes, name each table by its `"code"` (it must be in `tables.json`) and write its name
+  too. Where they are files, give name, maker and year; a cabinet then gets the tables it has under those names.
+- `"off": true` means a new game gets the playlist turned off. `"color"` and `"inAttract"` are how it starts out.
+- On a cabinet it is an ordinary playlist with the id `profile:<list>:<id>`. Its name and tables follow the profile;
+  on or off, colour, attract mode and start here are the owner's.
+- A game made from the profile gets the playlists as the profile says. A game the cabinet already had gets new ones
+  turned off, and not at all where it has a playlist of that name. Each is offered once: one the owner deleted does
+  not come back.
+- To change a playlist, change its file. Removing the file leaves the playlist on cabinets that have it.
+
+### Tables and corrections
 
 An installed copy adds the tables its list lacks and otherwise leaves a list's games alone. To correct an entry that
 was published wrong, change it and add what it said before under `"was"`, with only the wrong values:

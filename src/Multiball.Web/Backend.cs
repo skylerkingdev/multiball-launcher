@@ -245,8 +245,10 @@ public sealed class PlaylistDto
     /// <summary>Turned off: not on the cabinet's menus. Saving: null leaves it as it is.</summary>
     public bool? Off { get; set; }
     public List<string> Games { get; set; } = new();
-    /// <summary>It comes from a file in its game's tables folder: its name and tables follow the file and cannot be changed here.</summary>
+    /// <summary>Its name and tables are not the cabinet's to change: they follow a file in its game's tables folder, or the game's profile.</summary>
     public bool ReadOnly { get; set; }
+    /// <summary>Where a ReadOnly playlist comes from: "file" (a file in the tables folder) or "profile" (it comes with the game).</summary>
+    public string? Source { get; set; }
     /// <summary>The file it comes from (ReadOnly), or the file in the tables folder it was last saved to; null: neither.</summary>
     public string? File { get; set; }
 }

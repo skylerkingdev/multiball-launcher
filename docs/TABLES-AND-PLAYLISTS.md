@@ -1,8 +1,9 @@
 # Tables and playlists: design
 
 Status (2026-12-20): items 1 and 2 are built (`Library.Enumerate` and `Library.Apply`, `Rescan.cs`, `RescanTests.cs`),
-items 5 and 6 (`Placement.cs`, `ProfileSync` in `Profiles.cs`, `profiles/vpx`, `LayoutTests.cs`) and item 3
-(`Library.Playlists.cs`, `PlaylistTransfer.cs`, `PlaylistFileTests.cs`); item 4 is design only. Reviewed against the code once; the review's findings are worked in.
+items 5 and 6 (`Placement.cs`, `ProfileSync` in `Profiles.cs`, `profiles/vpx`, `LayoutTests.cs`), item 3
+(`Library.Playlists.cs`, `PlaylistTransfer.cs`, `PlaylistFileTests.cs`) and item 4 (`ProfileSync.SyncPlaylists`,
+`profiles/*/playlists`, `ProfilePlaylistTests.cs`). Everything here is built. Reviewed against the code once; the review's findings are worked in.
 For players, see [Using Multiball Launcher](USING.md).
 
 Six refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
@@ -148,6 +149,24 @@ Profiles can't carry playlists today. Built-in playlists make a new cabinet usef
 
   The VPX ones match by name, maker and year read from file names, so on another cabinet they hold the tables that
   cabinet has under the usual names, and may miss some.
+
+As built:
+
+- The id is `profile:<list>:<id>`, with the list's id rather than the profile's, so two games made from one profile
+  each have their own. On most cabinets the two ids are the same.
+- Their name and tables follow the profile and cannot be changed in the companion, like a playlist from a file; a
+  copy can. Otherwise a profile update and the owner's changes to the tables would have to be merged. The tables are
+  matched again after every scan and every profile update.
+- Removing one really removes it. The list keeps the ids of the profile playlists it was offered
+  (`profilePlaylists`), and none is offered twice. That list is also what tells a game the cabinet already had from
+  a new one. If an older version saves the library in between, the list is lost, and a removed playlist comes back
+  once, turned off.
+- "A playlist of that name" means one of the same game, any letter case. A playlist across all games does not count:
+  it is in another menu.
+- A profile playlist cannot say Start here. On the maintainer's cabinet two of them are marked so; a new cabinet
+  starts on All tables as before.
+- An entry with a code matches by its code only. A playlist the profile no longer has stays on the cabinets that
+  have it.
 
 ## 5. VPX without a fixed layout
 

@@ -1,0 +1,22 @@
+{
+  "multiballPlaylist": 1,
+  "name": "Exclusives",
+  "games": [
+    { "name": "Alien Isolation Pinball", "manufacturer": "Zen Studios", "year": 2016, "code": "Alien_Isolation" },
+    { "name": "Alien vs Predator Pinball", "manufacturer": "Zen Studios", "year": 2016, "code": "Alien_vs_Predator" },
+    { "name": "Aliens Pinball", "manufacturer": "Zen Studios", "year": 2016, "code": "Aliens" },
+    { "name": "American Dad! Pinball", "manufacturer": "Zen Studios", "year": 2015, "code": "AmericanDad" },
+    { "name": "Archer Pinball", "manufacturer": "Zen Studios", "year": 2015, "code": "Archer" },
+    { "name": "Bob's Burgers Pinball", "manufacturer": "Zen Studios", "year": 2015, "code": "BobsBurgers" },
+    { "name": "Earth Defense", "manufacturer": "Zen Studios", "year": 2013, "code": "EarthDefense" },
+    { "name": "El Dorado", "manufacturer": "Zen Studios", "year": 2013, "code": "Eldorado" },
+    { "name": "Family Guy Pinball", "manufacturer": "Zen Studios", "year": 2015, "code": "FamilyGuy" },
+    { "name": "Mars", "manufacturer": "Zen Studios", "year": 2013, "code": "Mars" },
+    { "name": "Paranormal", "manufacturer": "Zen Studios", "year": 2013, "code": "Paranormal" },
+    { "name": "Portal", "manufacturer": "Zen Studios", "year": 2015, "code": "Portal" },
+    { "name": "Shaman", "manufacturer": "Zen Studios", "year": 2013, "code": "Shaman" },
+    { "name": "Tesla", "manufacturer": "Zen Studios", "year": 2013, "code": "Tesla" },
+    { "name": "The Walking Dead", "manufacturer": "Zen Studios", "year": 2014, "code": "TheWalkingDead" },
+    { "name": "V12", "manufacturer": "Zen Studios", "year": 2013, "code": "V12" }
+  ]
+}

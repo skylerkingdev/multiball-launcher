@@ -96,6 +96,12 @@ copy of it) then shows the playlist, with the tables it has.
 - Such a playlist cannot be changed in the companion, because its name and tables come from the file. You can still
   turn it off, give it a color, add it to attract mode or make it the one its game starts on. **Make a copy** gives
   you one of your own to change.
+- Some playlists **come with a game**: Originals and Williams for Pinball FX, and Originals, Williams and Exclusives
+  for Pinball FX Classic. Visual Pinball X brings DMD, EM and SS, turned off until you turn them on under Settings;
+  they hold the tables you have under their usual names. On a cabinet that had the game before these arrived, they
+  all start turned off, and one is left out where you already have a playlist of that name. Their name and tables
+  are kept up to date for you, so they cannot be changed; **Make a copy** to get one you can change. If you delete
+  one, it does not come back.
 - **Export** and **Import a playlist** still work for everything else: games without a tables folder (the Pinball FX
   versions) and playlists across games.
 

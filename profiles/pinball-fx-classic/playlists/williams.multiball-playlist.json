@@ -1,0 +1,27 @@
+{
+  "multiballPlaylist": 1,
+  "name": "Williams",
+  "games": [
+    { "name": "Attack from Mars", "manufacturer": "Bally", "year": 1995, "code": "BALLY_Attack_from_Mars" },
+    { "name": "Black Rose", "manufacturer": "Bally", "year": 1992, "code": "BALLY_BlackRose" },
+    { "name": "Cirqus Voltaire", "manufacturer": "Bally", "year": 1997, "code": "BALLY_Cirqus_Voltaire" },
+    { "name": "Creature from the Black Lagoon", "manufacturer": "Bally", "year": 1992, "code": "BALLY_Creature_from_the_Black_Lagoon" },
+    { "name": "Dr. Dude And His Excellent Ray", "manufacturer": "Bally", "year": 1990, "code": "BALLY_Dr_Dude" },
+    { "name": "Fish Tales", "manufacturer": "Williams", "year": 1992, "code": "WMS_Fish_Tales" },
+    { "name": "Funhouse", "manufacturer": "Williams", "year": 1990, "code": "WMS_Funhouse" },
+    { "name": "Hurricane", "manufacturer": "Williams", "year": 1991, "code": "WMS_Hurricane" },
+    { "name": "Junk Yard", "manufacturer": "Williams", "year": 1996, "code": "WMS_Junkyard" },
+    { "name": "Medieval Madness", "manufacturer": "Williams", "year": 1997, "code": "WMS_Medieval_Madness" },
+    { "name": "Monster Bash", "manufacturer": "Williams", "year": 1998, "code": "WMS_Monster_Bash" },
+    { "name": "No Good Gofers", "manufacturer": "Williams", "year": 1997, "code": "WMS_No_Good_Gofers" },
+    { "name": "Red & Ted's Road Show", "manufacturer": "Williams", "year": 1994, "code": "WMS_Roadshow" },
+    { "name": "Safe Cracker", "manufacturer": "Bally", "year": 1996, "code": "BALLY_Safe_Cracker" },
+    { "name": "Space Station", "manufacturer": "Williams", "year": 1987, "code": "WMS_Space_Station" },
+    { "name": "Tales of the Arabian Nights", "manufacturer": "Williams", "year": 1996, "code": "WMS_Tales_of_the_Arabian_Nights" },
+    { "name": "The Champion Pub", "manufacturer": "Bally", "year": 1998, "code": "BALLY_Champion_Pub" },
+    { "name": "The Getaway High Speed II", "manufacturer": "Williams", "year": 1992, "code": "WMS_Getaway" },
+    { "name": "The Party Zone", "manufacturer": "Bally", "year": 1991, "code": "BALLY_Party_Zone" },
+    { "name": "Theatre Of Magic", "manufacturer": "Bally", "year": 1995, "code": "BALLY_TheatreOfMagic" },
+    { "name": "White Water", "manufacturer": "Williams", "year": 1993, "code": "WMS_White_Water" }
+  ]
+}

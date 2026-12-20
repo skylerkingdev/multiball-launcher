@@ -30,7 +30,7 @@ static partial class Program
     {
         _scanEpoch++;
         var listing = Library.Enumerate(_lib.ScanSources(), leaveSettling ? DateTime.UtcNow : null);
-        var changes = _lib.Apply(listing);
+        var changes = WithProfilePlaylists(_lib.Apply(listing));
         NoteUnreachable(listing);
         FollowMoves(changes);
         return changes;
@@ -76,7 +76,7 @@ static partial class Program
         // next return to the wheel looks again.
         if (_rescanEpoch != _scanEpoch || !RescanAllowed || _launcher.State != LaunchState.Idle || _hidden) return;
         _scanEpoch++;
-        var changes = _lib.Apply(task.Result);
+        var changes = WithProfilePlaylists(_lib.Apply(task.Result));
         NoteUnreachable(task.Result);
         if (!changes.Any) return;
         FollowMoves(changes);
@@ -85,6 +85,10 @@ static partial class Program
         Refresh();
         if (changes.Moved.Count > 0) SaveWheelState(); // the wheel's game is remembered by its id
     }
+
+    /// <summary>After a scan, the playlists that come with the games' profiles hold the tables the lists have now.</summary>
+    static ScanChanges WithProfilePlaylists(ScanChanges changes) =>
+        changes with { Playlists = changes.Playlists + ProfileSync.MatchPlaylists(_lib.Data, ProfileUpdates.Current) };
 
     /// <summary>Whatever remembers a game by its id follows a game that moved.</summary>
     static void FollowMoves(ScanChanges changes)

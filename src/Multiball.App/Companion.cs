@@ -284,7 +284,7 @@ unsafe static partial class Program
                     g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers,
                     g.Added is { } a && a > newSince);
             }).ToList();
-            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, StartHere = p.StartHere, Off = p.Off, Games = p.Games.ToList(), ReadOnly = PlaylistTransfer.IsFromFile(p), File = p.File }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, StartHere = p.StartHere, Off = p.Off, Games = p.Games.ToList(), ReadOnly = PlaylistTransfer.IsReadOnly(p), Source = PlaylistTransfer.IsFromFile(p) ? "file" : PlaylistTransfer.IsFromProfile(p) ? "profile" : null, File = p.File }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
         });
 
@@ -410,18 +410,19 @@ unsafe static partial class Program
             }
             if (!string.IsNullOrEmpty(dto.Color) && !System.Text.RegularExpressions.Regex.IsMatch(dto.Color, "^#[0-9a-fA-F]{6}$"))
                 return ("A color is written #rrggbb.", null);
-            // A playlist from a file in the tables folder: its name, game and tables are the file's. How it shows on
-            // this cabinet (on or off, color, attract mode, start here) is set here.
-            if (PlaylistTransfer.IsFromFile(p))
+            // A playlist from a file in the tables folder, or one that comes with the game's profile: its name, game
+            // and tables are the file's or the profile's. How it shows on this cabinet (on or off, color, attract
+            // mode, start here) is set here.
+            if (PlaylistTransfer.IsReadOnly(p))
             {
                 if (dto.Name.Trim() != p.Name || !string.Equals(dto.List, p.List, StringComparison.OrdinalIgnoreCase) || !games.SequenceEqual(p.Games, StringComparer.OrdinalIgnoreCase))
-                    return (FromFile, null);
+                    return (PlaylistTransfer.IsFromFile(p) ? FromFile : "This playlist comes with the game, so its name and tables cannot be changed here. Make a copy to change it.", null);
                 p.Color = string.IsNullOrEmpty(dto.Color) ? null : dto.Color.ToLowerInvariant();
                 p.InAttract = dto.InAttract;
                 _lib.SetStartHere(p, dto.StartHere ?? p.StartHere);
                 p.Off = dto.Off ?? p.Off;
                 _folder.Save(_lib);
-                Log.Info($"companion: playlist {p.Name} (from a file) set{(p.StartHere ? ", start here" : "")}{(p.Off ? ", off" : "")}");
+                Log.Info($"companion: playlist {p.Name} ({p.Id}) set{(p.StartHere ? ", start here" : "")}{(p.Off ? ", off" : "")}");
                 Refresh();
                 return (null, p.Id);
             }
@@ -445,7 +446,7 @@ unsafe static partial class Program
         {
             if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return null;
             // The file carries an id, so that it is the same playlist wherever it ends up, this cabinet's tables folder included.
-            if (!PlaylistTransfer.IsFromFile(p) && p.FileId == null)
+            if (!PlaylistTransfer.IsReadOnly(p) && p.FileId == null)
             {
                 p.FileId = Guid.NewGuid().ToString("D");
                 _folder.Save(_lib);
@@ -485,7 +486,7 @@ unsafe static partial class Program
                 return $"This playlist comes from a file in the tables folder{(p.File != null ? $" ({p.File})" : "")}, so it comes back as long as the file is there. Turn it off under Settings, or remove the file.";
             _lib.Data.Playlists.Remove(p);
             _folder.Save(_lib);
-            Log.Info($"companion: playlist {p.Name} deleted");
+            Log.Info($"companion: playlist {p.Name} deleted{(PlaylistTransfer.IsFromProfile(p) ? " (it came with the game, and does not come back)" : "")}");
             Refresh();
             return null;
         });

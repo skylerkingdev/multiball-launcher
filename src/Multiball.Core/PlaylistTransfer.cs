@@ -20,6 +20,9 @@ public sealed class PlaylistFile
     public string Name { get; set; } = "";
     public string? Color { get; set; }
     public bool? InAttract { get; set; }
+    /// <summary>In a playlist that comes with a game's profile: it starts turned off on the cabinet. Not used elsewhere.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Off { get; set; }
     /// <summary>The game (list) it is under; null: across all games.</summary>
     public PlaylistFileList? List { get; set; }
     public List<PlaylistFileGame> Games { get; set; } = new();
@@ -35,10 +38,19 @@ public sealed class PlaylistFileList
 public sealed class PlaylistFileGame
 {
     public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Manufacturer { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Year { get; set; }
     /// <summary>The table file's name only (no folder), when the table is a file.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? File { get; set; }
+    /// <summary>
+    /// The table's code in its game (the Pinball FX family), in a playlist that comes with that game's profile. The
+    /// name is always written too.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Code { get; set; }
 }
 
 /// <param name="Playlist">the playlist to add (not yet in the library), or null with Error</param>
@@ -55,6 +67,15 @@ public static class PlaylistTransfer
 
     /// <summary>A playlist that comes from a file in a tables folder: it follows the file and cannot be edited.</summary>
     public static bool IsFromFile(Playlist p) => p.Id.StartsWith(FilePrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How the id of a playlist that comes with a game's profile starts ("profile:list:id").</summary>
+    public const string ProfilePrefix = "profile:";
+
+    /// <summary>A playlist that comes with its game's profile: its name and tables follow the profile.</summary>
+    public static bool IsFromProfile(Playlist p) => p.Id.StartsWith(ProfilePrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Its name and tables are not this cabinet's to change (a copy of it is).</summary>
+    public static bool IsReadOnly(Playlist p) => IsFromFile(p) || IsFromProfile(p);
 
     static readonly JsonSerializerOptions FileJson = new(JsonSerializerDefaults.Web)
     {
@@ -86,7 +107,7 @@ public static class PlaylistTransfer
         return new PlaylistFile
         {
             // A playlist from a file keeps the file's id; one made here has the id it was saved with, if it was.
-            Id = IsFromFile(p) ? (Guid.TryParse(p.Id[FilePrefix.Length..], out var g) ? g.ToString("D") : null) : p.FileId,
+            Id = IsFromFile(p) ? (Guid.TryParse(p.Id[FilePrefix.Length..], out var g) ? g.ToString("D") : null) : IsFromProfile(p) ? null : p.FileId,
             Name = p.Name,
             Color = p.Color,
             InAttract = p.InAttract,
@@ -105,9 +126,13 @@ public static class PlaylistTransfer
     /// Matches a file's tables to these games, each game once: a table by its file name, else its name and year, else
     /// its name (letters and digits only, any case). strictYear: a match by name alone must not contradict a year
     /// (a table and a game that both have one must have the same), as for playlists matched without anyone looking.
-    /// Returns the ids in the file's order, and the file's tables that were not found.
+    /// codeOf: a game's code in its game, for entries that name a table by code; such an entry matches by its code
+    /// only. Returns the ids in the file's order, and the file's tables that were not found.
     /// </summary>
-    public static (List<string> Picked, List<string> Missing) Match(IReadOnlyList<Game> pool, PlaylistFile file, bool strictYear)
+    public static (List<string> Picked, List<string> Missing) Match(IReadOnlyList<Game> pool, PlaylistFile file, bool strictYear) =>
+        Match(pool, file.Games, strictYear, null);
+
+    public static (List<string> Picked, List<string> Missing) Match(IReadOnlyList<Game> pool, IReadOnlyList<PlaylistFileGame> entries, bool strictYear, Func<Game, string?>? codeOf)
     {
         var keys = pool.Select(g => Key(g.Name)).ToArray();
         var names = pool.Select(g => string.IsNullOrEmpty(g.File) ? null : Path.GetFileName(g.File)).ToArray();
@@ -120,12 +145,14 @@ public static class PlaylistTransfer
                 if (!taken[i] && fits(i)) return i;
             return -1;
         }
-        foreach (var fg in file.Games)
+        foreach (var fg in entries)
         {
             var key = Key(fg.Name);
-            int at = fg.File == null ? -1 : First(i => names[i] != null && names[i]!.Equals(fg.File, StringComparison.OrdinalIgnoreCase));
-            if (at < 0 && fg.Year != null) at = First(i => keys[i] == key && pool[i].Year == fg.Year);
-            if (at < 0) at = First(i => keys[i] == key && (!strictYear || fg.Year == null || pool[i].Year == null || pool[i].Year == fg.Year));
+            bool coded = codeOf != null && !string.IsNullOrWhiteSpace(fg.Code);
+            int at = coded ? First(i => fg.Code!.Equals(codeOf!(pool[i]), StringComparison.OrdinalIgnoreCase))
+                : fg.File == null ? -1 : First(i => names[i] != null && names[i]!.Equals(fg.File, StringComparison.OrdinalIgnoreCase));
+            if (at < 0 && !coded && fg.Year != null) at = First(i => keys[i] == key && pool[i].Year == fg.Year);
+            if (at < 0 && !coded) at = First(i => keys[i] == key && (!strictYear || fg.Year == null || pool[i].Year == null || pool[i].Year == fg.Year));
             if (at >= 0) { taken[at] = true; picked.Add(pool[at].Id); }
             else missing.Add(fg.Year is { } y ? $"{fg.Name} ({y})" : fg.Name);
         }

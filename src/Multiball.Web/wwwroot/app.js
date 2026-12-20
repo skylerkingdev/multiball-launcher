@@ -350,7 +350,7 @@ function openGame(g) {
       : 'Taken with the capture key during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
-      <label class="switch"><span>${esc(p.name)}${p.readOnly ? ' <span class="muted small">(from a file in the tables folder)</span>' : ''}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''} ${p.readOnly ? 'disabled' : ''}></label>`).join('')}</div>` : ''}
+      <label class="switch"><span>${esc(p.name)}${p.readOnly ? ` <span class="muted small">(${p.source === 'profile' ? 'comes with the game' : 'from a file in the tables folder'})</span>` : ''}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''} ${p.readOnly ? 'disabled' : ''}></label>`).join('')}</div>` : ''}
     ${g.file ? `<div class="row wrap"><button class="btn small" value="files" formnovalidate>Files</button><button class="btn small" value="addfiles" formnovalidate>Add files</button>
       <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove table</button></div>` : ''}
     <div class="row wrap"><span class="muted small grow">Also runs: ${(g.helpers ?? lib.lists.find(l => l.id === g.list)?.helpers ?? []).map(h => esc(h.name)).join(', ') || 'nothing'}${g.helpers ? '' : ' (from its game)'}</span>
@@ -456,7 +456,7 @@ function renderLists() {
       return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}${p.readOnly ? ' · From the tables folder' : ''}</div></div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}${p.source === 'profile' ? ' · Comes with the game' : p.readOnly ? ' · From the tables folder' : ''}</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -486,7 +486,10 @@ function renderPlaylist(p) {
   main.innerHTML = `
     <button class="btn small" data-action="closePlaylist">‹ Games</button>
     <h2>${esc(p.name)}</h2>
-    ${p.readOnly
+    ${p.source === 'profile'
+      ? `<p class="muted small">${esc(listName(p.list))} · ${games.length} tables. This playlist comes with the game. Its name and tables are kept up to date with the game's table list, so they cannot be changed here; it holds the tables this cabinet has. Settings says how it shows on this cabinet. To change its tables, make a copy. If you delete it, it does not come back.</p>
+    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="copyPlaylist">Make a copy</button><button class="btn" data-action="exportPlaylist">Export</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>`
+      : p.readOnly
       ? `<p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. This playlist comes from a file in the tables folder${p.file ? ` (${esc(p.file)})` : ''}. Its name and tables follow that file, so they cannot be changed here; tables this cabinet does not have are left out. Settings says how it shows on this cabinet. To change its tables, make a copy.</p>
     <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="copyPlaylist">Make a copy</button><button class="btn" data-action="exportPlaylist">Export</button></div>`
       : `<p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. Picked from all tables: add tables from the table page (Tables → a table → Playlists).</p>
@@ -501,7 +504,7 @@ function playlistForm(p) {
   const lists = S.library.lists;
   return `
     <h2>${p ? 'Playlist settings' : 'New playlist'}</h2>
-    ${p?.readOnly ? '<p class="muted small">Its name and its game come from the file in the tables folder.</p>' : ''}
+    ${p?.readOnly ? `<p class="muted small">${p.source === 'profile' ? 'Its name comes with the game.' : 'Its name and its game come from the file in the tables folder.'}</p>` : ''}
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60" ${p?.readOnly ? 'disabled' : ''}></label>
     <label class="field"><span>Shown</span><select name="list" ${p?.readOnly ? 'disabled' : ''}>
       <option value="">With all games</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
@@ -616,7 +619,7 @@ const actions = {
   },
   deletePlaylist: () => {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
-    confirmDialog(`Delete the playlist “${p.name}”?`, p.file ? `The games stay; only the playlist goes. Its file in the tables folder (${p.file}) stays too, and shows here as a playlist from that file; remove the file as well to have it gone everywhere.` : 'The games stay; only the playlist goes.', 'Delete', async () => {
+    confirmDialog(`Delete the playlist “${p.name}”?`, p.source === 'profile' ? 'The games stay; only the playlist goes. It came with the game and does not come back. To keep it but not show it, turn it off under Settings instead.' : p.file ? `The games stay; only the playlist goes. Its file in the tables folder (${p.file}) stays too, and shows here as a playlist from that file; remove the file as well to have it gone everywhere.` : 'The games stay; only the playlist goes.', 'Delete', async () => {
       const ok = await attempt(() => api('DELETE', `/api/playlists/${encodeURIComponent(p.id)}`), 'Playlist deleted');
       if (ok) { S.openPlaylist = null; }
       return ok;
