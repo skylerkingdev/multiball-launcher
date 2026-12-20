@@ -79,8 +79,14 @@ Profiles can't carry playlists today. Built-in playlists make a new cabinet usef
 - Entries can name a table by its **code** (Pinball FX family) as well as by name, maker and year.
 - A file can say it starts **off**: present in the companion, not on the cabinet until turned on. Whatever the owner
   turns on or off stays as they set it through later updates.
-- To start with: default playlists for Pinball FX, Pinball FX Midnight and Pinball FX Classic, **on by default**, and
-  a small starter set for VPX, off by default (the owner's own playlists are never shipped).
+- To start with, taken from the maintainer's cabinet as it is today (playlists made later are never shipped):
+
+  | Game | Playlists | On the cabinet |
+  |---|---|---|
+  | Pinball FX | Originals, Williams | on |
+  | Pinball FX Classic | Originals, Williams, Exclusives | on |
+  | Pinball FX Midnight | none: it opens straight to its tables | |
+  | Visual Pinball X | DMD, EM, SS | off |
 
 ## 5. VPX without a fixed layout
 
@@ -141,5 +147,4 @@ gains per-cabinet settings for file playlists as optional fields, without a sche
 
 ## Open questions
 
-- Which tables go in the VPX starter set, and which Pinball FX playlists (by maker, by decade, hand-picked)?
 - How long should the wheel be idle before it scans (item 1)? Two minutes, as for updates, is the starting point.
