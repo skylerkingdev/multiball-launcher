@@ -1,8 +1,9 @@
 # Tables and playlists: design
 
-Status (2026-12-20): design only, nothing built. For players, see [Using Multiball Launcher](USING.md) once it ships.
+Status (2026-12-20): design only, nothing built. Reviewed against the code once; the review's findings are worked in.
+For players, see [Using Multiball Launcher](USING.md) once it ships.
 
-Seven refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
+Six refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
 make Multiball more reliable or easier to use in the long run. They come before, and stand without, a private table
 sync between friends' cabinets that is planned as a PinBot feature. Multiball does not know about that sync: it only
 notices files that appear, change or move, whoever put them there.
@@ -11,24 +12,35 @@ notices files that appear, change or move, whoever put them there.
 
 - **Multiball does not care how a cabinet is set up.** VPX 10.8, 10.9 or any folder layout of the owner's choosing
   all work. Game profiles describe a game; the core code knows nothing about any one game.
-- **It sets itself up.** Built-in profiles find their game as far as they can, the way PinBot's agent finds VPX. A
-  setting only overrides what was found, and the companion shows what was found.
+- **It sets itself up.** Built-in profiles find their game as far as they can. A setting only overrides what was
+  found, and the companion shows what was found.
 - **It follows what is there.** Where a table's files go, and whether a new table gets a folder of its own, follow
   how the owner's existing tables are laid out, never one fixed layout.
 - **Nothing that works today breaks.** Existing libraries, playlists and exported playlist files keep working without
-  a migration.
+  a migration. Installed older versions also receive new profile bundles and reject a bundle they cannot parse
+  (`ProfileUpdates.cs`): they skip properties they don't know, but a property that changes its type breaks them. So
+  **profile and playlist files only ever gain new optional properties**; `target`, `detect` and every other existing
+  property keep their type, and `multiballPlaylist` stays 1.
 
 ## 1. Find tables again when the wheel comes back
 
-Today the tables folders are scanned at startup and after changes made from the companion (Program.cs, Companion.cs,
-Setup.cs). A table copied in by hand, or by any other program, while the wheel runs shows only after a restart.
+Today the tables folders are scanned at startup and after changes made from the companion. A table copied in by hand,
+or by any other program, while the wheel runs shows only after a restart.
 
-- Scan again **when a game ends and the wheel comes back** (`OnLaunchEnded`, which already calls `Refresh`), and when
-  the wheel has been idle for a while (the same idle moment updates use). No folder watching and no background thread.
-- Make the scan cheap enough to run that often: look up games in a dictionary by id instead of searching the whole
-  list for every file (today about files × games comparisons), and rebuild the menus only when something was added,
-  went missing or came back.
-- `GetGame` compares ids case-sensitively while the scan ignores case: make both ignore case, as Windows paths do.
+- Scan again **when a game ends and the wheel comes back**, and when the wheel has been idle for two minutes (the
+  idle moment updates use). No folder watching.
+- **Listing the files runs on a worker thread** (plain file IO, as staging uploads already does); the result is
+  applied on the main thread, where all library access already happens. The return to the wheel never waits for a
+  slow or sleeping drive. The library is saved and the menus rebuilt only when something was added, went missing or
+  came back.
+- Look games up in a dictionary by id (today about files × games comparisons), built with `TryAdd`.
+- **Not while** a picture run (`_batch`), a test launch or file work from the companion is under way.
+- **A file still being written is left for the next scan**: one modified in the last 10 seconds is skipped, so a
+  half-copied table never becomes a game that fails to start.
+- **A tables folder that cannot be reached marks nothing Missing.** Today every game in it would be marked; with
+  scans during a session that would happen whenever a drive sleeps.
+- Ids ignore case everywhere, as Windows paths do: `GetGame`, playlist membership, the stats dictionary and the
+  companion's lookups (today the scan ignores case and those don't).
 
 ## 2. Follow tables that move
 
@@ -36,49 +48,60 @@ A game's id is its list and its table file's full path. A table renamed or moved
 game, and the old one is marked Missing with its plays, favorites, playlist places and pictures.
 `Library.MoveToFile` already carries all of those to a new file, but only file transfer calls it.
 
-- After a scan, pair each game that went missing with a game that just appeared in the same list, and move it with
-  `MoveToFile`, when exactly one pairing fits:
-  1. the same table file name in another folder (a folder renamed or moved, or the whole tables folder moved to
-     another drive); or
-  2. the only table that left a folder and the only one that arrived in it (a file renamed, e.g. a new version).
-- Anything ambiguous is left as today (one new game, one Missing), never guessed.
+After a scan, a game that **went missing in this scan** is paired with a game **created by this scan** in the same
+list, and moved with `MoveToFile`, when exactly one pairing fits:
+
+1. the same table file name in another folder (a folder renamed or moved, or the whole tables folder moved to
+   another drive); or
+2. the only table that left a folder and the only one that arrived in that folder, **with the same name** as
+   `Placement.ParseName` reads it, letters and digits only (a new version under another file name). Without the name,
+   deleting one table from a flat folder and adding an unrelated one would hand the new table the old one's plays.
+
+- A game that came back from Missing is never a target: `MoveToFile` removes the game that holds the new id.
+- Anything else is left as today (one new game, one Missing), never guessed.
+- A game that moved keeps its place on the wheel: the ids the wheel remembers (last game, last game per menu) follow.
 - This also covers moving a whole tables folder, which is why game ids stay full paths (see
   [Left out](#left-out)).
 
 ## 3. Playlist files in the tables folder
 
-A playlist can already be exported to a `.multiball-playlist.json` file (PlaylistTransfer.cs). The file names each
+A playlist can already be exported to a `.multiball-playlist.json` file (`PlaylistTransfer.cs`). The file names each
 table by file name, name, maker and year, never by this cabinet's ids or paths, and import matches it to the
-cabinet's own tables. That is exactly what a shared playlist needs.
+cabinet's own tables. That is what a shared playlist needs.
 
-- **A playlist file found in a list's folder is a playlist on the wheel**, matched to the tables each time it is read,
-  with the matching import already uses (file name, else name and year, else name). Tables the cabinet doesn't have
-  are skipped. The scan of item 1 finds the files, so a file that arrives, changes or goes away shows on the wheel
-  the next time the wheel comes back.
-- **It is read-only on the cabinet.** Its own settings stay the cabinet's: **On the cabinet**, **Start here** and
-  colour are kept per cabinet in the library by the playlist's id. **Make a copy** turns it into an ordinary playlist
-  to edit.
-- **The file gets an id** (optional, so older files still read), so a renamed playlist keeps its place and settings
-  instead of showing as a new one. A file without one takes its id from the file name.
-- **Making one:** a playlist's **Put in the tables folder** switch writes its file into the list's first folder, and
-  keeps it up to date as the playlist changes; switching it off removes the file. That cabinet keeps editing it as an
-  ordinary playlist and doesn't show the file a second time (same id).
-- **Import becomes file transfer:** sending a playlist file from the companion places it in the tables folder like
-  any other file (a placement rule), where item 3 picks it up. The separate import step, and its "(imported)" copies,
-  go away. Export as a download stays.
-- Playlists made on the cabinet stay where they are, in the library, and are never written anywhere unless the switch
-  is on.
+- **A playlist file found in a list's folder is a playlist of that list on the wheel.** The list is the one whose
+  folder holds the file (not the profile named inside it). It is matched to the tables at every scan with the matching
+  import uses, except that a name-only match must not contradict a year. Tables the cabinet doesn't have are skipped.
+  A file that arrives, changes or goes away shows the next time the wheel comes back.
+- **In the library it is an ordinary playlist with a marker** saying which file it comes from. Its tables are
+  re-matched at every scan; **On the cabinet**, **Start here** and colour are the cabinet's own and stay as set. It
+  cannot be edited; **Make a copy** (today's import) makes one that can.
+- **The file carries an id**, a GUID written when it is saved, so a renamed playlist or file keeps its place and
+  settings. A file without one (exported by an older version) is known by its list and file name. An id never comes
+  from the playlist's name, so two cabinets' "Williams" stay apart.
+- **Making one:** a playlist's **Save to the tables folder** writes its file into the list's first folder, with the
+  playlist's id. The cabinet that saved it keeps its own playlist and doesn't show the file as a second one. After
+  changing the playlist, saving again updates the file. A folder that cannot be written is a message, not an error.
+  (A switch that keeps the file up to date by itself is left out: it would have to write on every edit, rename and
+  removal, and switching it off would delete a file other cabinets rely on.)
+- **Import and export stay as they are.** Games without a tables folder (the Pinball FX family) and playlists across
+  games have no folder to hold a file, so import is their way in.
+- Playlists made on the cabinet stay in the library and are never written anywhere unless saved as above.
 
 ## 4. Playlists that come with a game profile
 
 Profiles can't carry playlists today. Built-in playlists make a new cabinet useful from the first start.
 
 - A profile can hold playlist files (`profiles/<game>/playlists/*.multiball-playlist.json`), in the same format, read
-  by the same code as item 3. They are signed and delivered with the profiles, and updated with them (by id), the same
-  way as the Pinball FX table lists.
-- Entries can name a table by its **code** (Pinball FX family) as well as by name, maker and year.
-- A file can say it starts **off**: present in the companion, not on the cabinet until turned on. Whatever the owner
-  turns on or off stays as they set it through later updates.
+  by the same code as item 3. `tools` fold them into the signed profile bundle as a new optional property, and they
+  update with the profiles like the Pinball FX table lists.
+- Entries can name a table by its **code** (Pinball FX family) next to its name, maker and year; the name is always
+  written too.
+- In the library each is an ordinary playlist with the id `profile:<game>:<id>`, so whatever the owner sets (on or
+  off, colour, Start here) simply stays through later updates. Removing one turns it off; it does not come back.
+- **On a game added after this ships**, a profile's playlists are on or off as the profile says. **On a game a
+  cabinet already has**, they arrive off, and not at all where the owner already has a playlist of that name: an
+  update never changes what a cabinet's menus show.
 - To start with, taken from the maintainer's cabinet as it is today (playlists made later are never shipped):
 
   | Game | Playlists | On the cabinet |
@@ -88,63 +111,68 @@ Profiles can't carry playlists today. Built-in playlists make a new cabinet usef
   | Pinball FX Midnight | none: it opens straight to its tables | |
   | Visual Pinball X | DMD, EM, SS | off |
 
+  The VPX ones match by name, maker and year read from file names, so on another cabinet they hold the tables that
+  cabinet has under the usual names, and may miss some.
+
 ## 5. VPX without a fixed layout
 
-Nothing in the core code assumes VPX 10.9; the VPX profile does: `C:\vPinball\VisualPinball` defaults, a fixed list of
-program paths, and placement into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer also always gives a new
-table a folder of its own (Setup.cs), and `{GameFolder}` is empty for a table that sits in a shared folder, as on 10.8.
+Nothing in the core code assumes VPX 10.9; the VPX profile does: `C:\vPinball\VisualPinball` defaults and placement
+into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gives a new table a folder of its own
+(`Setup.cs`), and for a table in a shared folder, as on 10.8, `{GameFolder}` is that shared folder, so a ROM lands in
+`Tables\pinmame\roms`, where nothing looks for it.
 
-- **A table's own files go next to the table** (`.directb2s`, `.vbs`, `.ini`...), whatever folder that is.
-- **A new table gets a folder of its own only if the list's tables already have one each**; in a flat folder it goes
-  next to the others.
-- **ROM, NVRAM and colour files go where that table's PinMAME looks for them**: a placement target becomes a list of
-  candidates, the first that applies wins. For VPX: the table's own `pinmame\roms` if that table has a `pinmame`
-  folder (10.9), else the ROM folder PinMAME is set to use (found as in item 6), else the owner is asked.
+- **A placement rule can have a condition**: a new optional `ifExists` path. The first rule whose pattern matches and
+  whose condition holds wins. Older versions ignore it and behave as today. For VPX: ROM, NVRAM and colour files go to
+  the table's own `pinmame` folder if it has one (10.9), else to the folders PinMAME is set to use (item 6), else the
+  owner is asked, as for any file without a rule.
+- **A table's own files go next to the table** (`.directb2s`, `.vbs`, `.ini`...), as today.
+- **A new table gets a folder of its own when most of the list's tables have one** (or the list is empty, as today);
+  otherwise it goes next to the others.
+- **A folder is a game's own only if it holds no other game of any list and no playlist file.** Removing a game
+  archives its own folder whole (`RemoveGame`); with flat folders and several lists that check must be strict, and
+  ignore case. In a shared folder only files named exactly like the table are the table's.
+- **Existing lists follow the profile's placement rules while the owner hasn't changed them** (a hash, as recipes
+  already do), and get new profile fields with their found values. Today rules are copied once, when a game is added,
+  so existing cabinets would never see any of this.
 - The profile's description stops naming 10.9.
 
 ## 6. Find the game by itself
 
-Today a profile's defaults are fixed paths, rebased into a Steam library when the game is a Steam game (Profiles.cs,
-Steam.cs), and checked against a fixed `detect` list. PinBot's agent finds VPX far more reliably
-(PinBot `Discovery/Installations.cs`, `VpxSetups.cs`); its ways become **data a profile can use**, not VPX code in
-Multiball:
+Today a profile's defaults are fixed paths, rebased into a Steam library for Steam games, and checked against a fixed
+`detect` list. The reliable part of how PinBot's agent finds VPX becomes two kinds of **sources a profile field can
+name**, in a new optional property, tried in order before the default:
 
-| Source in a profile | Finds | PinBot does it in |
-|---|---|---|
-| a COM class's server (`VPinMAME.Controller`) | VPinMAME's folder, and VPX beside it | Installations.cs |
-| a registry value (`Visual PinMame\globals` `rompath`, `nvram_directory`) | PinMAME's ROM and NVRAM folders | Installations.cs, VpxSetups.cs |
-| a registry value or ini key (`VP10\RecentDir` `LoadDir`, `VPinballX.ini`) | the folder VPX last opened tables from | Installations.cs |
-| Start menu and desktop shortcuts to a program | the program, with its arguments (`-PrefPath`) | VpxSetups.cs |
-| fixed paths (today's `detect`), on every fixed drive | a last guess | Installations.cs |
+| Source | Example for VPX |
+|---|---|
+| a registry value, read in both the 64-bit and 32-bit views | PinMAME's `rompath` and `nvram_directory` (`HKCU\Software\Freeware\Visual PinMame\globals`); the folder VPX last opened tables from (`VP10\RecentDir` `LoadDir`) |
+| a path relative to another field | the tables folder as `Tables` next to the program; the program next to VPinMAME's folder |
 
-- Each field tries its sources in order and takes the first that exists. The companion shows where each value came
-  from ("found in VPinMAME's settings"), and the owner can point it anywhere else.
-- The VPX profile uses these for the program, the tables folder and a new ROM folder field used by item 5. The
-  Pinball FX profiles keep using Steam.
-- PinBot and Multiball should find the same folders on the same cabinet: the cases they must agree on are written
-  down once and tested in both.
+- The companion shows where each value came from, and the owner can point it anywhere else.
+- The VPX profile gets a ROM folder, an NVRAM folder and a colour folder field for item 5. The Pinball FX profiles
+  keep using Steam.
+- Not taken from PinBot: reading Start menu shortcuts, VPX's settings files, and searching every drive. They can be
+  added as further source kinds if these two turn out not to be enough.
 
-## 7. Order of work
+## Order of work
 
-Each step ships on its own:
+Each step ships on its own, with its tests:
 
-1. Item 1 (scan when the wheel comes back, the faster scan, the case fix).
-2. Item 2 (follow moves).
-3. Items 5 and 6 (VPX without a fixed layout, detection).
-4. Item 3 (playlist files in the tables folder).
-5. Item 4 (profile playlists), with the defaults for the three Pinball FX games and the VPX starter set.
+1. Item 1. Tests: an unreachable folder, a file still being written, ids that differ in case.
+2. Item 2. Tests: each pairing rule, the ambiguous cases, a flat folder where one table replaces another.
+3. Items 5 and 6. Tests: a bundle with the new properties parsed by the previous version's reader; placement with and
+   without a `pinmame` folder; a folder that is and isn't a game's own.
+4. Item 3. Tests: ids, two lists sharing a folder, a file without an id. Companion: a file playlist shown as
+   read-only, **Make a copy**, **Save to the tables folder**.
+5. Item 4, with the playlists above. Tests: a cabinet that already has a playlist of the same name; a removed one
+   stays removed.
 
-Profile and playlist files gain only optional fields, so an older Multiball ignores what it doesn't know. The library
-gains per-cabinet settings for file playlists as optional fields, without a schema change.
+The library gains only optional fields, without a schema change; an older version that saves the library drops them,
+and the next scan puts them back.
 
 ## Left out
 
-- **Game ids relative to the tables folder.** They would keep a game when its folder moves, but item 2 already does
-  that for moves, renames and a moved tables folder, while relative ids would need a one-time conversion of every
-  cabinet's library, stats and picture folders. Reconsider only if item 2 turns out not to be enough.
-- **A "New tables" playlist.** Nice, not needed for reliability. Reconsider once tables arrive by sync and owners ask
-  what's new.
-
-## Open questions
-
-- How long should the wheel be idle before it scans (item 1)? Two minutes, as for updates, is the starting point.
+- **Game ids relative to the tables folder.** Item 2 already follows moves, renames and a moved tables folder, while
+  relative ids would need a one-time conversion of every cabinet's library, stats and picture folders.
+- **A "New tables" playlist.** Nice, not needed for reliability.
+- **A switch that keeps a playlist's file up to date by itself**, and playlist files sent through file transfer (item
+  3 says why).
