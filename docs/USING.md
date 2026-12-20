@@ -83,6 +83,22 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 - **Problems:** the health check and anything that needs a look.
 - **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
 
+## Sharing playlists
+
+A playlist can live as a file in a game's tables folder. Every cabinet that has that folder (a shared drive, or a
+copy of it) then shows the playlist, with the tables it has.
+
+- **Save to the tables folder** (Games → a playlist) writes the playlist's file there. After changing the playlist,
+  save it again to update the file.
+- A playlist file found in a tables folder shows as a playlist of that game the next time a game ends, or once the
+  cabinet has not been used for two minutes. Tables the cabinet does not have are left out. When the file changes,
+  the playlist follows; when the file is removed, the playlist goes.
+- Such a playlist cannot be changed in the companion, because its name and tables come from the file. You can still
+  turn it off, give it a color, add it to attract mode or make it the one its game starts on. **Make a copy** gives
+  you one of your own to change.
+- **Export** and **Import a playlist** still work for everything else: games without a tables folder (the Pinball FX
+  versions) and playlists across games.
+
 ## Adding a game
 
 Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Multiball Launcher fills in the rest. For

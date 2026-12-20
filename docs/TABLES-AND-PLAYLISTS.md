@@ -1,8 +1,8 @@
 # Tables and playlists: design
 
 Status (2026-12-20): items 1 and 2 are built (`Library.Enumerate` and `Library.Apply`, `Rescan.cs`, `RescanTests.cs`),
-and so are items 5 and 6 (`Placement.cs`, `ProfileSync` in `Profiles.cs`, `profiles/vpx`, `LayoutTests.cs`);
-items 3 and 4 are design only. Reviewed against the code once; the review's findings are worked in.
+items 5 and 6 (`Placement.cs`, `ProfileSync` in `Profiles.cs`, `profiles/vpx`, `LayoutTests.cs`) and item 3
+(`Library.Playlists.cs`, `PlaylistTransfer.cs`, `PlaylistFileTests.cs`); item 4 is design only. Reviewed against the code once; the review's findings are worked in.
 For players, see [Using Multiball Launcher](USING.md).
 
 Six refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
@@ -101,6 +101,27 @@ cabinet's own tables. That is what a shared playlist needs.
 - **Import and export stay as they are.** Games without a tables folder (the Pinball FX family) and playlists across
   games have no folder to hold a file, so import is their way in.
 - Playlists made on the cabinet stay in the library and are never written anywhere unless saved as above.
+
+As built:
+
+- The marker is the playlist's id. A playlist from a file has the id `file:<the file's id>`, or
+  `file:<list>:<file name>` for a file without one, so an older version that saves the library cannot lose it. The
+  file's path is kept next to it (`file`), and found again at every scan.
+- A playlist made here that was saved or exported keeps the id written into its file (`fileId`) and, when saved,
+  where the file is (`file`). A file with that id is not shown as a second playlist. Saving again goes over the same
+  file, also after the playlist was renamed. If an older version saves the library in between, `fileId` is lost and
+  the file shows as a second playlist until the playlist is saved again.
+- Deleting a playlist that was saved leaves its file, which then shows as a playlist from a file; the companion says
+  so before deleting. A playlist from a file cannot be deleted in the companion, only turned off.
+- Attract mode is the cabinet's own too, like on the cabinet, start here and colour. Colour and attract mode start as
+  the file has them.
+- A folder that two lists share: the file is a playlist of one of them. It stays with the list it has; a new file
+  goes to the list that has most of its tables, then to the one that follows the profile the file names.
+- A file that is still being written (changed in the last 10 seconds), is damaged or is not a playlist file changes
+  nothing; the playlist it made before stays. Two files with the same id are one playlist (the first by path).
+- The files are looked for in the same pass as the tables, so not in folders the list leaves out.
+- Export writes an id into its file as well, so a file exported by a version from now on keeps its place when it is
+  put in a tables folder and renamed.
 
 ## 4. Playlists that come with a game profile
 

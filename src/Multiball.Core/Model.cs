@@ -179,6 +179,14 @@ public sealed class Playlist
     public bool Off { get; set; }
     /// <summary>Games picked from All games (a playlist adds to All games, it never takes away).</summary>
     public List<string> Games { get; set; } = new();
+    /// <summary>
+    /// For a playlist that comes from a file in a tables folder (its id starts with "file:"): that file. Its name and
+    /// tables follow the file at every scan, and it cannot be edited. For a playlist made here: the file it was last
+    /// saved to in its game's tables folder. Null: neither.
+    /// </summary>
+    public string? File { get; set; }
+    /// <summary>The id written into this playlist's saved or exported file (a GUID): a file with it is this playlist, not another one.</summary>
+    public string? FileId { get; set; }
 }
 
 public sealed class LibraryData

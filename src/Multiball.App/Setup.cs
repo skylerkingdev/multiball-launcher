@@ -594,6 +594,49 @@ static partial class Program
         return null;
     }
 
+    // ------------------------------------------------------------------ a playlist's file in the tables folder
+
+    /// <summary>
+    /// Writes a playlist's file into its game's first tables folder, off the main thread. A folder that cannot be
+    /// written is a message for the companion, nothing more.
+    /// </summary>
+    static async Task<(string? Error, string? Path)> SavePlaylistToFolder(string id)
+    {
+        var (error, file, folder, before) = await _main.Run<(string?, PlaylistFile?, string?, string?)>(() =>
+        {
+            if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return ("No such playlist.", null, null, null);
+            if (PlaylistTransfer.IsFromFile(p)) return ("This playlist already comes from a file in the tables folder.", null, null, null);
+            var list = p.List == null ? null : _lib.GetList(p.List);
+            if (list == null || list.Sources.Count == 0 || string.IsNullOrWhiteSpace(list.Sources[0].Folder))
+                return ("Only a playlist of a game with a tables folder can be saved there. Use Export for this one.", null, null, null);
+            // The id first: a scan that finds the file knows it is this playlist's, not a second one.
+            if (p.FileId == null)
+            {
+                p.FileId = Guid.NewGuid().ToString("D");
+                _folder.Save(_lib);
+            }
+            // The file it wrote before counts only while it is in one of the game's folders (the playlist may have moved to another game).
+            var saved = p.File != null && list.Sources.Any(s => !string.IsNullOrWhiteSpace(s.Folder) && Placement.IsBelow(p.File, s.Folder)) ? p.File : null;
+            return (null, PlaylistTransfer.Export(_lib.Data, p), list.Sources[0].Folder, saved);
+        });
+        if (error != null) return (error, null);
+        string path;
+        try { path = await Task.Run(() => PlaylistTransfer.SaveToFolder(folder!, before, file!)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Log.Warn($"companion: playlist {file!.Name} not saved to {folder}: {e.Message}");
+            return ($"The tables folder ({folder}) could not be written to, so the playlist was not saved there: {e.Message}", null);
+        }
+        await _main.Run(() =>
+        {
+            if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return;
+            p.File = path;
+            _folder.Save(_lib);
+            Log.Info($"companion: playlist {p.Name} saved to {path} ({file!.Games.Count} tables)");
+        });
+        return (null, path);
+    }
+
     // ------------------------------------------------------------------ test launch
 
     static string? TestLaunch(string gameId)

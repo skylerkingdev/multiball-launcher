@@ -350,7 +350,7 @@ function openGame(g) {
       : 'Taken with the capture key during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
-      <label class="switch"><span>${esc(p.name)}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''}></label>`).join('')}</div>` : ''}
+      <label class="switch"><span>${esc(p.name)}${p.readOnly ? ' <span class="muted small">(from a file in the tables folder)</span>' : ''}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''} ${p.readOnly ? 'disabled' : ''}></label>`).join('')}</div>` : ''}
     ${g.file ? `<div class="row wrap"><button class="btn small" value="files" formnovalidate>Files</button><button class="btn small" value="addfiles" formnovalidate>Add files</button>
       <button class="btn small" value="test" formnovalidate>Test launch</button><button class="btn small danger" value="remove" formnovalidate>Remove table</button></div>` : ''}
     <div class="row wrap"><span class="muted small grow">Also runs: ${(g.helpers ?? lib.lists.find(l => l.id === g.list)?.helpers ?? []).map(h => esc(h.name)).join(', ') || 'nothing'}${g.helpers ? '' : ' (from its game)'}</span>
@@ -383,7 +383,7 @@ function openGame(g) {
       for (const box of f.querySelectorAll('input[name=pl]')) {
         const p = S.library.playlists.find(x => x.id === box.value);
         const has = p.games.includes(g.id);
-        if (box.checked === has) continue;
+        if (box.checked === has || p.readOnly) continue;
         const games = box.checked ? [...p.games, g.id] : p.games.filter(x => x !== g.id);
         await attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, games }));
       }
@@ -456,7 +456,7 @@ function renderLists() {
       return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
       <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
         <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}</div></div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}${p.readOnly ? ' · From the tables folder' : ''}</div></div>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       </div>`).join('');
@@ -486,19 +486,24 @@ function renderPlaylist(p) {
   main.innerHTML = `
     <button class="btn small" data-action="closePlaylist">‹ Games</button>
     <h2>${esc(p.name)}</h2>
-    <p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. Picked from all tables: add tables from the table page (Tables → a table → Playlists).</p>
-    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="exportPlaylist">Export</button><button class="btn danger" data-action="deletePlaylist">Delete</button></div>
+    ${p.readOnly
+      ? `<p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. This playlist comes from a file in the tables folder${p.file ? ` (${esc(p.file)})` : ''}. Its name and tables follow that file, so they cannot be changed here; tables this cabinet does not have are left out. Settings says how it shows on this cabinet. To change its tables, make a copy.</p>
+    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="copyPlaylist">Make a copy</button><button class="btn" data-action="exportPlaylist">Export</button></div>`
+      : `<p class="muted small">${p.list ? esc(listName(p.list)) : 'All games'} · ${games.length} tables. Picked from all tables: add tables from the table page (Tables → a table → Playlists).</p>
+    <div class="row wrap"><button class="btn" data-action="renamePlaylist">Settings</button><button class="btn" data-action="exportPlaylist">Export</button>${S.library.lists.find(l => l.id === p.list)?.canAdd ? '<button class="btn" data-action="savePlaylistToFolder">Save to the tables folder</button>' : ''}<button class="btn danger" data-action="deletePlaylist">Delete</button></div>
+    ${p.file ? `<p class="muted small">Saved to the tables folder as ${esc(p.file)}. Other cabinets that share the folder show it as a playlist. After changing the playlist, save it again to update the file.</p>` : ''}`}
     <ul class="games">${games.map(g => `
       <li class="game" data-game="${esc(g.id)}">${thumb(g)}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(listName(g.list))}</div></div>
-      <button class="btn small" data-action="removeFromPlaylist" data-id="${esc(g.id)}">Remove</button></li>`).join('')}</ul>`;
+      ${p.readOnly ? '' : `<button class="btn small" data-action="removeFromPlaylist" data-id="${esc(g.id)}">Remove</button>`}</li>`).join('')}</ul>`;
 }
 
 function playlistForm(p) {
   const lists = S.library.lists;
   return `
     <h2>${p ? 'Playlist settings' : 'New playlist'}</h2>
-    <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60"></label>
-    <label class="field"><span>Shown</span><select name="list">
+    ${p?.readOnly ? '<p class="muted small">Its name and its game come from the file in the tables folder.</p>' : ''}
+    <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p?.name)}" required maxlength="60" ${p?.readOnly ? 'disabled' : ''}></label>
+    <label class="field"><span>Shown</span><select name="list" ${p?.readOnly ? 'disabled' : ''}>
       <option value="">With all games</option>${lists.map(l => `<option value="${esc(l.id)}" ${p?.list === l.id ? 'selected' : ''}>Under ${esc(l.name)}</option>`).join('')}</select></label>
     <label class="switch"><span>On the cabinet (off: kept here with its tables, but not in the cabinet's menus or attract mode)</span><input type="checkbox" name="shown" ${p?.off ? '' : 'checked'}></label>
     <label class="switch"><span>Own color on the cabinet (off: near black, like the rest)</span><input type="checkbox" name="colored" ${p?.color ? 'checked' : ''}></label>
@@ -550,8 +555,25 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     openDialog(playlistForm(p), () => {
       const f = $('#dialog-body');
-      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null, startHere: f.startHere.checked, off: !f.shown.checked }), 'Saved');
+      return attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, name: p.readOnly ? p.name : f.name.value, list: p.readOnly ? p.list : f.list.value || null, color: f.colored.checked ? f.color.value : null , inAttract: f.attract.checked ? true : null, startHere: f.startHere.checked, off: !f.shown.checked }), 'Saved');
     });
+  },
+  // The playlist's file goes into its game's tables folder: cabinets that share the folder show it as a playlist.
+  savePlaylistToFolder: () => {
+    const p = S.library.playlists.find(x => x.id === S.openPlaylist);
+    attempt(async () => {
+      const r = await api('POST', `/api/playlists/${encodeURIComponent(p.id)}/save-to-folder`);
+      toast(`Saved as ${r.path}`);
+    });
+  },
+  // A playlist from a file cannot be changed; its copy is this cabinet's own.
+  copyPlaylist: async () => {
+    const p = S.library.playlists.find(x => x.id === S.openPlaylist);
+    let r;
+    if (!await attempt(async () => { r = await api('POST', `/api/playlists/${encodeURIComponent(p.id)}/copy`); }, 'Copied: this one is yours to change')) return;
+    await load('library');
+    S.openPlaylist = r.id;
+    renderLists();
   },
   // A playlist as a file for another cabinet: its tables by name, maker, year and file name, matched there on import.
   exportPlaylist: () => {
@@ -594,7 +616,7 @@ const actions = {
   },
   deletePlaylist: () => {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
-    confirmDialog(`Delete the playlist “${p.name}”?`, 'The games stay; only the playlist goes.', 'Delete', async () => {
+    confirmDialog(`Delete the playlist “${p.name}”?`, p.file ? `The games stay; only the playlist goes. Its file in the tables folder (${p.file}) stays too, and shows here as a playlist from that file; remove the file as well to have it gone everywhere.` : 'The games stay; only the playlist goes.', 'Delete', async () => {
       const ok = await attempt(() => api('DELETE', `/api/playlists/${encodeURIComponent(p.id)}`), 'Playlist deleted');
       if (ok) { S.openPlaylist = null; }
       return ok;

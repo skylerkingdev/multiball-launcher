@@ -182,6 +182,20 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapDelete("/api/playlists/{id}", async (string id) => Done(await _backend.DeletePlaylist(id), "library"));
         app.MapGet("/api/playlists/{id}/export", async (string id) =>
             await _backend.ExportPlaylist(id) is { } f ? Results.Json(f) : Results.NotFound());
+        app.MapPost("/api/playlists/{id}/save-to-folder", async (string id) =>
+        {
+            var (error, path) = await _backend.SavePlaylistToFolder(id);
+            if (error != null) return Results.Json(new { error }, statusCode: 400);
+            _hub.Changed("library");
+            return Results.Json(new { path });
+        });
+        app.MapPost("/api/playlists/{id}/copy", async (string id) =>
+        {
+            var (error, copy) = await _backend.CopyPlaylist(id);
+            if (error != null) return Results.Json(new { error }, statusCode: 400);
+            _hub.Changed("library");
+            return Results.Json(new { id = copy });
+        });
         app.MapPost("/api/playlists/import", async (HttpContext ctx) =>
         {
             var file = await Body<PlaylistFile>(ctx);

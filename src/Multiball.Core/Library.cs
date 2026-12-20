@@ -92,6 +92,7 @@ public sealed partial class Library
         foreach (var source in sources)
         {
             var files = new List<ScannedFile>();
+            var playlists = new List<ScannedPlaylist>();
             foreach (var src in source.Sources)
             {
                 if (string.IsNullOrWhiteSpace(src.Folder)) continue;
@@ -104,17 +105,31 @@ public sealed partial class Library
                 while (stack.Count > 0)
                 {
                     var dir = stack.Pop();
-                    string[] found, dirs;
-                    try { found = Directory.GetFiles(dir, src.Pattern); dirs = Directory.GetDirectories(dir); }
+                    string[] found, dirs, lists;
+                    try { found = Directory.GetFiles(dir, src.Pattern); lists = Directory.GetFiles(dir, "*" + PlaylistTransfer.FileSuffix); dirs = Directory.GetDirectories(dir); }
                     catch (Exception e) when (e is UnauthorizedAccessException or IOException) { listing.Unreachable.Add(dir); continue; }
                     foreach (var f in found) files.Add(new ScannedFile(f, nowUtc is { } now && Settling(f, now)));
+                    foreach (var f in lists)
+                        if (!playlists.Any(p => p.Path.Equals(f, StringComparison.OrdinalIgnoreCase))) playlists.Add(ReadPlaylist(f, nowUtc));
                     foreach (var d in dirs)
                         if (!src.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) stack.Push(d);
                 }
             }
-            listing.Lists.Add(new ScannedList(source, files));
+            listing.Lists.Add(new ScannedList(source, files) { Playlists = playlists });
         }
         return listing;
+    }
+
+    /// <summary>A playlist file as it is on disk: read here, off the main thread. One that cannot be read now has no content.</summary>
+    static ScannedPlaylist ReadPlaylist(string file, DateTime? nowUtc)
+    {
+        if (nowUtc is { } now && Settling(file, now)) return new ScannedPlaylist(file, true, null);
+        try
+        {
+            if (new FileInfo(file).Length > 4 * 1024 * 1024) return new ScannedPlaylist(file, false, null);
+            return new ScannedPlaylist(file, false, PlaylistTransfer.Parse(File.ReadAllText(file)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new ScannedPlaylist(file, false, null); }
     }
 
     static bool Settling(string file, DateTime nowUtc)
@@ -178,7 +193,7 @@ public sealed partial class Library
             }
             foreach (var g in gone) { g.Missing = true; missing++; }
         }
-        return new ScanChanges(added, missing, returned, moved);
+        return new ScanChanges(added, missing, returned, moved, ApplyPlaylistFiles(listing));
     }
 
     /// <summary>
@@ -412,7 +427,13 @@ public sealed record ScanSource(string ListId, List<FolderSource> Sources);
 /// <summary>A file a scan found. Settling: changed moments ago, so it may still be being copied.</summary>
 public sealed record ScannedFile(string Path, bool Settling);
 
-public sealed record ScannedList(ScanSource Source, List<ScannedFile> Files);
+/// <summary>A playlist file a scan found in a list's folder. Content: null when it is settling, unreadable or not a playlist file.</summary>
+public sealed record ScannedPlaylist(string Path, bool Settling, PlaylistFile? Content);
+
+public sealed record ScannedList(ScanSource Source, List<ScannedFile> Files)
+{
+    public List<ScannedPlaylist> Playlists { get; init; } = new();
+}
 
 /// <summary>What <see cref="Library.Enumerate"/> found on disk.</summary>
 public sealed class ScanListing
@@ -422,10 +443,11 @@ public sealed class ScanListing
     public List<string> Unreachable { get; } = new();
 }
 
-/// <summary>What a scan changed: games added, newly Missing, back from Missing, and the ids of games that followed their file.</summary>
-public sealed record ScanChanges(int Added, int Missing, int Returned, IReadOnlyList<(string From, string To)> Moved)
+/// <summary>What a scan changed: games added, newly Missing, back from Missing, the ids of games that followed their file,
+/// and how many playlists from files in the tables folders arrived, changed or went.</summary>
+public sealed record ScanChanges(int Added, int Missing, int Returned, IReadOnlyList<(string From, string To)> Moved, int Playlists = 0)
 {
-    public bool Any => Added > 0 || Missing > 0 || Returned > 0 || Moved.Count > 0;
+    public bool Any => Added > 0 || Missing > 0 || Returned > 0 || Moved.Count > 0 || Playlists > 0;
 }
 
 /// <summary>

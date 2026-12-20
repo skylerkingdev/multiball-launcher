@@ -284,7 +284,7 @@ unsafe static partial class Program
                     g.NoCapture, s?.Plays ?? 0, s?.LastPlayed, _lib.FindCapture(g, MediaTypes.Playfield) != null, g.File, g.PlaylistsOnly, g.CaptureDelay, _lib.GetList(g.List)?.CaptureDelay ?? 12, g.Override?.Helpers,
                     g.Added is { } a && a > newSince);
             }).ToList();
-            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, StartHere = p.StartHere, Off = p.Off, Games = p.Games.ToList() }).ToList();
+            var playlists = _lib.Data.Playlists.Select(p => new PlaylistDto { Id = p.Id, Name = p.Name, List = p.List, Color = p.Color, InAttract = p.InAttract, StartHere = p.StartHere, Off = p.Off, Games = p.Games.ToList(), ReadOnly = PlaylistTransfer.IsFromFile(p), File = p.File }).ToList();
             return new LibraryDto(lists, games, playlists, _lib.Data.Wheel);
         });
 
@@ -410,6 +410,21 @@ unsafe static partial class Program
             }
             if (!string.IsNullOrEmpty(dto.Color) && !System.Text.RegularExpressions.Regex.IsMatch(dto.Color, "^#[0-9a-fA-F]{6}$"))
                 return ("A color is written #rrggbb.", null);
+            // A playlist from a file in the tables folder: its name, game and tables are the file's. How it shows on
+            // this cabinet (on or off, color, attract mode, start here) is set here.
+            if (PlaylistTransfer.IsFromFile(p))
+            {
+                if (dto.Name.Trim() != p.Name || !string.Equals(dto.List, p.List, StringComparison.OrdinalIgnoreCase) || !games.SequenceEqual(p.Games, StringComparer.OrdinalIgnoreCase))
+                    return (FromFile, null);
+                p.Color = string.IsNullOrEmpty(dto.Color) ? null : dto.Color.ToLowerInvariant();
+                p.InAttract = dto.InAttract;
+                _lib.SetStartHere(p, dto.StartHere ?? p.StartHere);
+                p.Off = dto.Off ?? p.Off;
+                _folder.Save(_lib);
+                Log.Info($"companion: playlist {p.Name} (from a file) set{(p.StartHere ? ", start here" : "")}{(p.Off ? ", off" : "")}");
+                Refresh();
+                return (null, p.Id);
+            }
             p.Name = dto.Name.Trim();
             p.List = dto.List;
             p.Color = string.IsNullOrEmpty(dto.Color) ? null : dto.Color.ToLowerInvariant();
@@ -424,8 +439,32 @@ unsafe static partial class Program
             return (null, p.Id);
         });
 
+        const string FromFile = "This playlist comes from a file in the tables folder, so it cannot be changed here. Make a copy to change it.";
+
         public Task<PlaylistFile?> ExportPlaylist(string id) => _main.Run(() =>
-            _lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is { } p ? PlaylistTransfer.Export(_lib.Data, p) : null);
+        {
+            if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return null;
+            // The file carries an id, so that it is the same playlist wherever it ends up, this cabinet's tables folder included.
+            if (!PlaylistTransfer.IsFromFile(p) && p.FileId == null)
+            {
+                p.FileId = Guid.NewGuid().ToString("D");
+                _folder.Save(_lib);
+            }
+            return PlaylistTransfer.Export(_lib.Data, p);
+        });
+
+        public Task<(string? Error, string? Path)> SavePlaylistToFolder(string id) => Program.SavePlaylistToFolder(id);
+
+        public Task<(string? Error, string? Id)> CopyPlaylist(string id) => _main.Run<(string?, string?)>(() =>
+        {
+            if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return ("No such playlist.", null);
+            var copy = PlaylistTransfer.Copy(_lib.Data, p);
+            _lib.Data.Playlists.Insert(_lib.Data.Playlists.IndexOf(p) + 1, copy);
+            _folder.Save(_lib);
+            Log.Info($"companion: playlist {p.Name} copied as {copy.Name}");
+            Refresh();
+            return (null, copy.Id);
+        });
 
         public Task<PlaylistImport> ImportPlaylist(PlaylistFile file) => _main.Run(() =>
         {
@@ -442,6 +481,8 @@ unsafe static partial class Program
         {
             var p = _lib.Data.Playlists.FirstOrDefault(x => x.Id == id);
             if (p == null) return "No such playlist.";
+            if (PlaylistTransfer.IsFromFile(p))
+                return $"This playlist comes from a file in the tables folder{(p.File != null ? $" ({p.File})" : "")}, so it comes back as long as the file is there. Turn it off under Settings, or remove the file.";
             _lib.Data.Playlists.Remove(p);
             _folder.Save(_lib);
             Log.Info($"companion: playlist {p.Name} deleted");

@@ -80,7 +80,7 @@ static partial class Program
         NoteUnreachable(task.Result);
         if (!changes.Any) return;
         FollowMoves(changes);
-        Log.Info($"library: {changes.Added} new, {changes.Missing} missing, {changes.Returned} back, {changes.Moved.Count} moved");
+        Log.Info($"library: {changes.Added} new, {changes.Missing} missing, {changes.Returned} back, {changes.Moved.Count} moved{(changes.Playlists > 0 ? $", {changes.Playlists} playlist file(s) changed" : "")}");
         SaveLibrary();
         Refresh();
         if (changes.Moved.Count > 0) SaveWheelState(); // the wheel's game is remembered by its id

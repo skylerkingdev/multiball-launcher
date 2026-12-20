@@ -26,6 +26,10 @@ public interface ICompanionBackend
     Task<PlaylistFile?> ExportPlaylist(string id);
     /// <summary>Adds a playlist from a file, matched to this cabinet's tables.</summary>
     Task<PlaylistImport> ImportPlaylist(PlaylistFile file);
+    /// <summary>Writes the playlist's file into its game's tables folder (again: over the file it wrote before). Path: where.</summary>
+    Task<(string? Error, string? Path)> SavePlaylistToFolder(string id);
+    /// <summary>Makes a copy that can be edited (of a playlist that comes from a file). Id: the copy's.</summary>
+    Task<(string? Error, string? Id)> CopyPlaylist(string id);
     Task<ProblemsDto> Problems();
     Task MarkProblemsSeen();
     Task<string?> ShowAgain(string gameId);
@@ -241,6 +245,10 @@ public sealed class PlaylistDto
     /// <summary>Turned off: not on the cabinet's menus. Saving: null leaves it as it is.</summary>
     public bool? Off { get; set; }
     public List<string> Games { get; set; } = new();
+    /// <summary>It comes from a file in its game's tables folder: its name and tables follow the file and cannot be changed here.</summary>
+    public bool ReadOnly { get; set; }
+    /// <summary>The file it comes from (ReadOnly), or the file in the tables folder it was last saved to; null: neither.</summary>
+    public string? File { get; set; }
 }
 
 public sealed class GamePatch
