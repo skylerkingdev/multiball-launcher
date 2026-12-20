@@ -141,6 +141,10 @@ static partial class Program
         catch (IOException) { }
         string? gameFolder, parent = null;
         string name; string? maker; int? year;
+        // How the list's tables are laid out: a new table gets a folder of its own when most of them have one (or
+        // there are none yet), else it goes next to the others.
+        var own = Placement.OwnFolders(_lib, list);
+        bool ownFolder;
         if (isNew)
         {
             var guess = Placement.ParseName(Path.GetFileNameWithoutExtension(mainItem!.Name));
@@ -148,12 +152,14 @@ static partial class Program
             maker = r.Manufacturer ?? guess.Manufacturer;
             year = r.Year ?? guess.Year;
             parent = r.Parent != null && parents.Contains(r.Parent, StringComparer.OrdinalIgnoreCase) ? r.Parent : parents[0];
-            gameFolder = Path.Combine(parent, Placement.SafeName(Path.GetFileNameWithoutExtension(mainItem.Name)));
+            ownFolder = Placement.NewGameGetsFolder(_lib, list, own.Count);
+            gameFolder = ownFolder ? Path.Combine(parent, Placement.SafeName(Path.GetFileNameWithoutExtension(mainItem.Name))) : parent;
         }
         else
         {
             name = game!.Name; maker = game.Manufacturer; year = game.Year;
             gameFolder = Path.GetDirectoryName(game.File!) ?? null;
+            ownFolder = own.ContainsKey(game);
         }
         var rom = !string.IsNullOrWhiteSpace(r.Rom) ? r.Rom.Trim() : foundRom ?? game?.Values.GetValueOrDefault("Rom");
 
@@ -163,13 +169,20 @@ static partial class Program
         values["Name"] = Placement.SafeName(name);
         if (rom != null) values["Rom"] = rom;
 
+        // A rule's condition (a path that must be there) is looked up once per plan. A table with a folder of its own
+        // that does not meet it is filed like the list's other such tables.
+        var others = ownFolder ? own.Where(kv => kv.Key != game).Select(kv => kv.Value).ToList() : null;
+        var held = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Holds(PlacementRule rule) => string.IsNullOrWhiteSpace(rule.IfExists)
+            || (held.TryGetValue(rule.IfExists, out var h) ? h : held[rule.IfExists] = Placement.Holds(rule, values, others));
+
         var items = new List<PlanItem>();
         var moves = new List<(Staged, string?)>();
         string? mainDest = null;
         foreach (var i in staged)
         {
             bool isMain = i == mainItem;
-            var rule = isMain ? new PlacementRule { Pattern = source.Pattern, Target = "{GameFolder}" } : Placement.Match(list, i.Name);
+            var rule = isMain ? new PlacementRule { Pattern = source.Pattern, Target = "{GameFolder}" } : Placement.Match(list, i.Name, Holds);
             if (isMain && !isNew && !string.Equals(Path.GetFileName(game!.File), i.Name, StringComparison.OrdinalIgnoreCase))
                 rule = new PlacementRule { Pattern = source.Pattern, Target = "{GameFolder}" }; // a second table file joins the game's folder
             if (rule == null) { items.Add(new(i.Key, i.Name, i.Size, null, null, false, false, true, false)); moves.Add((i, null)); continue; }
@@ -212,7 +225,7 @@ static partial class Program
             && MediaTypes.Screens.Any(t => _lib.FindCapture(game!, t) != null);
         bool newPictures = hasPictures && (r.NewPictures ?? true);
         var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle,
-            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed, hasPictures, newPictures);
+            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed, hasPictures, newPictures, ownFolder);
         return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null, NewPictures = newPictures };
     }
 
@@ -449,12 +462,7 @@ static partial class Program
         folder = Placement.GameFolder(_lib, game);
         var files = new List<string>();
         if (folder != null && Directory.Exists(folder)) files.AddRange(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
-        else if (game.File != null)
-        {
-            var dir = Path.GetDirectoryName(game.File)!;
-            var stem = Path.GetFileNameWithoutExtension(game.File);
-            if (Directory.Exists(dir)) files.AddRange(Directory.GetFiles(dir, stem + ".*"));
-        }
+        else if (game.File != null) files.AddRange(Placement.NamedLike(game.File)); // a shared folder: only files named exactly like the table
         files.AddRange(game.Files.Where(File.Exists));
         return files.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }

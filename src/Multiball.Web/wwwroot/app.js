@@ -443,7 +443,7 @@ function renderLists() {
         ${l.profileDiffers ? `<div class="row"><div class="grow muted small">Its launch setup is not the profile's current one (changed here, or the profile changed since).</div>
           <button class="btn small" data-action="useProfileSetup" data-id="${esc(l.id)}">Use the profile's</button></div>` : ''}
         ${l.canAdd ? `<details><summary class="muted small">Where added files go (${l.placement.length} rule${l.placement.length === 1 ? '' : 's'})</summary>
-          ${l.placement.map((r, i) => `<div class="row rule"><code class="grow">${esc(r.pattern)}</code><span class="muted small grow">${r.target ? esc(placeName(r.target)) : 'left out'}</span>
+          ${l.placement.map((r, i) => `<div class="row rule"><code class="grow">${esc(r.pattern)}</code><span class="muted small grow">${r.target ? esc(placeName(r.target)) : 'left out'}${r.ifExists ? ` (when there is a ${esc(placeName(r.ifExists))})` : ''}</span>
             <button class="icon-btn" data-action="deleteRule" data-list="${esc(l.id)}" data-i="${i}" aria-label="Remove rule">×</button></div>`).join('')}
           <button class="btn small" data-action="addRule" data-list="${esc(l.id)}">Add a rule</button></details>` : ''}
       </div>`).join('')}
@@ -619,7 +619,7 @@ const actions = {
     let profiles;
     try { profiles = await api('GET', '/api/profiles'); } catch (e) { toast(e.message, true); return; }
     const pick = profiles.find(p => p.found && !p.usedBy.length) ?? profiles[0];
-    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}</span><input type="text" name="f:${esc(f.id)}" value="${esc(f.default)}"></label>`).join('');
+    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}${f.from ? ` <span class="muted small">(${esc(f.from)})</span>` : ''}</span><input type="text" name="f:${esc(f.id)}" value="${esc(f.default)}"></label>`).join('');
     const about = p => p ? `${esc(p.description)}${p.tables ? ` ${p.tables} tables.` : ''}${p.found ? ' Found on this cabinet.' : ' Not found on this cabinet (check the paths below).'}${p.usedBy.length ? ` Already used by ${p.usedBy.map(esc).join(', ')}.` : ''}` : '';
     openDialog(`<h2>Add a game</h2>
       <label class="field"><span>Profile</span><select name="profile">
@@ -662,9 +662,9 @@ const actions = {
     try { profiles = await api('GET', '/api/profiles'); } catch (e) { toast(e.message, true); return; }
     const current = profiles.find(p => p.id === l.profile);
     const value = (p, f) => p === current && l.profileFields && f.id in l.profileFields ? l.profileFields[f.id] : f.default;
-    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}</span><input type="text" name="f:${esc(f.id)}" value="${esc(value(p, f))}"></label>`).join('');
+    const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}${f.from && value(p, f) === f.default ? ` <span class="muted small">(${esc(f.from)})</span>` : ''}</span><input type="text" name="f:${esc(f.id)}" value="${esc(value(p, f))}"></label>`).join('');
     openDialog(`<h2>${esc(l.name)}: profile</h2>
-      <p class="muted small">A game that follows a profile gets the tables added to it when the profile is updated, and its launch setup too as long as you have not changed it here. Your own changes to tables are never touched.</p>
+      <p class="muted small">A game that follows a profile gets the tables added to it when the profile is updated, and its launch setup and the rules for where added files go too, as long as you have not changed them here. Your own changes to tables are never touched.</p>
       <label class="field"><span>Profile</span><select name="profile"><option value="">None</option>
         ${profiles.map(p => `<option value="${esc(p.id)}" ${p === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <div id="profile-fields">${fieldsHtml(current)}</div>
@@ -803,7 +803,7 @@ function planHtml(p) {
       <label class="field" style="width:110px"><span>Year</span><input type="number" data-form="year" value="${esc(v('year'))}"></label>
     </div>
     <label class="field"><span>Goes in</span><select data-form="parent">${p.parents.map(x => `<option value="${esc(x)}" ${x === (a.form.parent ?? p.parent) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-    <p class="muted small">Its own folder: ${esc(p.gameFolder)}</p>` : ''}
+    <p class="muted small">${p.ownFolder === false ? 'Next to the other tables, in' : 'Its own folder'}: ${esc(p.gameFolder)}</p>` : ''}
     <label class="field"><span>ROM name</span><input type="text" data-form="rom" value="${esc(v('rom'))}" placeholder="none"></label>
     ${p.oldTable ? `<div class="card">
       <label class="switch"><span>Replace ${esc(p.oldTable)}<span class="muted small" style="display:block">${p.keepOldTable

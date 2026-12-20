@@ -105,6 +105,25 @@ tools\Release-Profiles.ps1 -GitHub
 This signs `multiball-profiles.json` and puts it on the `profiles` pre-release. Installed copies pick it up with their
 update check.
 
+**Profile files only ever gain new optional properties.** Every installed version receives the new bundle, older
+ones too. They skip a property they do not know, but a property that changes its type (a text that becomes a list,
+say) makes the whole bundle unreadable to them. So never change or reuse an existing property; add a new one that
+older versions can do without. A test reads the bundle of the day with the classes of 0.9.55
+(`LayoutTests.The_shipped_bundle_is_read_by_an_older_version`).
+
+What a profile can say besides how to start the game:
+
+- A field can name where to look for its value, in `"find"`, tried in order before `"default"`. There are two kinds
+  of source: a registry value (`{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit
+  view) and a path made from other fields (`{ "path": "%Program%\\..\\Tables" }`). A value counts when it is on the PC.
+- A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
+  pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
+  the rules with a condition first and make sure the first one is what older versions should do. A rule into a field
+  that has no value is left out, and the companion asks where such files go.
+- A list follows its profile's placement rules until its owner changes them. `"placementWas"` lists rule sets
+  published before, so that lists made by versions up to 0.9.55 (which kept no record of the rules they took) follow
+  too. When you change published rules, add the old set there.
+
 An installed copy adds the tables its list lacks and otherwise leaves a list's games alone. To correct an entry that
 was published wrong, change it and add what it said before under `"was"`, with only the wrong values:
 

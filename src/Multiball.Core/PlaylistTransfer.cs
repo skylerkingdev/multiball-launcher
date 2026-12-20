@@ -38,6 +38,9 @@ public sealed record PlaylistImport(Playlist? Playlist, int Matched, List<string
 
 public static class PlaylistTransfer
 {
+    /// <summary>How a playlist file's name ends ("Williams.multiball-playlist.json").</summary>
+    public const string FileSuffix = ".multiball-playlist.json";
+
     public static PlaylistFile Export(LibraryData lib, Playlist p)
     {
         var list = p.List == null ? null : lib.Lists.FirstOrDefault(l => l.Id.Equals(p.List, StringComparison.OrdinalIgnoreCase));

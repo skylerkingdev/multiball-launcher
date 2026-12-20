@@ -89,7 +89,9 @@ Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Mul
 anything else, choose **Something else**: the program, its arguments, and its entries (just the program, every file
 in a folder, or a list you type).
 
-- **Visual Pinball X** needs 10.9 or later, with each table in its own folder.
+- **Visual Pinball X** works with tables in folders of their own (as 10.9 keeps them) or all in one folder (as 10.8
+  does). Its program, tables folder and PinMAME's ROM folders are looked up for you; the form says where each was
+  found, and you can point any of them somewhere else.
 - **Pinball FX** versions are found in any Steam library folder. Every table is listed, including ones you do not
   own; hide those in Tables.
 - **Something else** started through a link, a shortcut or a batch file (`steam://…`, `.lnk`, `.url`, `.bat`) needs
@@ -101,6 +103,11 @@ in a folder, or a list you type).
 Tables → **Add a table**: choose the game, then drop the table and its extras (backglass, ROM, sounds), or a zip with
 all of them. Each file goes where that game keeps it. Big uploads pick up where they left off if the connection drops.
 
+A new table is filed the way your other tables are. When most tables of the game have a folder of their own, it gets
+one too; otherwise it goes next to the others. For Visual Pinball X, a ROM, its saves and its colors go in the table's
+own `pinmame` folder when your tables have one, else in PinMAME's folders. When neither is there, the companion asks
+once where they go.
+
 To update a table, open it and use **Add files** with the new version:
 
 - The old table file goes to the archive, and the table keeps its plays, favorites and playlists.
@@ -109,6 +116,8 @@ To update a table, open it and use **Add files** with the new version:
 - **Keep the old table too** adds the new version as a separate table instead.
 
 Nothing is deleted outright: replaced and removed files go to the archive (Cabinet → Archive) and can be put back.
+Removing a table takes its whole folder only when nothing else is in it: no other table and no playlist file. In a
+folder it shares, only the files named exactly like the table go.
 
 You can also copy tables into a game's tables folder yourself, while Multiball Launcher runs:
 

@@ -137,11 +137,14 @@ public sealed record PlanDto(
     /// <summary>The old table's own files (backglass, settings...) renamed to go with the new table file.</summary>
     List<string>? Renamed = null,
     /// <summary>A new table file for a table with pictures: whether they are taken again (asked only then).</summary>
-    bool HasPictures = false, bool NewPictures = false);
+    bool HasPictures = false, bool NewPictures = false,
+    /// <summary>A new table gets a folder of its own (false: it goes next to the other tables, in GameFolder).</summary>
+    bool OwnFolder = true);
 
 public sealed record CommitResult(string? Error, bool Queued, string? GameId, int Placed, int Archived);
 
-public sealed record PlacementRuleDto(string Pattern, string Target);
+/// <param name="IfExists">the rule only counts when this path is there (null: always)</param>
+public sealed record PlacementRuleDto(string Pattern, string Target, string? IfExists = null);
 
 public sealed record GameFileDto(string Path, string Name, long Size, DateTime Modified, bool Outside);
 
@@ -188,7 +191,7 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 
 /// <param name="Found">the game looks installed here</param>
 /// <param name="UsedBy">names of the games (lists) that follow it</param>
-public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<ProfileField> Fields, List<string> UsedBy);
+public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<FoundField> Fields, List<string> UsedBy);
 
 /// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
 /// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>

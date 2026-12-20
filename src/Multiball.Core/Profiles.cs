@@ -24,6 +24,35 @@ public sealed class ProfileField
     public string Default { get; set; } = "";
     /// <summary>"file", "folder" or "text".</summary>
     public string Kind { get; set; } = "text";
+    /// <summary>Where to look for the value on this PC, tried in order before the default; null: nowhere.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<FieldSource>? Find { get; set; }
+}
+
+/// <summary>
+/// One place a field's value can be found. Two kinds only: a registry value (Registry: the key, starting with HKCU or
+/// HKLM, read in the 64-bit and the 32-bit view; Value: its name; several paths separated by ';' are tried in turn),
+/// or a path made from other fields (Path: "%Program%\..\Tables"). A value counts when it is on this PC.
+/// </summary>
+public sealed class FieldSource
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Registry { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Value { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Path { get; set; }
+}
+
+/// <summary>A profile's field as it stands on this PC, for the companion: Default is the value found (or the profile's
+/// default), From says in words where it was found (null: it is the profile's default).</summary>
+public sealed class FoundField
+{
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Default { get; set; } = "";
+    public string Kind { get; set; } = "text";
+    public string? From { get; set; }
 }
 
 public sealed class ProfileTable
@@ -65,6 +94,12 @@ public sealed class ProfileListDefaults
     public bool InAttract { get; set; } = true;
     public List<FolderSource> Sources { get; set; } = new();
     public List<PlacementRule> Placement { get; set; } = new();
+    /// <summary>
+    /// Rule sets this profile published before (as they were then): a list made by a version that did not yet record
+    /// which rules it took follows the profile's rules when its own are still one of these. Null: none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<List<PlacementRule>>? PlacementWas { get; set; }
 }
 
 public sealed class Profile
@@ -155,7 +190,13 @@ public static class ProfileSigning
 }
 
 /// <summary>What one sync changed, for the log and a toast.</summary>
-public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected);
+/// <param name="PlacementUpdated">the list took the profile's newer placement rules</param>
+/// <param name="Found">labels of profile fields that got a value found on this PC</param>
+public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected,
+    bool PlacementUpdated = false, List<string>? Found = null)
+{
+    public bool Any => Added.Count > 0 || RecipeUpdated || Corrected.Count > 0 || PlacementUpdated || Found is { Count: > 0 };
+}
 
 public static class ProfileSync
 {
@@ -168,20 +209,118 @@ public static class ProfileSync
         return s;
     }
 
-    /// <summary>The field values to use: the given ones, else the defaults for this PC (<see cref="DefaultHere"/>).</summary>
+    /// <summary>The field values to use: the given ones, else what is found on this PC (<see cref="DefaultHere"/>).</summary>
     public static Dictionary<string, string> FieldsFor(Profile p, IReadOnlyDictionary<string, string>? given, Func<string, bool>? exists = null)
     {
         var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in p.Fields) d[f.Id] = given != null && given.TryGetValue(f.Id, out var v) ? v.Trim() : DefaultHere(p, f, exists);
+        if (given != null)
+            foreach (var f in p.Fields)
+                if (given.TryGetValue(f.Id, out var v)) d[f.Id] = v.Trim();
+        foreach (var f in p.Fields) Resolve(p, f, d, exists, new(), null);
         return d;
     }
 
     /// <summary>
-    /// A field's default on this PC. A file field the profile detects the game by ("%Program%" in Detect) whose default
-    /// is not here takes the first other detect path that is (e.g. another build of the same program); otherwise the
-    /// profile's default.
+    /// A field's value on this PC: the first of its sources (<see cref="ProfileField.Find"/>) that is here, else its
+    /// default (<see cref="PlainDefault"/>).
     /// </summary>
-    public static string DefaultHere(Profile p, ProfileField f, Func<string, bool>? exists = null)
+    public static string DefaultHere(Profile p, ProfileField f, Func<string, bool>? exists = null) =>
+        Resolve(p, f, new(StringComparer.OrdinalIgnoreCase), exists, new(), null);
+
+    /// <summary>Reads a registry value (key starting with HKCU or HKLM, value name); tests replace it.</summary>
+    public static Func<string, string, string?> ReadRegistry = RegistryValue;
+
+    static string? RegistryValue(string key, string name)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        int cut = key.IndexOf('\\');
+        if (cut <= 0) return null;
+        Microsoft.Win32.RegistryHive hive;
+        switch (key[..cut].ToUpperInvariant())
+        {
+            case "HKCU" or "HKEY_CURRENT_USER": hive = Microsoft.Win32.RegistryHive.CurrentUser; break;
+            case "HKLM" or "HKEY_LOCAL_MACHINE": hive = Microsoft.Win32.RegistryHive.LocalMachine; break;
+            default: return null;
+        }
+        // Both views: a 32-bit program (VPinMAME, older VPX builds) may have written where a 64-bit one does not look.
+        var values = new List<string>();
+        foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
+        {
+            try
+            {
+                using var root = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, view);
+                using var sub = root.OpenSubKey(key[(cut + 1)..]);
+                if (sub?.GetValue(name) is string s && !string.IsNullOrWhiteSpace(s) && !values.Contains(s, StringComparer.OrdinalIgnoreCase)) values.Add(s);
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException or ArgumentException) { }
+        }
+        return values.Count == 0 ? null : string.Join(';', values);
+    }
+
+    /// <summary>A field's value, found once and kept in <paramref name="known"/>; from: where each found value came from, in words.</summary>
+    static string Resolve(Profile p, ProfileField f, Dictionary<string, string> known, Func<string, bool>? exists, HashSet<string> busy, Dictionary<string, string>? from)
+    {
+        if (known.TryGetValue(f.Id, out var have)) return have;
+        busy.Add(f.Id);
+        string value;
+        if (Find(p, f, known, exists, busy, from) is { } found)
+        {
+            value = found.Value;
+            if (from != null) from[f.Id] = found.From;
+        }
+        else value = PlainDefault(p, f, exists);
+        busy.Remove(f.Id);
+        return known[f.Id] = value;
+    }
+
+    static (string Value, string From)? Find(Profile p, ProfileField f, Dictionary<string, string> known, Func<string, bool>? exists, HashSet<string> busy, Dictionary<string, string>? from)
+    {
+        if (f.Find == null) return null;
+        bool Here(string path) => path.Length > 0 && (exists != null ? exists(path) : f.Kind == "folder" ? Directory.Exists(path) : f.Kind != "file" || File.Exists(path));
+        static string Tidy(string path)
+        {
+            path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            try { if (Path.IsPathRooted(path)) path = Path.GetFullPath(path); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+            return path.Length > 3 ? path.TrimEnd('\\', '/') : path;
+        }
+        foreach (var s in f.Find)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Registry))
+            {
+                string? raw;
+                try { raw = ReadRegistry(s.Registry, s.Value ?? ""); }
+                catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException or ArgumentException) { raw = null; }
+                foreach (var part in (raw ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (Tidy(part) is var path && Here(path)) return (path, "Found on this PC, in the Windows registry");
+            }
+            else if (!string.IsNullOrWhiteSpace(s.Path))
+            {
+                var path = s.Path;
+                string? via = null;
+                bool usable = true;
+                foreach (var other in p.Fields)
+                {
+                    if (!path.Contains($"%{other.Id}%", StringComparison.OrdinalIgnoreCase)) continue;
+                    // a field found from this one (or from itself) says nothing new
+                    var v = other == f || busy.Contains(other.Id) ? "" : Resolve(p, other, known, exists, busy, from);
+                    if (string.IsNullOrWhiteSpace(v)) { usable = false; break; }
+                    path = path.Replace($"%{other.Id}%", v, StringComparison.OrdinalIgnoreCase);
+                    via ??= other.Label;
+                }
+                if (usable && Tidy(path) is var there && Here(there))
+                    return (there, string.IsNullOrWhiteSpace(via) ? "Found on this PC" : $"Found on this PC, from where the {via} is");
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A field's default without its sources. A file field the profile detects the game by ("%Program%" in Detect)
+    /// whose default is not here takes the first other detect path that is (e.g. another build of the same program);
+    /// otherwise the profile's default.
+    /// </summary>
+    static string PlainDefault(Profile p, ProfileField f, Func<string, bool>? exists = null)
     {
         // Steam installed somewhere else, or the game in another Steam library (another drive): the profile is written
         // for the default folders, so a default there is moved to where Steam really is.
@@ -208,9 +347,84 @@ public static class ProfileSync
         return uses.Any(d => exists(Environment.ExpandEnvironmentVariables(d.Replace($"%{f.Id}%", folder, StringComparison.OrdinalIgnoreCase))));
     }
 
-    /// <summary>The profile's fields with their defaults for this PC, for the companion's form.</summary>
-    public static List<ProfileField> FieldsHere(Profile p) =>
-        p.Fields.Select(f => new ProfileField { Id = f.Id, Label = f.Label, Kind = f.Kind, Default = DefaultHere(p, f) }).ToList();
+    /// <summary>The profile's fields with their values for this PC and where each was found, for the companion's form.</summary>
+    public static List<FoundField> FieldsHere(Profile p, Func<string, bool>? exists = null)
+    {
+        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var from = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in p.Fields) Resolve(p, f, known, exists, new(), from);
+        return p.Fields.Select(f => new FoundField
+        {
+            Id = f.Id, Label = f.Label, Kind = f.Kind, Default = known[f.Id],
+            From = from.GetValueOrDefault(f.Id) ?? (f.Find is { Count: > 0 } && string.IsNullOrWhiteSpace(known[f.Id]) ? "Not found on this PC" : null),
+        }).ToList();
+    }
+
+    /// <summary>
+    /// The profile's placement rules with the fields filled in (a copy). A rule that needs a field with no value (a
+    /// folder that was not found) is left out, so its files are asked about instead of going nowhere.
+    /// </summary>
+    public static List<PlacementRule> PlacementFor(Profile p, IReadOnlyDictionary<string, string> fields)
+    {
+        bool Blank(string? s) => s != null && fields.Any(kv => string.IsNullOrWhiteSpace(kv.Value) && s.Contains($"%{kv.Key}%", StringComparison.OrdinalIgnoreCase));
+        return p.List.Placement.Where(r => !Blank(r.Target) && !Blank(r.IfExists))
+            .Select(r => new PlacementRule { Pattern = r.Pattern, Target = Fill(r.Target, fields), IfExists = r.IfExists == null ? null : Fill(r.IfExists, fields) }).ToList();
+    }
+
+    /// <summary>A hash of placement rules, any letter case; conditions: with each rule's IfExists.</summary>
+    public static string HashRules(IEnumerable<PlacementRule> rules, bool conditions = true)
+    {
+        var sb = new StringBuilder();
+        foreach (var r in rules) sb.Append(r.Pattern).Append('\n').Append(r.Target).Append('\n').Append(conditions ? r.IfExists ?? "" : "").Append('\n');
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString().ToLowerInvariant())))[..16].ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// The list takes the profile's fields it lacks, with the values found on this PC, and looks again for those that
+    /// were not found before. Returns the labels of the fields that got a value.
+    /// </summary>
+    static List<string> FindFields(GameList list, Profile p)
+    {
+        var known = new Dictionary<string, string>(list.ProfileFields, StringComparer.OrdinalIgnoreCase);
+        var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 })).ToList();
+        foreach (var f in open) known.Remove(f.Id);
+        var found = new List<string>();
+        foreach (var f in open)
+        {
+            var v = Resolve(p, f, known, null, new(), null);
+            if (list.ProfileFields.TryGetValue(f.Id, out var old) && old == v) continue;
+            list.ProfileFields[f.Id] = v;
+            if (!string.IsNullOrWhiteSpace(v)) found.Add(f.Label);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The list's placement rules follow the profile's while they are still the ones it gave (the hash kept with the
+    /// list). A list from before that hash was kept follows when its rules are the profile's, or a set the profile
+    /// published earlier, whatever became of their conditions (an older version drops them). True: the rules changed.
+    /// </summary>
+    static bool FollowPlacement(GameList list, Profile p)
+    {
+        if (list.ProfilePlacementHash == null && p.List.Placement.Count == 0) return false;
+        var theirs = PlacementFor(p, list.ProfileFields);
+        var theirHash = HashRules(theirs);
+        var mine = HashRules(list.Placement);
+        bool follows;
+        if (list.ProfilePlacementHash != null) follows = mine == list.ProfilePlacementHash;
+        else
+        {
+            var plain = HashRules(list.Placement, conditions: false);
+            follows = plain == HashRules(theirs, conditions: false)
+                || (p.List.PlacementWas ?? new()).Append(p.List.Placement).Any(set =>
+                    plain == HashRules(set.Select(r => new PlacementRule { Pattern = r.Pattern, Target = Fill(r.Target, list.ProfileFields) }), conditions: false));
+        }
+        if (!follows) return false;
+        list.ProfilePlacementHash = theirHash;
+        if (mine == theirHash) return false;
+        list.Placement = theirs;
+        return true;
+    }
 
     /// <summary>The profile's launch setup with the fields filled in (a copy).</summary>
     public static Recipe RecipeFor(Profile p, IReadOnlyDictionary<string, string> fields)
@@ -296,11 +510,12 @@ public static class ProfileSync
             CaptureDelay = p.List.CaptureDelay,
             InAttract = p.List.InAttract,
             Sources = p.List.Sources.Select(s => new FolderSource { Folder = Fill(s.Folder, fields), Pattern = s.Pattern, Exclude = s.Exclude.ToList() }).ToList(),
-            Placement = p.List.Placement.Select(r => new PlacementRule { Pattern = r.Pattern, Target = Fill(r.Target, fields) }).ToList(),
+            Placement = PlacementFor(p, fields),
             Profile = p.Id,
             ProfileFields = fields,
             ProfileRecipeHash = Hash(recipe),
         };
+        list.ProfilePlacementHash = HashRules(list.Placement);
         lib.Lists.Add(list);
         AddTables(lib, list, p, null);
         return list;
@@ -329,9 +544,14 @@ public static class ProfileSync
         list.ProfileRecipeHash = Hash(r);
     }
 
-    /// <summary>Brings a list up to date with its profile: its corrections, new tables, and the launch setup if the user never changed it.</summary>
+    /// <summary>
+    /// Brings a list up to date with its profile: fields the profile gained (with the values found here), its
+    /// corrections, new tables, and the launch setup and the placement rules if the user never changed them.
+    /// </summary>
     public static ProfileSyncResult Sync(LibraryData lib, GameList list, Profile p, DateTime nowUtc)
     {
+        var found = FindFields(list, p);
+        bool placementUpdated = FollowPlacement(list, p);
         bool recipeUpdated = false;
         var theirs = RecipeFor(p, list.ProfileFields);
         var theirHash = Hash(theirs);
@@ -343,7 +563,7 @@ public static class ProfileSync
             recipeUpdated = true;
         }
         var corrected = Correct(lib, list, p); // first: a table whose code was wrong is not added a second time
-        return new ProfileSyncResult(list.Name, AddTables(lib, list, p, nowUtc), recipeUpdated, corrected);
+        return new ProfileSyncResult(list.Name, AddTables(lib, list, p, nowUtc), recipeUpdated, corrected, placementUpdated, found);
     }
 
     /// <summary>
@@ -436,7 +656,7 @@ public static class ProfileSync
             if (bundle.Get(list.Profile) is { } p)
             {
                 var r = Sync(lib, list, p, nowUtc);
-                if (r.Added.Count > 0 || r.RecipeUpdated || r.Corrected.Count > 0) results.Add(r);
+                if (r.Any) results.Add(r);
             }
         return results;
     }

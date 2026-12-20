@@ -1218,7 +1218,7 @@ unsafe static partial class Program
     {
         var results = ProfileSync.SyncAll(_lib.Data, bundle, DateTime.UtcNow);
         foreach (var r in results)
-            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.Corrected.Count > 0 ? $", {r.Corrected.Count} corrected ({string.Join(", ", r.Corrected.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}");
+            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.Corrected.Count > 0 ? $", {r.Corrected.Count} corrected ({string.Join(", ", r.Corrected.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}{(r.PlacementUpdated ? ", placement rules updated" : "")}{(r.Found is { Count: > 0 } ? $", found: {string.Join(", ", r.Found)}" : "")}");
         if (toast && results.Where(r => r.Added.Count > 0).ToList() is { Count: > 0 } added)
             Toast(string.Join("; ", added.Select(r => r.Added.Count == 1 ? $"{r.List}: new table {r.Added[0]}" : $"{r.List}: {r.Added.Count} new tables")), error: false);
         return results.Count > 0;

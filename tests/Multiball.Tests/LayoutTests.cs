@@ -1,0 +1,411 @@
+using System.Text.Json;
+using Multiball.Core;
+
+namespace Multiball.Tests;
+
+// VPX without a fixed layout, and profiles that find their game: placement rules with a condition, tables in folders
+// of their own or next to each other, what a game's own folder is, and where a profile field's value is found.
+public class LayoutTests
+{
+    static readonly string Root = FindRoot();
+
+    static string FindRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Multiball.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("solution folder not found");
+    }
+
+    static ProfileBundle Shipped() => ProfileBundle.FromFolder(Path.Combine(Root, "profiles"), 1);
+    static Profile Vpx() => Shipped().Get("vpx")!;
+
+    // ------------------------------------------------------------------ what installed older versions can read
+
+    // The profile bundle's classes as 0.9.55 has them. Installed copies of that version receive new signed bundles and
+    // read them with these: a property they do not know is skipped, one that changed its type makes the whole bundle
+    // unreadable. So bundles only ever gain new optional properties.
+    sealed class OldBundle { public long Serial { get; set; } public List<OldProfile> Profiles { get; set; } = new(); }
+    sealed class OldProfile
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+        public List<OldField> Fields { get; set; } = new();
+        public OldRecipe Recipe { get; set; } = new();
+        public OldListDefaults List { get; set; } = new();
+        public List<string> Detect { get; set; } = new();
+        public string? TableValue { get; set; }
+        public List<OldTable> Tables { get; set; } = new();
+    }
+    sealed class OldField { public string Id { get; set; } = ""; public string Label { get; set; } = ""; public string Default { get; set; } = ""; public string Kind { get; set; } = "text"; }
+    sealed class OldRecipe
+    {
+        public string Target { get; set; } = "";
+        public string Arguments { get; set; } = "";
+        public string? WorkingDirectory { get; set; }
+        public string? WatchProcess { get; set; }
+        public int StartTimeout { get; set; } = 60;
+        public int CloseTimeout { get; set; } = 4;
+        public int HangTimeout { get; set; } = 30;
+        public int MinRunTime { get; set; } = 5;
+        public List<OldOption> Options { get; set; } = new();
+        public Dictionary<string, string> Defaults { get; set; } = new();
+        public List<string> ProtectedFiles { get; set; } = new();
+    }
+    sealed class OldOption { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public Dictionary<string, string> Values { get; set; } = new(); }
+    sealed class OldListDefaults
+    {
+        public bool Capture { get; set; }
+        public int CaptureDelay { get; set; } = 12;
+        public bool InAttract { get; set; } = true;
+        public List<OldSource> Sources { get; set; } = new();
+        public List<OldRule> Placement { get; set; } = new();
+    }
+    sealed class OldSource { public string Folder { get; set; } = ""; public string Pattern { get; set; } = "*.*"; public List<string> Exclude { get; set; } = new(); }
+    sealed class OldRule { public string Pattern { get; set; } = ""; public string Target { get; set; } = ""; }
+    sealed class OldTable
+    {
+        public string Code { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? Manufacturer { get; set; }
+        public int? Year { get; set; }
+        public List<OldWas>? Was { get; set; }
+    }
+    sealed class OldWas { public string? Code { get; set; } public string? Name { get; set; } public string? Manufacturer { get; set; } public int? Year { get; set; } }
+
+    internal static void ReadAsOlderVersion(string bundleJson, ProfileBundle now)
+    {
+        var old = JsonSerializer.Deserialize<OldBundle>(bundleJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal(now.Serial, old.Serial);
+        Assert.Equal(now.Profiles.Select(p => p.Id), old.Profiles.Select(p => p.Id));
+        foreach (var (o, n) in old.Profiles.Zip(now.Profiles))
+        {
+            Assert.Equal(n.Name, o.Name);
+            Assert.Equal(n.Recipe.Target, o.Recipe.Target);
+            Assert.Equal(n.Recipe.Arguments, o.Recipe.Arguments);
+            Assert.Equal(n.Fields.Select(f => (f.Id, f.Default, f.Kind)), o.Fields.Select(f => (f.Id, f.Default, f.Kind)));
+            Assert.Equal(n.Detect, o.Detect);
+            Assert.Equal(n.TableValue, o.TableValue);
+            Assert.Equal(n.Tables.Select(t => (t.Code, t.Name)), o.Tables.Select(t => (t.Code, t.Name)));
+            Assert.Equal(n.List.Sources.Select(s => (s.Folder, s.Pattern)), o.List.Sources.Select(s => (s.Folder, s.Pattern)));
+            Assert.Equal(n.List.Placement.Select(r => (r.Pattern, r.Target)), o.List.Placement.Select(r => (r.Pattern, r.Target)));
+        }
+    }
+
+    [Fact]
+    public void The_shipped_bundle_is_read_by_an_older_version()
+    {
+        var bundle = Shipped();
+        var json = bundle.ToJson();
+        Assert.Contains("\"ifExists\"", json);
+        Assert.Contains("\"find\"", json);
+        Assert.Contains("\"placementWas\"", json);
+        ReadAsOlderVersion(json, bundle);
+
+        // An older version takes the first rule whose pattern matches, whatever its condition: for VPX that must be
+        // the rule it always had (the table's own pinmame folder), so the rules with a condition come first.
+        var rules = JsonSerializer.Deserialize<OldBundle>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Profiles.Single(p => p.Id == "vpx").List.Placement;
+        string First(string file) => rules.First(r => Placement.Matches(r.Pattern, file)).Target;
+        Assert.Equal(@"{GameFolder}\pinmame\roms", First("mm_109c.zip"));
+        Assert.Equal(@"{GameFolder}\pinmame\nvram", First("mm_109c.nv"));
+        Assert.Equal(@"{GameFolder}\serum\{Rom}", First("mm_109c.cRZ"));
+        Assert.Equal(@"{GameFolder}\pinmame\altcolor\{Rom}", First("pin2dmd.pal"));
+        Assert.DoesNotContain("10.9", bundle.Get("vpx")!.Description);
+    }
+
+    // ------------------------------------------------------------------ placement
+
+    sealed class Cabinet : IDisposable
+    {
+        public readonly TempDir Dir = new();
+        public readonly Library Lib = new(new LibraryData(), new StatsData());
+        public readonly GameList List;
+        public string Tables => Path.Combine(Dir.Path, "Tables");
+        public string PinMame => Path.Combine(Dir.Path, "VPinMAME");
+
+        public Cabinet(bool pinmame = true)
+        {
+            Directory.CreateDirectory(Tables);
+            var fields = new Dictionary<string, string> { ["Program"] = Path.Combine(Dir.Path, "VPinballX64.exe"), ["Tables"] = Tables, ["ExtraArguments"] = "" };
+            foreach (var (id, sub) in new[] { ("Roms", "roms"), ("Nvram", "nvram"), ("AltColor", "altcolor") })
+            {
+                if (pinmame) Directory.CreateDirectory(Path.Combine(PinMame, sub));
+                fields[id] = pinmame ? Path.Combine(PinMame, sub) : "";
+            }
+            List = ProfileSync.Create(Lib.Data, Vpx(), fields);
+        }
+
+        public Game Table(string relative, bool onDisk = true)
+        {
+            var file = Path.Combine(Tables, relative);
+            if (onDisk)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "table");
+            }
+            var g = new Game { Id = $"{List.Id}:{file}", List = List.Id, Name = Path.GetFileNameWithoutExtension(file), File = file };
+            Lib.Data.Games.Add(g);
+            return g;
+        }
+
+        /// <summary>Where a file for this game goes, as file transfer decides it; null: no rule holds, so it is asked.</summary>
+        public string? PlaceFor(Game? game, string gameFolder, bool ownFolder, string file)
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["GameFolder"] = gameFolder, ["Rom"] = "mm_109c" };
+            var own = Placement.OwnFolders(Lib, List);
+            var others = ownFolder ? own.Where(kv => kv.Key != game).Select(kv => kv.Value).ToList() : null;
+            var rule = Placement.Match(List, file, r => Placement.Holds(r, values, others));
+            return rule == null ? null : Placement.ResolveTarget(rule.Target, values);
+        }
+
+        public void Dispose() => Dir.Dispose();
+    }
+
+    [Fact]
+    public void A_table_with_a_pinmame_folder_keeps_its_rom_there()
+    {
+        using var c = new Cabinet();
+        var mm = c.Table(@"Medieval Madness\Medieval Madness.vpx");
+        var folder = Path.Combine(c.Tables, "Medieval Madness");
+        Directory.CreateDirectory(Path.Combine(folder, "pinmame"));
+        Assert.Equal(Path.Combine(folder, "pinmame", "roms"), c.PlaceFor(mm, folder, true, "mm_109c.zip"));
+        Assert.Equal(Path.Combine(folder, "pinmame", "nvram"), c.PlaceFor(mm, folder, true, "mm_109c.nv"));
+        Assert.Equal(Path.Combine(folder, "serum", "mm_109c"), c.PlaceFor(mm, folder, true, "mm_109c.cRZ"));
+        Assert.Equal(Path.Combine(folder, "pinmame", "altcolor", "mm_109c"), c.PlaceFor(mm, folder, true, "pin2dmd.pal"));
+        Assert.Equal(folder, c.PlaceFor(mm, folder, true, "Medieval Madness.directb2s"));
+    }
+
+    [Fact]
+    public void Tables_that_share_a_folder_use_pinmames_folders()
+    {
+        using var c = new Cabinet();
+        var mm = c.Table("Medieval Madness.vpx");
+        c.Table("Attack from Mars.vpx");
+        Assert.Equal(Path.Combine(c.PinMame, "roms"), c.PlaceFor(mm, c.Tables, false, "mm_109c.zip"));
+        Assert.Equal(Path.Combine(c.PinMame, "nvram"), c.PlaceFor(mm, c.Tables, false, "mm_109c.nv"));
+        Assert.Equal(Path.Combine(c.PinMame, "altcolor", "mm_109c"), c.PlaceFor(mm, c.Tables, false, "mm_109c.cRZ"));
+        Assert.Equal(Path.Combine(c.PinMame, "altcolor", "mm_109c"), c.PlaceFor(mm, c.Tables, false, "pin2dmd.pal"));
+        Assert.Equal(c.Tables, c.PlaceFor(mm, c.Tables, false, "Medieval Madness.directb2s")); // next to the table, as always
+        // a new table goes next to the others, and so does not get a pinmame folder of its own
+        Assert.False(Placement.NewGameGetsFolder(c.Lib, c.List));
+    }
+
+    [Fact]
+    public void Without_a_pinmame_folder_anywhere_the_owner_is_asked()
+    {
+        using var c = new Cabinet(pinmame: false);
+        Assert.DoesNotContain(c.List.Placement, r => r.Target.Length > 0 && !r.Target.StartsWith("{GameFolder}")); // no rule into a folder that was not found
+        var mm = c.Table("Medieval Madness.vpx");
+        Assert.Null(c.PlaceFor(mm, c.Tables, false, "mm_109c.zip"));
+        Assert.Null(c.PlaceFor(mm, c.Tables, false, "pin2dmd.pal"));
+        Assert.Equal(c.Tables, c.PlaceFor(mm, c.Tables, false, "Medieval Madness.directb2s"));
+    }
+
+    [Fact]
+    public void A_new_table_is_filed_the_way_the_other_tables_are()
+    {
+        using var c = new Cabinet();
+        Assert.True(Placement.NewGameGetsFolder(c.Lib, c.List)); // no table yet: a folder of its own, as before
+
+        c.Table(@"Attack from Mars\Attack from Mars.vpx");
+        c.Table(@"Elvira\Elvira.vpx");
+        c.Table("Loose.vpx");
+        Directory.CreateDirectory(Path.Combine(c.Tables, "Attack from Mars", "pinmame"));
+        Assert.Equal(2, Placement.OwnFolders(c.Lib, c.List).Count);
+        Assert.True(Placement.NewGameGetsFolder(c.Lib, c.List)); // two of three have their own folder
+
+        // Its folder is not made yet: the other tables keep their ROMs in their own pinmame folder, so this one does too.
+        var folder = Path.Combine(c.Tables, "Medieval Madness");
+        Assert.Equal(Path.Combine(folder, "pinmame", "roms"), c.PlaceFor(null, folder, true, "mm_109c.zip"));
+        // A table whose own folder has no pinmame folder yet (its ROM comes later) is filed the same way.
+        var elvira = c.Lib.Data.Games[1];
+        Assert.Equal(Path.Combine(c.Tables, "Elvira", "pinmame", "roms"), c.PlaceFor(elvira, Path.Combine(c.Tables, "Elvira"), true, "elvira.zip"));
+
+        // Own folders, but no table keeps a pinmame folder: PinMAME's folders.
+        Directory.Delete(Path.Combine(c.Tables, "Attack from Mars", "pinmame"));
+        Assert.Equal(Path.Combine(c.PinMame, "roms"), c.PlaceFor(null, folder, true, "mm_109c.zip"));
+
+        c.Table("Loose 2.vpx");
+        c.Table("Loose 3.vpx");
+        Assert.False(Placement.NewGameGetsFolder(c.Lib, c.List)); // two of five: next to the others
+    }
+
+    // ------------------------------------------------------------------ a game's own folder
+
+    [Fact]
+    public void A_folder_is_a_games_own_only_when_nothing_else_is_in_it()
+    {
+        using var c = new Cabinet();
+        var alone = c.Table(@"Alone\Alone.vpx");
+        Assert.Equal(Path.Combine(c.Tables, "Alone"), Placement.GameFolder(c.Lib, alone));
+
+        // another list's game in the same folder, its path written in another case
+        c.Lib.Data.Lists.Add(new GameList { Id = "fp", Recipe = "fp", Sources = { new FolderSource { Folder = c.Tables.ToUpperInvariant(), Pattern = "*.fpt" } } });
+        var mixed = c.Table(@"Mixed\Mixed.vpx");
+        c.Lib.Data.Games.Add(new Game { Id = "fp:x", List = "fp", File = Path.Combine(c.Tables.ToUpperInvariant(), "MIXED", "Other.fpt") });
+        Assert.Null(Placement.GameFolder(c.Lib, mixed));
+        Assert.DoesNotContain(mixed, Placement.OwnFolders(c.Lib, c.List).Keys);
+
+        // a game further down
+        var upper = c.Table(@"Group\Upper.vpx");
+        c.Table(@"Group\Lower\Lower.vpx");
+        Assert.Null(Placement.GameFolder(c.Lib, upper));
+
+        // a playlist file
+        var shared = c.Table(@"WithPlaylist\Table.vpx");
+        File.WriteAllText(Path.Combine(c.Tables, "WithPlaylist", "Williams.Multiball-Playlist.json"), "{}");
+        Assert.Null(Placement.GameFolder(c.Lib, shared));
+
+        // a folder that is another list's tables folder
+        var other = Path.Combine(c.Tables, "Other game");
+        c.Lib.Data.Lists.Add(new GameList { Id = "other", Recipe = "other", Sources = { new FolderSource { Folder = other, Pattern = "*.xyz" } } });
+        var inOther = c.Table(@"Other game\Table.vpx");
+        Assert.Null(Placement.GameFolder(c.Lib, inOther));
+
+        Assert.Equal(Path.Combine(c.Tables, "Alone"), Placement.GameFolder(c.Lib, alone)); // still its own
+    }
+
+    [Fact]
+    public void In_a_shared_folder_only_files_named_exactly_like_the_table_are_its_own()
+    {
+        using var c = new Cabinet();
+        var t = c.Table("Elvira.vpx");
+        foreach (var name in new[] { "Elvira.directb2s", "ELVIRA.ini", "Elvira.v2.vpx", "Elvira 2.vpx", "Elvira and the Party Monsters.vpx", "Other.vbs" })
+            File.WriteAllText(Path.Combine(c.Tables, name), "x");
+        Assert.Equal(new[] { "Elvira.directb2s", "ELVIRA.ini", "Elvira.vpx" },
+            Placement.NamedLike(t.File!).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+    }
+
+    // ------------------------------------------------------------------ existing lists follow the profile
+
+    static List<PlacementRule> RulesOf0955() => new()
+    {
+        new() { Pattern = "*.directb2s;*.vbs;*.ini;*.txt;*.pdf;*.md;*.xml", Target = "{GameFolder}" },
+        new() { Pattern = "*.bak;*.log;*.dmp;Thumbs.db;desktop.ini", Target = "" },
+        new() { Pattern = "*.zip", Target = @"{GameFolder}\pinmame\roms" },
+        new() { Pattern = "*.nv", Target = @"{GameFolder}\pinmame\nvram" },
+        new() { Pattern = "*.cRZ;*.cROM", Target = @"{GameFolder}\serum\{Rom}" },
+        new() { Pattern = "*.pal;*.pac;*.vni", Target = @"{GameFolder}\pinmame\altcolor\{Rom}" },
+    };
+
+    static LibraryData Existing(string tables, List<PlacementRule> rules) => new()
+    {
+        Recipes = { ["vpx"] = new Recipe { Target = "x" } },
+        Lists =
+        {
+            new GameList
+            {
+                Id = "vpx", Name = "Visual Pinball X", Recipe = "vpx", Profile = "vpx", Placement = rules,
+                Sources = { new FolderSource { Folder = tables, Pattern = "*.vpx" } },
+                ProfileFields = { ["Program"] = @"C:\none\VPinballX64.exe", ["Tables"] = tables, ["ExtraArguments"] = "" },
+            },
+        },
+    };
+
+    [Fact]
+    public void An_existing_list_takes_the_profiles_new_fields_and_rules_until_its_owner_changes_them()
+    {
+        using var t = new TempDir();
+        var roms = Path.Combine(t.Path, "VPinMAME", "roms");
+        Directory.CreateDirectory(roms);
+        Directory.CreateDirectory(Path.Combine(t.Path, "VPinMAME", "altcolor"));
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            // the registry names two ROM folders; the first is not on this PC
+            ProfileSync.ReadRegistry = (key, value) => key.EndsWith(@"Visual PinMame\globals") && value == "rompath" ? $@"Q:\gone\roms;{roms}\" : null;
+            var lib = Existing(t.Path, RulesOf0955());
+            var list = lib.Lists[0];
+            var r = ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.True(r.PlacementUpdated);
+            Assert.Equal(roms, list.ProfileFields["Roms"]);
+            Assert.Equal(Path.Combine(t.Path, "VPinMAME", "altcolor"), list.ProfileFields["AltColor"]); // next to the ROM folder
+            Assert.Equal("", list.ProfileFields["Nvram"]); // not in the registry, no folder: not found
+            Assert.Equal(@"C:\none\VPinballX64.exe", list.ProfileFields["Program"]); // what the list had stays
+            Assert.Contains(list.Placement, x => x.Pattern == "*.zip" && x.IfExists == @"{GameFolder}\pinmame");
+            Assert.Contains(list.Placement, x => x.Pattern == "*.zip" && x.Target == roms);
+            Assert.DoesNotContain(list.Placement, x => x.Pattern == "*.nv" && x.IfExists == null); // no NVRAM folder: no rule into nowhere
+            Assert.NotNull(list.ProfilePlacementHash);
+            Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any); // nothing twice
+
+            // a folder that turns up later is found at the next sync, and the rules follow
+            Directory.CreateDirectory(Path.Combine(t.Path, "VPinMAME", "nvram"));
+            Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).PlacementUpdated);
+            Assert.Contains(list.Placement, x => x.Pattern == "*.nv" && x.Target == Path.Combine(t.Path, "VPinMAME", "nvram"));
+
+            // an older version saved the library in between: the conditions and the hash are gone, the rules still follow
+            foreach (var rule in list.Placement) rule.IfExists = null;
+            list.ProfilePlacementHash = null;
+            Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).PlacementUpdated);
+            Assert.Contains(list.Placement, x => x.IfExists != null);
+
+            // the owner's own rule: theirs from then on
+            list.Placement.Add(new PlacementRule { Pattern = "*.rtf", Target = "{GameFolder}" });
+            var mine = list.Placement.Count;
+            var changed = Vpx();
+            changed.List.Placement.RemoveAt(0);
+            Assert.False(ProfileSync.Sync(lib, list, changed, DateTime.UtcNow).PlacementUpdated);
+            Assert.Equal(mine, list.Placement.Count);
+
+            // rules that were never the profile's stay too
+            var own = Existing(t.Path, new() { new() { Pattern = "*.zip", Target = @"C:\PinMAME\roms" } });
+            Assert.False(ProfileSync.Sync(own, own.Lists[0], Vpx(), DateTime.UtcNow).PlacementUpdated);
+            Assert.Equal(@"C:\PinMAME\roms", own.Lists[0].Placement.Single().Target);
+            Assert.Null(own.Lists[0].ProfilePlacementHash);
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+
+    // ------------------------------------------------------------------ finding the game
+
+    [Fact]
+    public void A_field_is_found_in_the_registry_or_from_another_field_before_its_default()
+    {
+        var p = new Profile
+        {
+            Id = "game",
+            Fields =
+            {
+                new ProfileField { Id = "Program", Label = "program", Kind = "file", Default = @"C:\default\game.exe", Find = new() { new() { Path = @"%Roms%\..\..\game.exe" } } },
+                new ProfileField { Id = "Tables", Label = "tables folder", Kind = "folder", Default = @"C:\default\Tables", Find = new() { new() { Path = @"%Program%\..\Tables" }, new() { Registry = @"HKCU\Software\Game", Value = "LoadDir" } } },
+                new ProfileField { Id = "Roms", Label = "ROM folder", Kind = "folder", Default = "", Find = new() { new() { Registry = @"HKCU\Software\Mame", Value = "rompath" } } },
+                new ProfileField { Id = "Loop", Kind = "folder", Default = @"C:\default\loop", Find = new() { new() { Path = @"%Loop%\x" }, new() { Path = @"%Back%\x" } } },
+                new ProfileField { Id = "Back", Kind = "folder", Default = "", Find = new() { new() { Path = @"%Loop%\..\back" } } },
+            },
+        };
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            ProfileSync.ReadRegistry = (key, value) => (key, value) switch
+            {
+                (@"HKCU\Software\Mame", "rompath") => @"D:\Pinball\VPinMAME\roms",
+                (@"HKCU\Software\Game", "LoadDir") => @"E:\Tables\",
+                _ => null,
+            };
+            var here = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"D:\Pinball\VPinMAME\roms", @"D:\Pinball\game.exe", @"E:\Tables" };
+            var f = ProfileSync.FieldsFor(p, null, here.Contains);
+            Assert.Equal(@"D:\Pinball\VPinMAME\roms", f["Roms"]);
+            Assert.Equal(@"D:\Pinball\game.exe", f["Program"]); // next to PinMAME's folder
+            Assert.Equal(@"E:\Tables", f["Tables"]); // no Tables next to the program: the registry
+            Assert.Equal(@"C:\default\loop", f["Loop"]); // fields that point at each other fall back to their default
+            Assert.Equal("", f["Back"]);
+
+            here.Add(@"D:\Pinball\Tables");
+            Assert.Equal(@"D:\Pinball\Tables", ProfileSync.FieldsFor(p, null, here.Contains)["Tables"]); // the first source that is here
+            // what the owner filled in is used as it is, and other fields are found from it
+            var given = ProfileSync.FieldsFor(p, new Dictionary<string, string> { ["Program"] = @"E:\game.exe" }, here.Contains);
+            Assert.Equal(@"E:\game.exe", given["Program"]);
+            Assert.Equal(@"E:\Tables", given["Tables"]);
+
+            var shown = ProfileSync.FieldsHere(p, here.Contains);
+            Assert.Equal("Found on this PC, in the Windows registry", shown.Single(x => x.Id == "Roms").From);
+            Assert.Equal("Found on this PC, from where the program is", shown.Single(x => x.Id == "Tables").From);
+            Assert.Equal("Not found on this PC", shown.Single(x => x.Id == "Back").From);
+
+            // nothing here: the defaults, as before
+            var none = ProfileSync.FieldsFor(p, null, _ => false);
+            Assert.Equal((@"C:\default\game.exe", @"C:\default\Tables", ""), (none["Program"], none["Tables"], none["Roms"]));
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+}

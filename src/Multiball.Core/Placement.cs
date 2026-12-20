@@ -11,6 +11,31 @@ public static class Placement
     public static PlacementRule? Match(GameList list, string fileName) =>
         list.Placement.FirstOrDefault(r => Matches(r.Pattern, fileName));
 
+    /// <summary>The first rule whose pattern matches the file and whose condition holds (see <see cref="Holds"/>).</summary>
+    public static PlacementRule? Match(GameList list, string fileName, Func<PlacementRule, bool> holds) =>
+        list.Placement.FirstOrDefault(r => Matches(r.Pattern, fileName) && holds(r));
+
+    /// <summary>
+    /// Does a rule's condition hold: it has none, or its IfExists path is there for this game. For a game with a
+    /// folder of its own (<paramref name="ownFolders"/>: the own folders of the list's other games; null when the game
+    /// shares its folder) a condition its own folder does not meet, as with a new table whose folder is not made yet,
+    /// holds when another table's own folder meets it: a new table is filed the way the others are.
+    /// </summary>
+    public static bool Holds(PlacementRule rule, IReadOnlyDictionary<string, string> values, IReadOnlyCollection<string>? ownFolders = null, Func<string, bool>? exists = null)
+    {
+        if (string.IsNullOrWhiteSpace(rule.IfExists)) return true;
+        exists ??= p => Directory.Exists(p) || File.Exists(p);
+        if (ResolveTarget(rule.IfExists, values) is { } path && exists(path)) return true;
+        if (ownFolders == null || !rule.IfExists.Contains("{GameFolder}", StringComparison.OrdinalIgnoreCase)) return false;
+        var other = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in ownFolders)
+        {
+            other["GameFolder"] = folder;
+            if (ResolveTarget(rule.IfExists, other) is { } there && exists(there)) return true;
+        }
+        return false;
+    }
+
     public static bool Matches(string patterns, string fileName) =>
         patterns.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(p => Regex.IsMatch(fileName, "^" + Regex.Escape(p).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase));
@@ -42,7 +67,9 @@ public static class Placement
 
     /// <summary>
     /// The folder that belongs to this game alone: the folder of its file, if that is below (not equal to) one of the
-    /// list's source folders and holds no other game of the list. Null otherwise: then only the game's own files count.
+    /// list's source folders, holds no other game of any list (in it or further down), is not and does not hold any
+    /// list's tables folder, and holds no playlist file. Null otherwise: then only the game's own files count
+    /// (<see cref="NamedLike"/>). Removing a game archives this folder whole, so the check is strict.
     /// </summary>
     public static string? GameFolder(Library lib, Game game)
     {
@@ -50,11 +77,76 @@ public static class Placement
         var list = lib.GetList(game.List);
         if (list == null) return null;
         var dir = Path.GetDirectoryName(Path.GetFullPath(game.File))!;
-        bool below = list.Sources.Any(s => IsBelow(dir, s.Folder));
-        if (!below) return null;
-        bool shared = lib.Data.Games.Any(g => g != game && g.File != null && g.List == game.List &&
-            IsBelowOrSame(Path.GetDirectoryName(Path.GetFullPath(g.File))!, dir));
-        return shared ? null : dir;
+        if (!list.Sources.Any(s => Safe(() => IsBelow(dir, s.Folder)))) return null;
+        if (lib.Data.Lists.Any(l => l.Sources.Any(s => !string.IsNullOrWhiteSpace(s.Folder) && Safe(() => IsBelowOrSame(s.Folder, dir))))) return null;
+        if (lib.Data.Games.Any(g => g != game && g.File != null && Safe(() => IsBelowOrSame(Path.GetDirectoryName(Path.GetFullPath(g.File))!, dir)))) return null;
+        try
+        {
+            if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*" + PlaylistTransfer.FileSuffix, SearchOption.AllDirectories).Any()) return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } // cannot tell: not its own
+        return dir;
+    }
+
+    static bool Safe(Func<bool> test)
+    {
+        try { return test(); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    /// <summary>
+    /// How a list's tables are laid out: each game that is alone in its folder (below the list's tables folder, no
+    /// other game of any list in it or further down), with that folder. From the library alone, no file access.
+    /// </summary>
+    public static Dictionary<Game, string> OwnFolders(Library lib, GameList list)
+    {
+        static string Norm(string dir) => dir.TrimEnd('\\', '/').ToLowerInvariant();
+        var count = new Dictionary<string, int>();
+        var hasBelow = new HashSet<string>();
+        var dirs = new Dictionary<Game, string>();
+        foreach (var g in lib.Data.Games)
+        {
+            if (g.File == null) continue;
+            string dir;
+            try { dir = Path.GetDirectoryName(Path.GetFullPath(g.File)) ?? ""; }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (dir.Length == 0) continue;
+            dirs[g] = dir;
+            var key = Norm(dir);
+            count[key] = count.GetValueOrDefault(key) + 1;
+            for (var up = Path.GetDirectoryName(dir); !string.IsNullOrEmpty(up) && hasBelow.Add(Norm(up)); up = Path.GetDirectoryName(up)) { }
+        }
+        var own = new Dictionary<Game, string>();
+        foreach (var (g, dir) in dirs)
+        {
+            if (g.Missing || !g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)) continue;
+            var key = Norm(dir);
+            if (count[key] == 1 && !hasBelow.Contains(key) && list.Sources.Any(s => Safe(() => IsBelow(dir, s.Folder)))) own[g] = dir;
+        }
+        return own;
+    }
+
+    /// <summary>
+    /// Does a new table of the list get a folder of its own: when most of the list's tables have one, or the list
+    /// has no table yet. Otherwise it goes next to the others.
+    /// </summary>
+    public static bool NewGameGetsFolder(Library lib, GameList list, int? ownFolders = null)
+    {
+        int tables = lib.Data.Games.Count(g => g.File != null && !g.Missing && g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase));
+        return tables == 0 || (ownFolders ?? OwnFolders(lib, list).Count) * 2 > tables;
+    }
+
+    /// <summary>
+    /// A table's files in a folder it shares with other tables: only those named exactly like the table, whatever
+    /// their extension ("Table.vpx", "Table.directb2s"; not "Table 2.vpx" or "Table.v2.vpx").
+    /// </summary>
+    public static List<string> NamedLike(string tableFile)
+    {
+        var dir = Path.GetDirectoryName(tableFile);
+        var stem = Path.GetFileNameWithoutExtension(tableFile);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return new();
+        return Directory.EnumerateFiles(dir)
+            .Where(f => Path.GetFileNameWithoutExtension(f).Equals(stem, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     public static bool IsBelow(string path, string root)

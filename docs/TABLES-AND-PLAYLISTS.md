@@ -1,7 +1,8 @@
 # Tables and playlists: design
 
-Status (2026-12-20): items 1 and 2 are built (`Library.Enumerate` and `Library.Apply`, `Rescan.cs`, `RescanTests.cs`);
-items 3 to 6 are design only. Reviewed against the code once; the review's findings are worked in.
+Status (2026-12-20): items 1 and 2 are built (`Library.Enumerate` and `Library.Apply`, `Rescan.cs`, `RescanTests.cs`),
+and so are items 5 and 6 (`Placement.cs`, `ProfileSync` in `Profiles.cs`, `profiles/vpx`, `LayoutTests.cs`);
+items 3 and 4 are design only. Reviewed against the code once; the review's findings are worked in.
 For players, see [Using Multiball Launcher](USING.md).
 
 Six refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
@@ -149,6 +150,23 @@ into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gives a ne
   so existing cabinets would never see any of this.
 - The profile's description stops naming 10.9.
 
+As built:
+
+- A table with a folder of its own that has no `pinmame` folder (a new table whose folder is not made yet, or one
+  whose ROM comes later) is filed like the list's other tables with their own folder: when one of them has a
+  `pinmame` folder, the condition holds. Without this a 10.9 cabinet would send every new table's ROM to PinMAME's
+  folders.
+- A rule into a profile field with no value (PinMAME's folder was not found) is left out of the list's rules, so
+  the file has no rule and the owner is asked. An empty target would mean "leave out".
+- Older versions take the first rule whose pattern matches. The VPX rules with a condition come first, so for them
+  nothing changes.
+- Lists made before this kept no hash of their rules. They follow the profile when their rules are a set the profile
+  published before (`placementWas`, new and optional). The 0.9.11 rules, which point into a VPinMAME folder the
+  owner filled in, are not in it: those lists keep their rules.
+- A game's folder is also not its own when it is, or holds, a tables folder of any list.
+- **Go with the profile** in the companion is left out: rules changed by hand stay the owner's, as with the launch
+  setup before **Use the profile's** existed.
+
 ## 6. Find the game by itself
 
 Today a profile's defaults are fixed paths, rebased into a Steam library for Steam games, and checked against a fixed
@@ -165,6 +183,14 @@ name**, in a new optional property, tried in order before the default:
   keep using Steam.
 - Not taken from PinBot: reading Start menu shortcuts, VPX's settings files, and searching every drive. They can be
   added as further source kinds if these two turn out not to be enough.
+
+As built:
+
+- The property is `find` on a field. A found value must be on the PC (the file or folder exists); a registry value
+  that lists several folders gives the first that is.
+- An existing list gets the fields its profile gained, and a folder field that was not found is looked for again at
+  every start. Values the list already has are never replaced.
+- PinMAME has no setting for its colour folder, so that field is `altcolor` next to the ROM folder.
 
 ## Order of work
 

@@ -273,7 +273,7 @@ unsafe static partial class Program
             {
                 var p = bundle.Get(l.Profile);
                 return new ListDto(l.Id, l.Name, l.Hidden, _lib.Data.Games.Count(g => g.List == l.Id && !g.Missing), l.Capture,
-                    l.Sources.Count > 0, l.Placement.Select(r => new PlacementRuleDto(r.Pattern, r.Target)).ToList(), l.Helpers, l.InAttract,
+                    l.Sources.Count > 0, l.Placement.Select(r => new PlacementRuleDto(r.Pattern, r.Target, r.IfExists)).ToList(), l.Helpers, l.InAttract,
                     l.Profile, p?.Name, l.NewTables, p != null && ProfileSync.RecipeDiffers(_lib.Data, l, p), l.ProfileFields);
             }).ToList();
             var newSince = DateTime.UtcNow - ProfileSync.NewFor;

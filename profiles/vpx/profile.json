@@ -1,25 +1,63 @@
 {
     "id":  "vpx",
     "name":  "Visual Pinball X",
-    "description":  "Visual Pinball X 10.9 or later. Every .vpx file in the tables folder is a table. Each table's files go in its own folder, as 10.9 expects: the ROM in pinmame\\roms, saves in pinmame\\nvram, colors in serum or pinmame\\altcolor.",
+    "description":  "Visual Pinball X. Every .vpx file in the tables folder is a table. A new table is filed the way your other tables are: in a folder of its own or next to them, with its ROM, saves and colors in the table's own pinmame folder when your tables have one, else in PinMAME's folders.",
     "fields":  [
                    {
                        "id":  "Program",
                        "label":  "VPX program",
                        "default":  "C:\\vPinball\\VisualPinball\\VPinballX_BGFX64.exe",
-                       "kind":  "file"
+                       "kind":  "file",
+                       "find":  [
+                                    { "path":  "%Roms%\\..\\..\\VPinballX_BGFX64.exe" },
+                                    { "path":  "%Roms%\\..\\..\\VPinballX64.exe" },
+                                    { "path":  "%Roms%\\..\\..\\VPinballX_GL64.exe" },
+                                    { "path":  "%Roms%\\..\\..\\VPinballX.exe" }
+                                ]
                    },
                    {
                        "id":  "Tables",
                        "label":  "Tables folder",
                        "default":  "C:\\vPinball\\VisualPinball\\Tables",
-                       "kind":  "folder"
+                       "kind":  "folder",
+                       "find":  [
+                                    { "path":  "%Program%\\..\\Tables" },
+                                    { "registry":  "HKCU\\Software\\Visual Pinball\\VP10\\RecentDir", "value":  "LoadDir" }
+                                ]
                    },
                    {
                        "id":  "ExtraArguments",
                        "label":  "Extra arguments (e.g. -PrefPath \"...\")",
                        "default":  "",
                        "kind":  "text"
+                   },
+                   {
+                       "id":  "Roms",
+                       "label":  "PinMAME ROM folder",
+                       "default":  "",
+                       "kind":  "folder",
+                       "find":  [
+                                    { "registry":  "HKCU\\Software\\Freeware\\Visual PinMame\\globals", "value":  "rompath" }
+                                ]
+                   },
+                   {
+                       "id":  "Nvram",
+                       "label":  "PinMAME NVRAM folder",
+                       "default":  "",
+                       "kind":  "folder",
+                       "find":  [
+                                    { "registry":  "HKCU\\Software\\Freeware\\Visual PinMame\\globals", "value":  "nvram_directory" },
+                                    { "path":  "%Roms%\\..\\nvram" }
+                                ]
+                   },
+                   {
+                       "id":  "AltColor",
+                       "label":  "PinMAME color folder (altcolor)",
+                       "default":  "",
+                       "kind":  "folder",
+                       "find":  [
+                                    { "path":  "%Roms%\\..\\altcolor" }
+                                ]
                    }
                ],
     "recipe":  {
@@ -64,21 +102,65 @@
                                    },
                                    {
                                        "pattern":  "*.zip",
-                                       "target":  "{GameFolder}\\pinmame\\roms"
+                                       "target":  "{GameFolder}\\pinmame\\roms",
+                                       "ifExists":  "{GameFolder}\\pinmame"
                                    },
                                    {
                                        "pattern":  "*.nv",
-                                       "target":  "{GameFolder}\\pinmame\\nvram"
+                                       "target":  "{GameFolder}\\pinmame\\nvram",
+                                       "ifExists":  "{GameFolder}\\pinmame"
                                    },
                                    {
                                        "pattern":  "*.cRZ;*.cROM",
-                                       "target":  "{GameFolder}\\serum\\{Rom}"
+                                       "target":  "{GameFolder}\\serum\\{Rom}",
+                                       "ifExists":  "{GameFolder}\\pinmame"
                                    },
                                    {
                                        "pattern":  "*.pal;*.pac;*.vni",
-                                       "target":  "{GameFolder}\\pinmame\\altcolor\\{Rom}"
+                                       "target":  "{GameFolder}\\pinmame\\altcolor\\{Rom}",
+                                       "ifExists":  "{GameFolder}\\pinmame"
+                                   },
+                                   {
+                                       "pattern":  "*.zip",
+                                       "target":  "%Roms%"
+                                   },
+                                   {
+                                       "pattern":  "*.nv",
+                                       "target":  "%Nvram%"
+                                   },
+                                   {
+                                       "pattern":  "*.cRZ;*.cROM;*.pal;*.pac;*.vni",
+                                       "target":  "%AltColor%\\{Rom}"
                                    }
-                               ]
+                               ],
+                 "placementWas":  [
+                                      [
+                                          {
+                                              "pattern":  "*.directb2s;*.vbs;*.ini;*.txt;*.pdf;*.md;*.xml",
+                                              "target":  "{GameFolder}"
+                                          },
+                                          {
+                                              "pattern":  "*.bak;*.log;*.dmp;Thumbs.db;desktop.ini",
+                                              "target":  ""
+                                          },
+                                          {
+                                              "pattern":  "*.zip",
+                                              "target":  "{GameFolder}\\pinmame\\roms"
+                                          },
+                                          {
+                                              "pattern":  "*.nv",
+                                              "target":  "{GameFolder}\\pinmame\\nvram"
+                                          },
+                                          {
+                                              "pattern":  "*.cRZ;*.cROM",
+                                              "target":  "{GameFolder}\\serum\\{Rom}"
+                                          },
+                                          {
+                                              "pattern":  "*.pal;*.pac;*.vni",
+                                              "target":  "{GameFolder}\\pinmame\\altcolor\\{Rom}"
+                                          }
+                                      ]
+                                  ]
              },
     "detect":  [
                    "%Program%",

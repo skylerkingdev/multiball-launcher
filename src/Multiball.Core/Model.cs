@@ -103,6 +103,9 @@ public sealed class GameList
     public Dictionary<string, string> ProfileFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Hash of the profile's launch setup last taken; the recipe is still the user's own while it matches.</summary>
     public string? ProfileRecipeHash { get; set; }
+    /// <summary>Hash of the profile's placement rules last taken; the rules follow the profile while they still match.
+    /// Null: never taken (a list from before rules followed, or rules of the owner's own).</summary>
+    public string? ProfilePlacementHash { get; set; }
     /// <summary>Tables a profile update brings: "show" on the wheel, or "hide" until turned on.</summary>
     public string NewTables { get; set; } = "show";
 }
@@ -110,11 +113,15 @@ public sealed class GameList
 /// <summary>
 /// A file placement rule: files matching Pattern ("*.zip", several separated by ';') go to Target, a folder that may
 /// use {GameFolder} (the game's own folder), {Rom}, {Name} and the game's values. An empty Target means "skip".
+/// With IfExists the rule only counts when that path (same placeholders) is there; the first rule whose pattern
+/// matches and whose condition holds wins.
 /// </summary>
 public sealed class PlacementRule
 {
     public string Pattern { get; set; } = "";
     public string Target { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? IfExists { get; set; }
 }
 
 /// <summary>Captured still types, one per screen role.</summary>
