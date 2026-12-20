@@ -263,7 +263,7 @@ static partial class Program
     static bool FileWorkBusy => _fileWork > 0;
 
     /// <summary>Main thread: counts a file job before it is handed to <see cref="WithFileWork"/>.</summary>
-    static void BeginFileWork() => _fileWork++;
+    static void BeginFileWork() { _fileWork++; _scanEpoch++; } // a folder listing in flight is out of date now
 
     /// <summary>
     /// Runs <paramref name="work"/> on a worker thread (after <see cref="BeginFileWork"/> on the main thread), then
@@ -365,7 +365,7 @@ static partial class Program
             CaptureJob.CapturesSaved = true; // the wheel drops the old pictures it has loaded
         }
 
-        _lib.Scan();
+        ScanNow();
         var game = plan.Game ?? _lib.Data.Games.FirstOrDefault(g => g.File != null && string.Equals(Path.GetFullPath(g.File), Path.GetFullPath(plan.MainDestination!), StringComparison.OrdinalIgnoreCase));
         if (game != null)
         {
@@ -544,7 +544,7 @@ static partial class Program
                 return moveError;
             }
             _lib.Data.Games.Remove(g!);
-            foreach (var p in _lib.Data.Playlists) p.Games.Remove(g!.Id);
+            foreach (var p in _lib.Data.Playlists) p.Games.RemoveAll(x => x.Equals(g!.Id, StringComparison.OrdinalIgnoreCase));
             _folder.Save(_lib);
             Log.Info($"{g!.Name} removed (files archived)");
             Refresh();
@@ -572,7 +572,7 @@ static partial class Program
     /// <summary>After an archive entry's files are back (main thread): the library finds them again.</summary>
     static string? Restored(ArchiveEntry entry)
     {
-        _lib.Scan();
+        ScanNow();
         if (entry.Game != null && System.Text.Json.JsonSerializer.Deserialize<Game>(entry.Game, Json.Options) is { } saved)
         {
             // The scan found the file again under the same id: bring back what the user had set.

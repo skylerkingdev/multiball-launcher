@@ -25,10 +25,19 @@ public sealed partial class Library
     {
         Data = data;
         Stats = stats;
+        // Game ids ignore case, as the Windows paths in them do. A stats file read from disk has a plain dictionary:
+        // of two entries that differ only in case, the one with more plays is kept.
+        if (!ReferenceEquals(stats.Games.Comparer, StringComparer.OrdinalIgnoreCase))
+        {
+            var games = new Dictionary<string, GameStats>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in stats.Games)
+                if (!games.TryAdd(kv.Key, kv.Value) && kv.Value.Plays > games[kv.Key].Plays) games[kv.Key] = kv.Value;
+            stats.Games = games;
+        }
     }
 
     public GameList? GetList(string id) => Data.Lists.FirstOrDefault(l => l.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-    public Game? GetGame(string id) => Data.Games.FirstOrDefault(g => g.Id == id);
+    public Game? GetGame(string id) => Data.Games.FirstOrDefault(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
     public GameStats StatsFor(string gameId) => Stats.Games.TryGetValue(gameId, out var s) ? s : Stats.Games[gameId] = new GameStats();
 
     /// <summary>Games the wheel shows for a list or playlist: not hidden, not auto-hidden, not missing, sorted by name.</summary>
@@ -40,7 +49,8 @@ public sealed partial class Library
         if (playlist != null)
         {
             if (playlist.List != null) games = games.Where(g => g.List.Equals(playlist.List, StringComparison.OrdinalIgnoreCase));
-            games = games.Where(g => playlist.Games.Contains(g.Id));
+            var picked = new HashSet<string>(playlist.Games, StringComparer.OrdinalIgnoreCase);
+            games = games.Where(g => picked.Contains(g.Id));
         }
         return games.OrderBy(g => SortKey(g.Name), StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -54,57 +64,161 @@ public sealed partial class Library
 
     /// <summary>
     /// Scans every list's folder sources: new files become games (named after the file), games whose file is gone are
-    /// marked Missing (kept, so edits and stats survive), files that come back are un-marked. Returns (added, missing).
+    /// marked Missing (kept, so edits and stats survive), files that come back are un-marked, and a table that moved
+    /// is followed (see <see cref="Apply"/>). Returns (added, missing).
     /// </summary>
     public (int Added, int Missing) Scan()
     {
-        int added = 0, missing = 0;
-        _mediaCache.Clear();
-        foreach (var list in Data.Lists)
-        {
-            if (list.Sources.Count == 0) continue;
-            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var src in list.Sources)
-            {
-                if (!Directory.Exists(src.Folder)) continue;
-                foreach (var file in EnumerateFiles(src))
-                {
-                    found.Add(file);
-                    var id = $"{list.Id}:{file}";
-                    var game = Data.Games.FirstOrDefault(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-                    if (game == null)
-                    {
-                        // "Medieval Madness (Williams 1997) VPW 1.2.vpx" → Medieval Madness, Williams, 1997, as Setup names them
-                        var (name, maker, year) = Placement.ParseName(Path.GetFileNameWithoutExtension(file));
-                        Data.Games.Add(new Game { Id = id, List = list.Id, Name = name, Manufacturer = maker, Year = year, File = file });
-                        added++;
-                    }
-                    else game.Missing = false;
-                }
-            }
-            foreach (var g in Data.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase) && g.File != null && !found.Contains(g.File)))
-            {
-                if (!g.Missing) missing++;
-                g.Missing = true;
-            }
-        }
-        return (added, missing);
+        var changes = Apply(Enumerate(ScanSources()));
+        return (changes.Added, changes.Missing);
     }
 
-    static IEnumerable<string> EnumerateFiles(FolderSource src)
+    /// <summary>The folders a scan lists, copied so that <see cref="Enumerate"/> can run on another thread.</summary>
+    public List<ScanSource> ScanSources() => Data.Lists.Where(l => l.Sources.Count > 0)
+        .Select(l => new ScanSource(l.Id, l.Sources.Select(s => new FolderSource { Folder = s.Folder, Pattern = s.Pattern, Exclude = s.Exclude.ToList() }).ToList()))
+        .ToList();
+
+    /// <summary>A file changed less than this long ago may still be being copied.</summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Lists the files of the folders: file IO only, nothing of the library is read, so it can run on any thread.
+    /// With <paramref name="nowUtc"/> given, a file changed within <see cref="SettleTime"/> of it is marked as still
+    /// settling. A folder that cannot be listed is noted as unreachable instead of looking empty.
+    /// </summary>
+    public static ScanListing Enumerate(IReadOnlyList<ScanSource> sources, DateTime? nowUtc = null)
     {
-        var stack = new Stack<string>();
-        stack.Push(src.Folder);
-        while (stack.Count > 0)
+        var listing = new ScanListing();
+        foreach (var source in sources)
         {
-            var dir = stack.Pop();
-            string[] files, dirs;
-            try { files = Directory.GetFiles(dir, src.Pattern); dirs = Directory.GetDirectories(dir); }
-            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { continue; }
-            foreach (var f in files) yield return f;
-            foreach (var d in dirs)
-                if (!src.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) stack.Push(d);
+            var files = new List<ScannedFile>();
+            foreach (var src in source.Sources)
+            {
+                if (string.IsNullOrWhiteSpace(src.Folder)) continue;
+                bool there;
+                try { there = Directory.Exists(src.Folder); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { there = false; }
+                if (!there) { listing.Unreachable.Add(src.Folder); continue; }
+                var stack = new Stack<string>();
+                stack.Push(src.Folder);
+                while (stack.Count > 0)
+                {
+                    var dir = stack.Pop();
+                    string[] found, dirs;
+                    try { found = Directory.GetFiles(dir, src.Pattern); dirs = Directory.GetDirectories(dir); }
+                    catch (Exception e) when (e is UnauthorizedAccessException or IOException) { listing.Unreachable.Add(dir); continue; }
+                    foreach (var f in found) files.Add(new ScannedFile(f, nowUtc is { } now && Settling(f, now)));
+                    foreach (var d in dirs)
+                        if (!src.Exclude.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) stack.Push(d);
+                }
+            }
+            listing.Lists.Add(new ScannedList(source, files));
         }
+        return listing;
+    }
+
+    static bool Settling(string file, DateTime nowUtc)
+    {
+        try { return (nowUtc - File.GetLastWriteTimeUtc(file)).Duration() < SettleTime; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Brings the library in line with a listing made by <see cref="Enumerate"/>. New files become games, games whose
+    /// file is gone are marked Missing, files that came back are un-marked, and a game whose file went away in this
+    /// scan follows a file that is new in this scan when exactly one pairing fits (<see cref="PairMoves"/>).
+    /// A list whose folders changed since the listing was made is left alone. A game under a folder that could not be
+    /// reached keeps its state. A new file that is still settling is left for the next scan, and so is marking the
+    /// list's games Missing, as that file may be where one of them went.
+    /// </summary>
+    public ScanChanges Apply(ScanListing listing)
+    {
+        int added = 0, missing = 0, returned = 0;
+        var moved = new List<(string From, string To)>();
+        _mediaCache.Clear();
+        var byId = new Dictionary<string, Game>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in Data.Games) byId.TryAdd(g.Id, g);
+        foreach (var scanned in listing.Lists)
+        {
+            var list = GetList(scanned.Source.ListId);
+            if (list == null || !SameSources(list.Sources, scanned.Source.Sources)) continue;
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var fresh = new List<string>();
+            bool settling = false;
+            foreach (var file in scanned.Files)
+            {
+                if (!found.Add(file.Path)) continue;
+                if (byId.TryGetValue($"{list.Id}:{file.Path}", out var game))
+                {
+                    if (game.Missing && !file.Settling) { game.Missing = false; returned++; }
+                }
+                else if (file.Settling) settling = true;
+                else fresh.Add(file.Path);
+            }
+            var gone = settling ? new List<Game>() : Data.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)
+                && g.File != null && !g.Missing && !found.Contains(g.File) && !listing.Unreachable.Any(u => Under(g.File, u))).ToList();
+            foreach (var (game, file) in PairMoves(gone, fresh))
+            {
+                var from = game.Id;
+                byId.Remove(from);
+                MoveToFile(game, file);
+                byId[game.Id] = game;
+                moved.Add((from, game.Id));
+                gone.Remove(game);
+                fresh.Remove(file);
+            }
+            foreach (var file in fresh)
+            {
+                // "Medieval Madness (Williams 1997) VPW 1.2.vpx" → Medieval Madness, Williams, 1997, as Setup names them
+                var (name, maker, year) = Placement.ParseName(Path.GetFileNameWithoutExtension(file));
+                var game = new Game { Id = $"{list.Id}:{file}", List = list.Id, Name = name, Manufacturer = maker, Year = year, File = file };
+                Data.Games.Add(game);
+                byId[game.Id] = game;
+                added++;
+            }
+            foreach (var g in gone) { g.Missing = true; missing++; }
+        }
+        return new ScanChanges(added, missing, returned, moved);
+    }
+
+    /// <summary>
+    /// Which games that lost their file follow which new file. A pair fits when (1) the file has the same name in
+    /// another folder, and no other lost or new file of the list has that name; or (2) the game is the only one that
+    /// left its folder, the file is the only one that arrived in that folder, and both names read the same
+    /// (<see cref="Placement.ParseName"/>, letters and digits only). A game or file that fits more than one pair is
+    /// left alone: one Missing game and one new game, as before.
+    /// </summary>
+    static List<(Game Game, string File)> PairMoves(List<Game> gone, List<string> fresh)
+    {
+        var pairs = new List<(Game Game, string File)>();
+        if (gone.Count == 0 || fresh.Count == 0) return pairs;
+        static string NameOf(string file) => Path.GetFileName(file);
+        static string FolderOf(string file) => (Path.GetDirectoryName(file) ?? "").TrimEnd('\\', '/');
+        static string TableOf(string file) =>
+            new string(Placement.ParseName(Path.GetFileNameWithoutExtension(file)).Name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+        var goneByName = gone.ToLookup(g => NameOf(g.File!), StringComparer.OrdinalIgnoreCase);
+        foreach (var files in fresh.ToLookup(NameOf, StringComparer.OrdinalIgnoreCase))
+            if (files.Count() == 1 && goneByName[files.Key].ToList() is { Count: 1 } one) pairs.Add((one[0], files.First()));
+
+        var goneByFolder = gone.ToLookup(g => FolderOf(g.File!), StringComparer.OrdinalIgnoreCase);
+        foreach (var files in fresh.ToLookup(FolderOf, StringComparer.OrdinalIgnoreCase))
+            if (files.Count() == 1 && goneByFolder[files.Key].ToList() is { Count: 1 } one
+                && TableOf(one[0].File!) is { Length: > 0 } table && table == TableOf(files.First()))
+                pairs.Add((one[0], files.First()));
+
+        return pairs.Where(p => pairs.Count(o => o.Game == p.Game) == 1
+            && pairs.Count(o => o.File.Equals(p.File, StringComparison.OrdinalIgnoreCase)) == 1).ToList();
+    }
+
+    static bool SameSources(List<FolderSource> a, List<FolderSource> b) =>
+        a.Count == b.Count && a.Zip(b).All(p => p.First.Folder == p.Second.Folder && p.First.Pattern == p.Second.Pattern
+            && p.First.Exclude.SequenceEqual(p.Second.Exclude));
+
+    static bool Under(string file, string folder)
+    {
+        var root = folder.TrimEnd('\\', '/');
+        return file.Length > root.Length + 1 && file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && file[root.Length] is '\\' or '/';
     }
 
     /// <summary>All placeholder values for a game: recipe defaults, then built-ins, then the game's values, then the option.</summary>
@@ -290,6 +404,28 @@ public sealed partial class Library
         }
         return false;
     }
+}
+
+/// <summary>A list's folders as they were when a scan started.</summary>
+public sealed record ScanSource(string ListId, List<FolderSource> Sources);
+
+/// <summary>A file a scan found. Settling: changed moments ago, so it may still be being copied.</summary>
+public sealed record ScannedFile(string Path, bool Settling);
+
+public sealed record ScannedList(ScanSource Source, List<ScannedFile> Files);
+
+/// <summary>What <see cref="Library.Enumerate"/> found on disk.</summary>
+public sealed class ScanListing
+{
+    public List<ScannedList> Lists { get; } = new();
+    /// <summary>Folders that could not be listed (a drive that sleeps or is gone): nothing below them counts as gone.</summary>
+    public List<string> Unreachable { get; } = new();
+}
+
+/// <summary>What a scan changed: games added, newly Missing, back from Missing, and the ids of games that followed their file.</summary>
+public sealed record ScanChanges(int Added, int Missing, int Returned, IReadOnlyList<(string From, string To)> Moved)
+{
+    public bool Any => Added > 0 || Missing > 0 || Returned > 0 || Moved.Count > 0;
 }
 
 /// <summary>

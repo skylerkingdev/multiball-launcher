@@ -1,7 +1,8 @@
 # Tables and playlists: design
 
-Status (2026-12-20): design only, nothing built. Reviewed against the code once; the review's findings are worked in.
-For players, see [Using Multiball Launcher](USING.md) once it ships.
+Status (2026-12-20): items 1 and 2 are built (`Library.Enumerate` and `Library.Apply`, `Rescan.cs`, `RescanTests.cs`);
+items 3 to 6 are design only. Reviewed against the code once; the review's findings are worked in.
+For players, see [Using Multiball Launcher](USING.md).
 
 Six refinements to how Multiball Launcher finds tables, keeps track of them and shares playlists. Each one has to
 make Multiball more reliable or easier to use in the long run. They come before, and stand without, a private table
@@ -42,6 +43,15 @@ or by any other program, while the wheel runs shows only after a restart.
 - Ids ignore case everywhere, as Windows paths do: `GetGame`, playlist membership, the stats dictionary and the
   companion's lookups (today the scan ignores case and those don't).
 
+As built:
+
+- The idle scan runs once per quiet spell, not every two minutes, so a sleeping drive is left asleep.
+- A scan Multiball makes itself right after placing files (file transfer, the archive) does not skip new files.
+- While a new file is still being written, the list's tables are not marked Missing either: that file may be where
+  one of them went (item 2), and the next scan decides.
+- A listing is thrown away when the library or its files changed while it was made (a scan from the companion, file
+  work, a game started). The next return to the wheel looks again.
+
 ## 2. Follow tables that move
 
 A game's id is its list and its table file's full path. A table renamed or moved outside Multiball today becomes a new
@@ -58,6 +68,9 @@ list, and moved with `MoveToFile`, when exactly one pairing fits:
    deleting one table from a flat folder and adding an unrelated one would hand the new table the old one's plays.
 
 - A game that came back from Missing is never a target: `MoveToFile` removes the game that holds the new id.
+  (As built, pairing happens before the new files become games, so there is never a game to remove.)
+- Rule 2 counts every table that left the folder, also one that rule 1 follows elsewhere. A table that fits both
+  rules with different files is left alone.
 - Anything else is left as today (one new game, one Missing), never guessed.
 - A game that moved keeps its place on the wheel: the ids the wheel remembers (last game, last game per menu) follow.
 - This also covers moving a whole tables folder, which is why game ids stay full paths (see

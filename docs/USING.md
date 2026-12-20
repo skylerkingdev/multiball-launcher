@@ -110,6 +110,15 @@ To update a table, open it and use **Add files** with the new version:
 
 Nothing is deleted outright: replaced and removed files go to the archive (Cabinet → Archive) and can be put back.
 
+You can also copy tables into a game's tables folder yourself, while Multiball Launcher runs:
+
+- New tables show on the wheel the next time a game ends, or once the cabinet has not been used for two minutes.
+- A table you move to another folder keeps its plays, favorites, playlists and pictures. So does a new version you
+  put in the same folder in place of the old one, when its file name starts with the same table name.
+- When it is not clear which table a file is, nothing is guessed: the old table is kept as missing, and the file
+  shows as a new table.
+- Tables on a drive that is off or asleep are left as they are.
+
 ## Pictures
 
 Multiball Launcher can take pictures of each table's playfield, backglass and DMD while it is played, and shows them

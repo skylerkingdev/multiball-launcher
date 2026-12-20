@@ -394,8 +394,9 @@ unsafe static partial class Program
         {
             if (string.IsNullOrWhiteSpace(dto.Name)) return ("The playlist needs a name.", null);
             if (dto.List != null && _lib.GetList(dto.List) == null) return ("No such list.", null);
-            var known = _lib.Data.Games.Select(g => g.Id).ToHashSet();
-            var games = dto.Games.Where(known.Contains).Distinct().ToList();
+            var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in _lib.Data.Games) known.TryAdd(g.Id, g.Id);
+            var games = dto.Games.Where(known.ContainsKey).Select(x => known[x]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Playlist? p;
             if (id == null)
             {
@@ -518,7 +519,7 @@ unsafe static partial class Program
         {
             if (ProfileUpdates.Current.Get(u.Profile) is not { } p) return "No such profile.";
             var list = ProfileSync.Create(_lib.Data, p, u.Fields, u.Name);
-            var (added, _) = _lib.Scan(); // a game whose tables are files finds them now
+            int added = ScanNow().Added; // a game whose tables are files finds them now
             _folder.Save(_lib);
             Log.Info($"companion: {list.Name} added from the {p.Id} profile ({_lib.Data.Games.Count(g => g.List == list.Id)} tables, {added} found in folders)");
             Refresh();
@@ -531,7 +532,7 @@ unsafe static partial class Program
             if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
             if (CustomGames.NeedsWatch(s.Target, s.WatchProcess) is { } watch) return watch;
             var list = CustomGames.Create(_lib.Data, s);
-            var (added, _) = _lib.Scan();
+            int added = ScanNow().Added;
             _folder.Save(_lib);
             Log.Info($"companion: {list.Name} set up by hand ({_lib.Data.Games.Count(g => g.List == list.Id)} entries, {added} found in folders)");
             Refresh();
@@ -578,7 +579,7 @@ unsafe static partial class Program
             if (CustomGames.Missing(s.Target, s.WorkingDirectory, s.Folder, File.Exists, Directory.Exists) is { } missing) return missing;
             if (CustomGames.NeedsWatch(s.Target, s.WatchProcess) is { } watch) return watch;
             if (CustomGames.Apply(_lib.Data, list, s, out var added) is { } problem) return problem;
-            var (found, _) = _lib.Scan();
+            int found = ScanNow().Added;
             _folder.Save(_lib);
             Log.Info($"companion: {list.Name} setup changed ({added} entries added, {found} found in folders)");
             Refresh();

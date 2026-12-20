@@ -221,8 +221,8 @@ unsafe static partial class Program
         _lib = _folder.Load();
         foreach (var p in _folder.LibraryStore.Problems.Concat(_folder.StatsStore.Problems))
             Health.Note("Library", $"{p}. If tables are missing, the file set aside has them: make a report (System > Status and upkeep) and ask for help.");
-        var (added, missing) = _lib.Scan();
-        Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({added} new, {missing} missing)");
+        var scan = ScanNow(leaveSettling: true);
+        Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({scan.Added} new, {scan.Missing} missing, {scan.Moved.Count} moved)");
         SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
         SaveLibrary();
         _collections = _lib.Collections();
@@ -308,6 +308,7 @@ unsafe static partial class Program
             TickTest();
             TickBatch();
             RunWaitingSetups();
+            TickRescan();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
             {
                 Log.Info("asked to stop (update or installer)");
@@ -529,7 +530,7 @@ unsafe static partial class Program
         var c = _collections[_col];
         _games = _lib.GamesIn(c);
         selectId ??= _lastGameIn.GetValueOrDefault(c.Id);
-        int keep = selectId != null ? _games.FindIndex(g => g.Id == selectId) : -1;
+        int keep = selectId != null ? _games.FindIndex(g => g.Id.Equals(selectId, StringComparison.OrdinalIgnoreCase)) : -1;
         _sel = Math.Max(0, keep);
         _pos = _sel;
     }
@@ -1045,7 +1046,7 @@ unsafe static partial class Program
         _capture = null;
         // A batch capture run or a companion test launch is not play: no play counts, and its failures never hide a
         // table (they are listed, or shown as the test's result).
-        bool testing = _trial is { Phase: not "done" } t && t.GameId == id;
+        bool testing = _trial is { Phase: not "done" } t && t.GameId.Equals(id, StringComparison.OrdinalIgnoreCase);
         bool hid = _batch == null && !testing && _lib.Record(id, r);
         SaveStats();
         var clock = Stopwatch.StartNew();
@@ -1073,6 +1074,7 @@ unsafe static partial class Program
         else if (CaptureKeyToast() is { } note) Toast(note.Text, note.Error);
         _captureKeyNote = null;
         Refresh(); // Recently played, Most played and hidden games change after a play
+        RequestRescan(); // tables copied in, renamed or moved while the game ran
     }
 
     /// <summary>

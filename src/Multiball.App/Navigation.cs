@@ -181,7 +181,7 @@ static partial class Program
             if (File.Exists(WheelStatePath) && JsonSerializer.Deserialize<WheelState>(File.ReadAllText(WheelStatePath), Json.Options) is { } st)
             {
                 idx = _collections.FindIndex(c => c.Id == st.Collection);
-                game = st.Game;
+                game = Followed(st.Game); // a table that moved while Multiball was off
             }
         }
         catch (Exception e) when (e is JsonException or IOException) { }
