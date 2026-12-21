@@ -118,7 +118,7 @@ What a profile can say besides how to start the game:
   - a registry value: `{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit view.
     For a file, the value may be a command (`"C:\...\game.exe" -play "%1"`, as Windows keeps for opening a kind of
     file): its program is taken. `"names"` lists other names the program may have in that folder, tried first;
-  - a path made from other fields: `{ "path": "%Program%\\..\\Tables" }`. `%Program:version%` is the version of the
+  - a path made from other fields: `{ "path": "%PinMame%\\roms" }`. `%Program:version%` is the version of the
     file that field names, as `10.9`;
   - a value in the game's own settings file: `{ "ini": "%Settings%", "section": "Frontend", "key": "TableFolders" }`.
     Several folders separated by `;` are tried in turn. This is how a game says where its tables are, so prefer it
@@ -127,9 +127,12 @@ What a profile can say besides how to start the game:
     "-PrefPath \"{Folder}\"" }`, for an argument the game needs when its settings are kept in a place of their own.
     `{Path}` is the path that exists, `{Folder}` the folder it is in;
   - what the game wrote in its own log: `{ "log": "%APPDATA%\\VPinballX\\*\\vpinball.log", "after": "Application
-    path: ", "names": [ "VPinballX64.exe" ] }`. The value is what follows `after` on a line near the top of the
+    path: ", "names": [ "VPinballX_BGFX64.exe" ] }`. The value is what follows `after` on a line near the top of the
     newest such log; one folder of the path may be `*`. For a file, `names` are the names it may have in the folder
     the log names.
+
+  The built-in Visual Pinball profile is for VPX 10.9 or newer: it names only what that VPX itself reads. An older
+  VPX still starts from a game someone sets up by hand.
 
   A built-in profile should name no path of its own as a default (Steam's standard folders aside, which are moved to
   where Steam really is): what is not found stays empty, and the owner fills it in. An existing game keeps the

@@ -13,8 +13,9 @@ notices files that appear, change or move, whoever put them there.
 
 ## Rules
 
-- **Multiball does not care how a cabinet is set up.** VPX 10.8, 10.9 or any folder layout of the owner's choosing
-  all work. Game profiles describe a game; the core code knows nothing about any one game.
+- **Multiball does not care how a cabinet is set up.** Any folder layout of the owner's choosing works. The built-in
+  Visual Pinball profile is for VPX 10.9 or newer. Game profiles describe a game; the core code knows nothing about
+  any one game.
 - **It sets itself up.** Built-in profiles find their game as far as they can. A setting only overrides what was
   found, and the companion shows what was found.
 - **It follows what is there.** Where a table's files go, and whether a new table gets a folder of its own, follow
@@ -181,15 +182,15 @@ As built:
 
 ## 5. VPX without a fixed layout
 
-Nothing in the core code assumes VPX 10.9; the VPX profile did: `C:\vPinball\VisualPinball` defaults (gone since:
-the program and the tables folder are found on the PC, never assumed) and placement
-into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gives a new table a folder of its own
-(`Setup.cs`), and for a table in a shared folder, as on 10.8, `{GameFolder}` is that shared folder, so a ROM lands in
-`Tables\pinmame\roms`, where nothing looks for it.
+Nothing in the core code assumes a layout; the VPX profile did: fixed default folders (gone since: the program and
+the tables folder are found on the PC, never assumed) and placement
+into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gave a new table a folder of its own, and for
+tables that share one folder `{GameFolder}` is that shared folder, so a ROM landed in `Tables\pinmame\roms`, where
+nothing looks for it.
 
 - **A placement rule can have a condition**: a new optional `ifExists` path. The first rule whose pattern matches and
   whose condition holds wins. Older versions ignore it and behave as today. For VPX: ROM, NVRAM and colour files go to
-  the table's own `pinmame` folder if it has one (10.9), else to the folders PinMAME is set to use (item 6), else the
+  the table's own `pinmame` folder if it has one, else to the PinMAME folder all tables share (item 6), else the
   owner is asked, as for any file without a rule.
 - **A table's own files go next to the table** (`.directb2s`, `.vbs`, `.ini`...), as today.
 - **A new table gets a folder of its own when most of the list's tables have one** (or the list is empty, as today);
@@ -200,14 +201,12 @@ into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gives a ne
 - **Existing lists follow the profile's placement rules while the owner hasn't changed them** (a hash, as recipes
   already do), and get new profile fields with their found values. Today rules are copied once, when a game is added,
   so existing cabinets would never see any of this.
-- The profile's description stops naming 10.9.
 
 As built:
 
 - A table with a folder of its own that has no `pinmame` folder (a new table whose folder is not made yet, or one
   whose ROM comes later) is filed like the list's other tables with their own folder: when one of them has a
-  `pinmame` folder, the condition holds. Without this a 10.9 cabinet would send every new table's ROM to PinMAME's
-  folders.
+  `pinmame` folder, the condition holds. Without this every new table's ROM would go to the shared PinMAME folder.
 - A rule into a profile field with no value (PinMAME's folder was not found) is left out of the list's rules, so
   the file has no rule and the owner is asked. An empty target would mean "leave out".
 - Older versions take the first rule whose pattern matches. The VPX rules with a condition come first, so for them
@@ -227,14 +226,13 @@ name**, in a new optional property, tried in order before the default:
 
 | Source | Example for VPX |
 |---|---|
-| a registry value, read in both the 64-bit and 32-bit views | PinMAME's `rompath` and `nvram_directory` (`HKCU\Software\Freeware\Visual PinMame\globals`); the folder VPX last opened tables from (`VP10\RecentDir` `LoadDir`) |
-| a path relative to another field | the tables folder as `Tables` next to the program; the program next to VPinMAME's folder |
+| a registry value, read in both the 64-bit and 32-bit views | PinMAME's `rompath` and `nvram_directory` (`HKCU\Software\Freeware\Visual PinMame\globals`), which VPX uses when its settings name no PinMAME folder |
+| a path relative to another field | `roms` in the PinMAME folder VPX's settings name |
 
 - The companion shows where each value came from, and the owner can point it anywhere else.
 - The VPX profile gets a ROM folder, an NVRAM folder and a colour folder field for item 5. The Pinball FX profiles
   keep using Steam.
-- Not taken from PinBot: reading Start menu shortcuts, VPX's settings files, and searching every drive. They can be
-  added as further source kinds if these two turn out not to be enough.
+- Not taken from PinBot: reading Start menu shortcuts and searching every drive.
 
 As built:
 
@@ -243,6 +241,10 @@ As built:
 - An existing list gets the fields its profile gained, and a folder field that was not found is looked for again at
   every start. Values the list already has are never replaced.
 - PinMAME has no setting for its colour folder, so that field is `altcolor` next to the ROM folder.
+- Further source kinds came later: a value in the game's own settings file, the program Windows opens the game's
+  files with, and the game's own log (`DEVELOPMENT.md` lists them). The VPX profile reads what VPX 10.9 or newer
+  itself reads: its tables folders and its PinMAME folder from its settings file. Sources that only an older VPX
+  used are gone.
 
 ## Order of work
 

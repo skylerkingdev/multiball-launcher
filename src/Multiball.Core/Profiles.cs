@@ -325,7 +325,7 @@ public static class ProfileSync
             case "HKLM" or "HKEY_LOCAL_MACHINE": hive = Microsoft.Win32.RegistryHive.LocalMachine; break;
             default: return null;
         }
-        // Both views: a 32-bit program (VPinMAME, older VPX builds) may have written where a 64-bit one does not look.
+        // Both views: a 32-bit program (VPinMAME) may have written where a 64-bit one does not look.
         var values = new List<string>();
         foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
         {

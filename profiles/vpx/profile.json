@@ -1,7 +1,7 @@
 {
     "id":  "vpx",
     "name":  "Visual Pinball X",
-    "description":  "Visual Pinball X. Every .vpx file in the tables folder is a table. A new table is filed the way your other tables are: in a folder of its own or next to them, with its ROM, saves and colors in the table's own pinmame folder when your tables have one, else in PinMAME's folders.",
+    "description":  "Visual Pinball X 10.9 or newer. Every .vpx file in the tables folder is a table. A new table is filed the way your other tables are: in a folder of its own or next to them, with its ROM, saves and colors in the table's own pinmame folder when your tables have one, else in PinMAME's folders.",
     "fields":  [
                    {
                        "id":  "Program",
@@ -9,17 +9,12 @@
                        "default":  "",
                        "kind":  "file",
                        "find":  [
-                                    { "path":  "%Roms%\\..\\..\\VPinballX_BGFX64.exe" },
-                                    { "path":  "%Roms%\\..\\..\\VPinballX64.exe" },
-                                    { "path":  "%Roms%\\..\\..\\VPinballX_GL64.exe" },
-                                    { "path":  "%Roms%\\..\\..\\VPinballX.exe" },
                                     { "registry":  "HKCU\\Software\\Classes\\VPX_auto_file\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX_BGFX64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX_GL64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
-                                    { "log":  "%APPDATA%\\VPinballX\\*\\vpinball.log", "after":  "Application path: ", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
-                                    { "log":  "%APPDATA%\\VPinballX\\vpinball.log", "after":  "Application path: ", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] }
+                                    { "log":  "%APPDATA%\\VPinballX\\*\\vpinball.log", "after":  "Application path: ", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] }
                                 ]
                    },
                    {
@@ -29,9 +24,7 @@
                        "kind":  "folder",
                        "find":  [
                                     { "ini":  "%Settings%", "section":  "Frontend", "key":  "TableFolders" },
-                                    { "path":  "%Program%\\..\\Tables" },
-                                    { "ini":  "%Settings%", "section":  "RecentDir", "key":  "LoadDir" },
-                                    { "registry":  "HKCU\\Software\\Visual Pinball\\VP10\\RecentDir", "value":  "LoadDir" }
+                                    { "ini":  "%Settings%", "section":  "RecentDir", "key":  "LoadDir" }
                                 ]
                    },
                    {
@@ -51,8 +44,16 @@
                        "find":  [
                                     { "path":  "%Program%\\..\\prefs\\VPinballX.ini" },
                                     { "path":  "%APPDATA%\\VPinballX\\%Program:version%\\VPinballX.ini" },
-                                    { "path":  "%Program%\\..\\VPinballX.ini" },
-                                    { "path":  "%APPDATA%\\VPinballX\\VPinballX.ini" }
+                                    { "path":  "%Program%\\..\\VPinballX.ini" }
+                                ]
+                   },
+                   {
+                       "id":  "PinMame",
+                       "label":  "PinMAME folder shared by all tables",
+                       "default":  "",
+                       "kind":  "folder",
+                       "find":  [
+                                    { "ini":  "%Settings%", "section":  "Plugin.PinMAME", "key":  "PinMAMEPath" }
                                 ]
                    },
                    {
@@ -61,6 +62,7 @@
                        "default":  "",
                        "kind":  "folder",
                        "find":  [
+                                    { "path":  "%PinMame%\\roms" },
                                     { "registry":  "HKCU\\Software\\Freeware\\Visual PinMame\\globals", "value":  "rompath" }
                                 ]
                    },
@@ -70,6 +72,7 @@
                        "default":  "",
                        "kind":  "folder",
                        "find":  [
+                                    { "path":  "%PinMame%\\nvram" },
                                     { "registry":  "HKCU\\Software\\Freeware\\Visual PinMame\\globals", "value":  "nvram_directory" },
                                     { "path":  "%Roms%\\..\\nvram" }
                                 ]
@@ -80,6 +83,7 @@
                        "default":  "",
                        "kind":  "folder",
                        "find":  [
+                                    { "path":  "%PinMame%\\altcolor" },
                                     { "path":  "%Roms%\\..\\altcolor" }
                                 ]
                    }

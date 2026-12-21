@@ -118,16 +118,17 @@ Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Mul
 anything else, choose **Something else**: the program, its arguments, and its entries (just the program, every file
 in a folder, or a list you type).
 
-- **Visual Pinball X** works with tables in folders of their own (as 10.9 keeps them) or all in one folder (as 10.8
-  does). Its program, tables folder and PinMAME's ROM folders are looked up for you; the form says where each was
-  found, and you can point any of them somewhere else. The program is found from PinMAME's folders, from the program
-  Windows opens `.vpx` files with, or from VPX's own log once VPX has run. Only when none of these is there does the
-  form ask you where it is.
+- **Visual Pinball X** is set up for you from version 10.9 on. Tables can be in folders of their own or all in one
+  folder. Its program, tables folder and PinMAME's folders are looked up for you; the form says where each was
+  found, and you can point any of them somewhere else. The program is found from the program Windows opens `.vpx`
+  files with, or from VPX's own log once VPX has run. Only when neither is there does the form ask you where it is.
 - A folder that was found for you is looked for again if it is ever removed or moved. A folder you chose yourself is
   left as you set it.
-- The tables folder is the one VPX itself is set to (Table folders in VPX 10.9's settings), read from VPX's own
-  settings file. Only when that names nothing is the Tables folder next to the program used. If VPX's settings names
-  several folders, the first one is taken. Before you add it, the page says how many tables that folder holds.
+- The tables folder is the one VPX itself is set to (Table folders in VPX's settings), read from VPX's own
+  settings file. If VPX's settings names several folders, the first one is taken. Before you add it, the page says
+  how many tables that folder holds.
+- A PinMAME folder that all tables share is the one VPX is set to (PinMAME Folder in VPX's settings). When VPX names
+  none, the folders of an installed PinMAME are used, as VPX does.
 - If there is a `prefs` folder with a `VPinballX.ini` next to the VPX program, Multiball Launcher reads that one and
   starts VPX with it (`-PrefPath`), so tables start with the same settings. Clear Extra arguments if VPX should use
   its usual settings instead.
