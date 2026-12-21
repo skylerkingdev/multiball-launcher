@@ -59,6 +59,9 @@ public sealed class FieldSource
     public string? IfExists { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Text { get; set; }
+    /// <summary>With Registry, for a file: other names the file may have in the same folder, tried first, in order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Names { get; set; }
 }
 
 /// <summary>A profile's field as it stands on this PC, for the companion: Default is the value found (or the profile's
@@ -388,7 +391,14 @@ public static class ProfileSync
                 try { raw = ReadRegistry(s.Registry, s.Value ?? ""); }
                 catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException or ArgumentException) { raw = null; }
                 foreach (var part in (raw ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    if (Tidy(part) is var path && Here(path)) return (path, "Found on this PC, in the Windows registry");
+                {
+                    // A command ("C:\...\program.exe" -play "%1") names its program.
+                    var path = Tidy(f.Kind == "file" && part.StartsWith('"') && part.IndexOf('"', 1) is > 1 and var end ? part[1..end] : part);
+                    if (f.Kind == "file" && s.Names != null && System.IO.Path.IsPathRooted(path) && System.IO.Path.GetDirectoryName(path) is { } dir)
+                        foreach (var name in s.Names)
+                            if (System.IO.Path.Combine(dir, name) is var other && Here(other)) return (other, "Found on this PC, in the Windows registry");
+                    if (Here(path)) return (path, "Found on this PC, in the Windows registry");
+                }
             }
             else if (!string.IsNullOrWhiteSpace(s.Path))
             {

@@ -181,7 +181,8 @@ As built:
 
 ## 5. VPX without a fixed layout
 
-Nothing in the core code assumes VPX 10.9; the VPX profile does: `C:\vPinball\VisualPinball` defaults and placement
+Nothing in the core code assumes VPX 10.9; the VPX profile did: `C:\vPinball\VisualPinball` defaults (gone since:
+the program and the tables folder are found on the PC, never assumed) and placement
 into `{GameFolder}\pinmame\roms|nvram|altcolor`. File transfer always gives a new table a folder of its own
 (`Setup.cs`), and for a table in a shared folder, as on 10.8, `{GameFolder}` is that shared folder, so a ROM lands in
 `Tables\pinmame\roms`, where nothing looks for it.

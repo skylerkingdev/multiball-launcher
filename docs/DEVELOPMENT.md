@@ -115,7 +115,9 @@ What a profile can say besides how to start the game:
 
 - A field can name where to look for its value, in `"find"`, tried in order before `"default"`. A value counts when
   it is on the PC. The kinds of source:
-  - a registry value: `{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit view;
+  - a registry value: `{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit view.
+    For a file, the value may be a command (`"C:\...\game.exe" -play "%1"`, as Windows keeps for opening a kind of
+    file): its program is taken. `"names"` lists other names the program may have in that folder, tried first;
   - a path made from other fields: `{ "path": "%Program%\\..\\Tables" }`. `%Program:version%` is the version of the
     file that field names, as `10.9`;
   - a value in the game's own settings file: `{ "ini": "%Settings%", "section": "Frontend", "key": "TableFolders" }`.
@@ -125,7 +127,9 @@ What a profile can say besides how to start the game:
     "-PrefPath \"{Folder}\"" }`, for an argument the game needs when its settings are kept in a place of their own.
     `{Path}` is the path that exists, `{Folder}` the folder it is in.
 
-  An existing game keeps the values it has. Only a file or folder field that was not found before is looked for
+  A built-in profile should name no path of its own as a default (Steam's standard folders aside, which are moved to
+  where Steam really is): what is not found stays empty, and the owner fills it in. An existing game keeps the
+  values it has. Only a file or folder field that was not found before is looked for
   again; an empty text field is the owner's choice.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put

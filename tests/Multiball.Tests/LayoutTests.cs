@@ -359,6 +359,48 @@ public class LayoutTests
     // ------------------------------------------------------------------ finding the game
 
     [Fact]
+    public void A_program_is_found_from_the_command_windows_opens_its_files_with()
+    {
+        var names = new List<string> { "game_new.exe", "game.exe" };
+        var p = new Profile
+        {
+            Id = "game",
+            Fields = { new ProfileField { Id = "Program", Kind = "file", Default = "", Find = new() { new() { Registry = @"HKCU\Software\Classes\Game\shell\open\command", Value = "", Names = names } } } },
+        };
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            ProfileSync.ReadRegistry = (key, value) => key.EndsWith(@"\command") && value == "" ? "\"D:\\Pin ball\\game.exe\" -play \"%1\"" : null;
+            var here = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"D:\Pin ball\game.exe" };
+            Assert.Equal(@"D:\Pin ball\game.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
+            // another build of the program in the same folder, named first: that one
+            here.Add(@"D:\Pin ball\game_new.exe");
+            Assert.Equal(@"D:\Pin ball\game_new.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
+            // the program the command names is gone, a build beside it is not
+            here.Remove(@"D:\Pin ball\game.exe");
+            Assert.Equal(@"D:\Pin ball\game_new.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
+            Assert.Equal("", ProfileSync.FieldsFor(p, null, _ => false)["Program"]);
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+
+    [Fact]
+    public void The_vpx_profile_names_no_folder_of_its_own()
+    {
+        // Everything is found on the PC; nothing is assumed to be at a path the profile wrote down.
+        var p = Vpx();
+        Assert.All(p.Fields, f => Assert.Equal("", f.Default));
+        Assert.Equal(new[] { "%Program%" }, p.Detect);
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            ProfileSync.ReadRegistry = (_, _) => null;
+            Assert.False(ProfileSync.Found(p)); // nothing points at a VPX: not found, rather than guessed
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+
+    [Fact]
     public void A_field_is_found_in_the_registry_or_from_another_field_before_its_default()
     {
         var p = new Profile
