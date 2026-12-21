@@ -9,6 +9,27 @@ using static SDL.SDL3;
 
 namespace Multiball.App;
 
+/// <summary>
+/// How the wheel behaves, the same on every PC. These were settings without a control until 0.9.58; what an owner
+/// decides has one (which tables attract mode shows is each game's and playlist's "In attract mode").
+/// </summary>
+static class Fixed
+{
+    /// <summary>Seconds Start or Exit must be held to open the options or the System menu.</summary>
+    public const double HoldSeconds = 0.8;
+    /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
+    public const double ForceCloseSeconds = 3;
+    /// <summary>Idle seconds on the wheel before the wheel and its text fade away to show the playfield.</summary>
+    public const double WheelFadeSeconds = 5;
+    /// <summary>Idle seconds before attract mode, and before a menu left open is closed.</summary>
+    public const int AttractAfterSeconds = 180;
+    public const int AttractSecondsPerGame = 12;
+    /// <summary>How dark attract mode is, 0 (not dimmed) to 255.</summary>
+    public const byte AttractDim = 70;
+    /// <summary>Port of the companion web page on the home network; the next free one when another program has it.</summary>
+    public const int CompanionPort = 8642;
+}
+
 /// <summary>Cabinet settings kept next to the library (settings.json).</summary>
 sealed class AppSettings
 {
@@ -42,23 +63,8 @@ sealed class AppSettings
     /// pinball games do not read media keys and compact keyboards without Scroll Lock still have it (often F12).
     /// </summary>
     public int CaptureVirtualKey { get; set; } = 0xB0;
-    /// <summary>Seconds Start or Exit must be held to open the options or the System menu.</summary>
-    public double HoldSeconds { get; set; } = 0.8;
-    /// <summary>Show frames per second in the playfield's corner (for checking performance).</summary>
-    public bool ShowFps { get; set; }
-    /// <summary>Seconds Exit must be held during a game to end it at once.</summary>
-    public double ForceCloseSeconds { get; set; } = 3;
-    /// <summary>Idle seconds on the wheel before the wheel and its text fade away to show the playfield; 0 = never.</summary>
-    public double WheelFadeSeconds { get; set; } = 5;
-    /// <summary>Idle seconds before attract mode; 0 = never.</summary>
-    public int AttractAfterSeconds { get; set; } = 180;
-    public int AttractSecondsPerGame { get; set; } = 12;
-    /// <summary>How dark attract mode is, 0 (not dimmed) to 230.</summary>
-    public int AttractDim { get; set; } = 70;
     /// <summary>Restart and shut down in the System menu really do it.</summary>
     public bool PowerActions { get; set; } = true;
-    /// <summary>Port of the companion web page on the home network; 0 turns the companion off.</summary>
-    public int CompanionPort { get; set; } = 8642;
     /// <summary>"stable" (a release installs once it has been out 48 hours), "early" (at once) or "off".</summary>
     public string UpdateRing { get; set; } = "stable";
     /// <summary>Where releases are listed: the project's GitHub Releases, or a folder (tests).</summary>
@@ -136,6 +142,8 @@ unsafe static partial class Program
     static readonly List<Menu> _menus = new();
 
     static bool _hidden, _quit, _noPower, _modeFromShortcut;
+    /// <summary>Frames per second in the playfield's corner (--fps, for checking performance).</summary>
+    static bool _showFps;
     static int _exitCode;
     static string? _toast;
     static double _toastAt, _letterAt;
@@ -195,6 +203,7 @@ unsafe static partial class Program
         else if (args.Contains("--cabinet")) _settings.Desktop = false;
         if (_modeFromShortcut) { _settings.ModeChosen = true; AppSettingsStore.Save(_folder, _settings); }
         _noPower = args.Contains("--no-power") || !_settings.PowerActions;
+        _showFps = args.Contains("--fps");
         Updater.Init(_folder, _settings);
         ProfileUpdates.Init(_folder, _settings);
         int ti = Array.IndexOf(args, "--test");
@@ -233,7 +242,7 @@ unsafe static partial class Program
             AppSettingsStore.Save(_folder, _settings);
             Log.Info("controls: brought up to date (arrows and d-pad up/down move in menus, Menu button, bumpers are the magna saves)");
         }
-        _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = _settings.HoldSeconds };
+        _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = Fixed.HoldSeconds };
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
         _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
         StartCompanion();
@@ -908,11 +917,11 @@ unsafe static partial class Program
     {
         if (_view == View.Attract)
         {
-            if (Now - _attractAt >= _settings.AttractSecondsPerGame) NextAttractGame();
+            if (Now - _attractAt >= Fixed.AttractSecondsPerGame) NextAttractGame();
             return;
         }
-        if (_settings.AttractAfterSeconds <= 0 || _games.Count == 0 || _batch != null) return;
-        if (Now - _input.LastInput < _settings.AttractAfterSeconds) return;
+        if (_games.Count == 0 || _batch != null) return;
+        if (Now - _input.LastInput < Fixed.AttractAfterSeconds) return;
         if (_menus.Count > 0)
         {
             // The pairing screen says how long its code works, and nobody touches the cabinet while pairing: it stays
@@ -920,7 +929,7 @@ unsafe static partial class Program
             if (_pairMenu != null && _menus.Contains(_pairMenu) && _companion?.Pairing.CurrentCode != null) return;
             // A menu left open on an unattended cabinet (a picture run's summary, say) is a still picture for hours:
             // TVs dim it or start their own screensaver, and it can burn in. Close it as Exit would.
-            Log.Info($"closing the {_menus[^1].Title} menu after {_settings.AttractAfterSeconds} s without input");
+            Log.Info($"closing the {_menus[^1].Title} menu after {Fixed.AttractAfterSeconds} s without input");
             if (_pairMenu != null) { _companion?.Pairing.CancelCode(); _pairMenu = null; }
             _menus.Clear();
         }
@@ -1148,7 +1157,7 @@ unsafe static partial class Program
                 _launcher.RequestClose();
                 if (_batch != null) StopBatch("Exit held on a gamepad during a table");
             }
-            else if (_padExitFired && _padExitHeld.Elapsed.TotalSeconds >= PadExitHoldSeconds + _settings.ForceCloseSeconds)
+            else if (_padExitFired && _padExitHeld.Elapsed.TotalSeconds >= PadExitHoldSeconds + Fixed.ForceCloseSeconds)
             {
                 _launcher.ForceClose($"gamepad {PadExitName()} held");
                 _padExitHeld.Reset();
@@ -1178,9 +1187,9 @@ unsafe static partial class Program
         }
         _captureKeyWasDown = cap;
         _gameExitWasDown = down;
-        if (active && _exitFired && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > needed + _settings.ForceCloseSeconds)
+        if (active && _exitFired && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > needed + Fixed.ForceCloseSeconds)
         {
-            _launcher.ForceClose($"Exit held {_settings.ForceCloseSeconds} s");
+            _launcher.ForceClose($"Exit held {Fixed.ForceCloseSeconds} s");
             _gameExitHeld.Reset();
         }
     }

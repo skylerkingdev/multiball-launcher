@@ -364,4 +364,58 @@ public class RescanTests
         foreach (var g in games) AssertKept(lib, g, Path.Combine(moved, places[g]));
         Assert.Equal(3, lib.Stats.Games.Count);
     }
+
+    // ------------------------------------------------------------------ a new PC
+
+    [Fact]
+    public void A_data_folder_copied_to_a_new_pc_keeps_plays_and_pictures_once_the_game_is_pointed_at_its_tables()
+    {
+        using var oldPc = new TempDir();
+        using var newPc = new TempDir();
+        oldPc.File(@"Tables\SS\AC-DC\AC-DC.vpx");
+        oldPc.File(@"Tables\Whirlwind (Williams 1990).vpx");
+        var tables = Path.Combine(oldPc.Path, "Tables");
+        var was = new DataFolder(Path.Combine(oldPc.Path, "Multiball"));
+        var lib = was.Load();
+        var made = Make(tables).Data;
+        lib.Data.Recipes["vpx"] = made.Recipes["vpx"];
+        lib.Data.Lists.Add(made.Lists[0]);
+        lib.Scan();
+        foreach (var g in lib.Data.Games)
+        {
+            Play(lib, g);
+            Directory.CreateDirectory(lib.CaptureDir(g)!);
+            File.WriteAllText(lib.CapturePath(g, "Playfield")!, g.Name);
+        }
+        var places = lib.Data.Games.ToDictionary(g => g.Name, g => Path.GetRelativePath(tables, g.File!));
+        was.Save(lib);
+
+        // The new PC: the data folder copied as it is, the tables copied to another place.
+        var data = Path.Combine(newPc.Path, "Multiball");
+        var here = Path.Combine(newPc.Path, "Pinball", "Tables");
+        foreach (var (from, to) in new[] { (was.Root, data), (tables, here) })
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var copy = Path.Combine(to, Path.GetRelativePath(from, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(f, copy);
+            }
+        Directory.Delete(oldPc.Path, true);
+
+        var now = new DataFolder(data);
+        var moved = now.Load();
+        // Until the game is pointed at its tables nothing is lost: the old place cannot be reached.
+        Assert.False(Rescan(moved).Any);
+        Assert.All(moved.Data.Games, g => Assert.False(g.Missing));
+
+        moved.Data.Lists[0].Sources[0].Folder = here; // Games > How it starts, in the companion
+        var changes = Rescan(moved);
+        Assert.Equal((0, 0, 2), (changes.Added, changes.Missing, changes.Moved.Count));
+        foreach (var g in moved.Data.Games)
+        {
+            AssertKept(moved, g, Path.Combine(here, places[g.Name]));
+            Assert.Equal(g.Name, File.ReadAllText(moved.CapturePath(g, "Playfield")!)); // its pictures came along
+        }
+        Assert.Equal(2, moved.Stats.Games.Count);
+    }
 }

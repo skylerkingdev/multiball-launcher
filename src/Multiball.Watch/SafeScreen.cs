@@ -4,6 +4,35 @@ namespace Multiball.Watch;
 
 enum SafeChoice { TryAgain, RestartPc, Desktop, Stopped }
 
+/// <summary>The keys of the wheel's buttons, from its settings: the ones it starts with when they cannot be read.</summary>
+sealed record WheelKeys(HashSet<string> Previous, HashSet<string> Next, HashSet<string> Choose)
+{
+    public static WheelKeys Load() => Read(Path.Combine(Multiball.Core.DataFolder.DefaultRoot(), "settings.json"));
+
+    internal static WheelKeys Read(string settingsFile)
+    {
+        var keys = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Left"] = new() { "Left Shift" }, ["Right"] = new() { "Right Shift" }, ["PrevPage"] = new() { "Left Ctrl" },
+            ["NextPage"] = new() { "Right Ctrl" }, ["Start"] = new() { "1" },
+        };
+        try
+        {
+            if (File.Exists(settingsFile))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settingsFile));
+                if (doc.RootElement.TryGetProperty("keys", out var k) && k.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    foreach (var button in k.EnumerateObject())
+                        keys[button.Name] = button.Value.EnumerateArray().Select(v => v.GetString() ?? "").ToList();
+            }
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        HashSet<string> Of(params string[] buttons) =>
+            new(buttons.SelectMany(b => keys.TryGetValue(b, out var v) ? v : new()), StringComparer.OrdinalIgnoreCase);
+        return new(Of("Left", "Up", "PrevPage"), Of("Right", "Down", "NextPage"), Of("Start"));
+    }
+}
+
 /// <summary>
 /// Shown instead of restarting forever: a plain full-screen window on the backglass with four choices, usable with
 /// the cabinet buttons (flippers move, Start chooses) as well as mouse and keyboard.
@@ -78,24 +107,50 @@ sealed class SafeScreen : Form
         catch (Exception e) { _status.Text = $"The report could not be written: {e.Message}"; }
     }
 
-    // Cabinet buttons: flippers (Shift) and magna saves (Ctrl) move, Start (1) or Enter chooses.
+    // The keyboard's arrows, Tab, Enter and Space always work; so do the keys the owner gave the wheel's buttons
+    // (the cabinet's flippers and Start, whatever they are wired to).
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         int i = _buttons.FindIndex(b => b.Focused);
-        switch (keyData & Keys.KeyCode)
+        var key = keyData & Keys.KeyCode;
+        var name = NameOf(key, (long)msg.LParam);
+        if (key is Keys.Up or Keys.Left || _keys.Previous.Contains(name))
+            _buttons[(i - 1 + _buttons.Count) % _buttons.Count].Focus();
+        else if (key is Keys.Down or Keys.Right or Keys.Tab || _keys.Next.Contains(name))
+            _buttons[(i + 1) % _buttons.Count].Focus();
+        else if (key is Keys.Enter or Keys.Space || _keys.Choose.Contains(name))
         {
-            case Keys.ShiftKey or Keys.LShiftKey or Keys.Up or Keys.Left when (keyData & Keys.KeyCode) != Keys.ShiftKey || IsLeft(msg):
-                _buttons[(i - 1 + _buttons.Count) % _buttons.Count].Focus(); return true;
-            case Keys.ShiftKey or Keys.RShiftKey or Keys.Down or Keys.Right or Keys.Tab:
-                _buttons[(i + 1) % _buttons.Count].Focus(); return true;
-            case Keys.D1 or Keys.Enter or Keys.Space:
-                if (i >= 0) _buttons[i].PerformClick(); return true;
+            if (i >= 0) _buttons[i].PerformClick();
         }
-        return base.ProcessCmdKey(ref msg, keyData);
+        else return base.ProcessCmdKey(ref msg, keyData);
+        return true;
     }
 
-    // WM_KEYDOWN for Shift carries the scan code in bits 16-23: 0x2A is the left Shift, 0x36 the right one.
-    static bool IsLeft(Message msg) => (((long)msg.LParam >> 16) & 0xFF) == 0x2A;
+    readonly WheelKeys _keys = WheelKeys.Load();
+
+    /// <summary>
+    /// A pressed key by the name the wheel's settings use for it ("Left Shift", "1", "Return", "Keypad 4"). The key
+    /// message tells left from right: the scan code (bits 16-23) for Shift, the extended bit (24) for Ctrl and Alt.
+    /// </summary>
+    internal static string NameOf(Keys key, long lParam)
+    {
+        bool extended = ((lParam >> 24) & 1) == 1;
+        return key switch
+        {
+            Keys.ShiftKey => ((lParam >> 16) & 0xFF) == 0x36 ? "Right Shift" : "Left Shift",
+            Keys.LShiftKey => "Left Shift",
+            Keys.RShiftKey => "Right Shift",
+            Keys.ControlKey => extended ? "Right Ctrl" : "Left Ctrl",
+            Keys.Menu => extended ? "Right Alt" : "Left Alt",
+            Keys.Enter => "Return",
+            Keys.Back => "Backspace",
+            Keys.Prior => "PageUp",
+            Keys.Next => "PageDown",
+            >= Keys.D0 and <= Keys.D9 => ((char)('0' + (key - Keys.D0))).ToString(),
+            >= Keys.NumPad0 and <= Keys.NumPad9 => "Keypad " + (key - Keys.NumPad0),
+            _ => key.ToString(), // letters, F keys, Space, Escape, Tab, Home, End, Insert, Delete and the arrows have the same name
+        };
+    }
 
     public static SafeChoice Show(string reason, WaitHandle stop)
     {

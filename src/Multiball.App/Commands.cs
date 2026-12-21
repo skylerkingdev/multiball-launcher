@@ -45,7 +45,7 @@ static class Commands
 
     static int Usage()
     {
-        Console.WriteLine("multiball [--desktop] [--no-power]       run the frontend");
+        Console.WriteLine("multiball [--desktop] [--no-power] [--fps]  run the frontend");
         Console.WriteLine("multiball install [--mode cabinet|desktop] [--no-autostart] [--no-desktop-icon] [--no-start]");
         Console.WriteLine("multiball uninstall | status | health | report");
         return 1;
@@ -257,7 +257,7 @@ static class Commands
         var settings = AppSettingsStore.Load(f);
         CreateShortcut(MenuShortcut, watch, "Multiball Launcher in cabinet mode: full screen on the cabinet's screens", "--cabinet");
         CreateShortcut(MenuDesktopShortcut, watch, "Multiball Launcher in desktop mode: the wheel in a window", "--desktop");
-        CreateCompanionLink(CompanionShortcut, settings.CompanionPort, Path.Combine(CurrentDir(f), "multiball.exe"));
+        CreateCompanionLink(CompanionShortcut, Fixed.CompanionPort, Path.Combine(CurrentDir(f), "multiball.exe"));
         // The desktop icon opens it the way it was last used (no mode of its own); starting with Windows is for a
         // cabinet, so that one is cabinet mode.
         if (desktopIcon == true || (desktopIcon == null && File.Exists(DesktopShortcut))) CreateShortcut(DesktopShortcut, watch, "Start Multiball Launcher");

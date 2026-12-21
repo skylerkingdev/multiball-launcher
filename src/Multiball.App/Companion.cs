@@ -31,12 +31,12 @@ unsafe static partial class Program
     {
         try { _seenProblems = File.Exists(SeenPath) ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(SeenPath)) ?? new() : new(); }
         catch (Exception e) when (e is JsonException or IOException) { _seenProblems = new(); }
-        if (_settings.CompanionPort <= 0) { Log.Info("companion turned off in the settings"); return; }
+
         Health.ClearNotes("Companion");
         // Its port taken by another program: the next free one of the nine after it, said in Problems (bookmarks and
         // the Start menu link use the usual port).
         string? firstError = null;
-        for (int port = _settings.CompanionPort; port < _settings.CompanionPort + 10 && port <= 65535; port++)
+        for (int port = Fixed.CompanionPort; port < Fixed.CompanionPort + 10 && port <= 65535; port++)
         {
             try
             {
@@ -44,8 +44,8 @@ unsafe static partial class Program
                 _companion = CompanionServer.Start(port, new Backend(), pairing, new LiveHub(), _uploads).GetAwaiter().GetResult();
                 _companionPort = port;
                 Log.Info($"companion: {CompanionAddress()} ({pairing.Devices().Count} paired devices)");
-                if (port != _settings.CompanionPort)
-                    Health.Note("Companion", $"Port {_settings.CompanionPort} is used by another program, so the companion is at {CompanionAddress()} for now. Close that program and restart Multiball Launcher to get the usual address back.");
+                if (port != Fixed.CompanionPort)
+                    Health.Note("Companion", $"Port {Fixed.CompanionPort} is used by another program, so the companion is at {CompanionAddress()} for now. Close that program and restart Multiball Launcher to get the usual address back.");
                 return;
             }
             catch (Exception e)
@@ -70,7 +70,7 @@ unsafe static partial class Program
     }
 
     /// <summary>The address to type on a phone: this PC's address on the home network.</summary>
-    static string CompanionAddress() => $"http://{LocalAddress() ?? Environment.MachineName}:{(_companionPort > 0 ? _companionPort : _settings.CompanionPort)}";
+    static string CompanionAddress() => $"http://{LocalAddress() ?? Environment.MachineName}:{(_companionPort > 0 ? _companionPort : Fixed.CompanionPort)}";
 
     static string? _localAddress;
     static double _localAddressAt = double.NegativeInfinity;
@@ -538,7 +538,7 @@ unsafe static partial class Program
             return null;
         });
 
-        public Task<string> WriteReport() => Task.Run(() => Report.Write(_folder));
+        public Task<string> WriteReport() => Task.Run(() => Report.Write(_folder, desktopCopy: false));
 
         public Task<string?> Action(string name) => _main.Run(() => DoAction(name));
 

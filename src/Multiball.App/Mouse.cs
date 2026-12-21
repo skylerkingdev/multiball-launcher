@@ -76,7 +76,7 @@ static partial class Program
     static void OpenCompanionHere()
     {
         var code = _companion?.Pairing is { } p ? p.CurrentCode?.Code ?? p.NewCode() : null;
-        var url = $"http://localhost:{(_companionPort > 0 ? _companionPort : _settings.CompanionPort)}/";
+        var url = $"http://localhost:{(_companionPort > 0 ? _companionPort : Fixed.CompanionPort)}/";
         try
         {
             Process.Start(new ProcessStartInfo(code != null ? $"{url}#pair={code}" : url) { UseShellExecute = true })?.Dispose();
@@ -150,12 +150,12 @@ static partial class Program
     static void TickMouse()
     {
         if (!MouseActive) { _leftDownAt = _rightDownAt = double.NaN; _pressed = null; return; }
-        if (!double.IsNaN(_leftDownAt) && !_leftHeld && Now - _leftDownAt >= _settings.HoldSeconds)
+        if (!double.IsNaN(_leftDownAt) && !_leftHeld && Now - _leftDownAt >= Fixed.HoldSeconds)
         {
             _leftHeld = true;
             _pressed?.Hold?.Invoke();
         }
-        if (!double.IsNaN(_rightDownAt) && !_rightHeld && Now - _rightDownAt >= _settings.HoldSeconds)
+        if (!double.IsNaN(_rightDownAt) && !_rightHeld && Now - _rightDownAt >= Fixed.HoldSeconds)
         {
             _rightHeld = true;
             _input.Inject(Act.Exit, Gesture.Hold, Now);

@@ -35,7 +35,7 @@ publish\multiball\multiball.exe install --mode desktop    # install from the bui
 
 Other commands: `multiball status`, `health`, `report`, `uninstall` (keeps the data). `install` also takes
 `--mode cabinet|desktop`, `--no-autostart`, `--no-desktop-icon` and `--no-start`. The wheel takes `--desktop`,
-`--cabinet`, `--no-power` and `--test "<table>"` (start, close and return, then exit).
+`--cabinet`, `--no-power`, `--fps` and `--test "<table>"` (start, close and return, then exit).
 
 ## How updates work
 
@@ -140,7 +140,10 @@ What a profile can say besides how to start the game:
   was found (not filled in by the owner) when that file or folder is gone: it takes what is found now, or becomes
   empty, and the placement rules that used it go with it. Two exceptions: what the game is started with keeps its
   old value when nothing is found (the health check then names it), and the tables folder is never changed. A drive
-  that is not connected does not count as gone. An empty text field is the owner's choice; a text that was found
+  that is not connected does not count as gone. A found value also follows its `"find"` sources while the old place
+  is still there (a newer version of the game with its settings in another folder): when they name another place
+  that exists, the value moves to it. The default alone never moves a value, and the same place written another way
+  (`/` for `\`, letter case) is the same value. An empty text field is the owner's choice; a text that was found
   (`-PrefPath` for a prefs folder next to the program) is found again when one of those values changed.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put

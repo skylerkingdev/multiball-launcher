@@ -90,7 +90,7 @@ static partial class Program
             s.Fill(w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f, Accent.Red, Accent.Green, Accent.Blue, 230);
             Text(s, $"! {_problemCount}", h * 0.02f, SKColors.White, w - r * 3.2f, h * 0.012f, r * 2.8f, r * 1.3f);
         }
-        if (_settings.ShowFps) Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
+        if (_showFps) Text(s, $"{_fps:0} fps", h * 0.009f, new SKColor(90, 90, 90), w * 0.01f, h * 0.005f, w * 0.2f, h * 0.015f, align: 0);
     }
 
     /// <summary>
@@ -99,8 +99,8 @@ static partial class Program
     /// </summary>
     static float WheelShown()
     {
-        if (_settings.WheelFadeSeconds <= 0 || _menus.Count > 0) return 1;
-        double idle = Now - Math.Max(_input.LastInput, _hintsAt) - _settings.WheelFadeSeconds;
+        if (_menus.Count > 0) return 1;
+        double idle = Now - Math.Max(_input.LastInput, _hintsAt) - Fixed.WheelFadeSeconds;
         return (float)Math.Clamp(1 - idle, 0, 1);
     }
 
@@ -277,7 +277,7 @@ static partial class Program
             s.Draw(prev, 0, 0, w, h, cover: true);
         if (_attractGame != null && MediaOrCard(s, _attractGame, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } cur)
             s.Draw(cur, 0, 0, w, h, cover: true, alpha: (byte)(255 * fade));
-        s.Fill(0, 0, w, h, 0, 0, 0, (byte)Math.Clamp(_settings.AttractDim, 0, 230));
+        s.Fill(0, 0, w, h, 0, 0, 0, Fixed.AttractDim);
         // Nothing on top: just each game's playfield, fading from one to the next.
     }
 

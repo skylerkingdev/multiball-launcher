@@ -204,13 +204,12 @@ static partial class Program
         var renamed = new List<string>();
         if (replaceTable && mainDest != null)
         {
-            var oldBase = Path.GetFileNameWithoutExtension(oldTable!);
             var newBase = Path.GetFileNameWithoutExtension(mainDest);
             var dir = Path.GetDirectoryName(oldTable!)!;
-            foreach (var ext in SidecarExtensions)
+            // The table's own files beside it, named like it whatever their kind, go with a renamed table file.
+            foreach (var from in Placement.NamedLike(oldTable!).Where(f => !string.Equals(f, oldTable, StringComparison.OrdinalIgnoreCase)))
             {
-                var from = Path.Combine(dir, oldBase + ext);
-                var to = Path.Combine(dir, newBase + ext);
+                var to = Path.Combine(dir, newBase + Path.GetExtension(from));
                 if (File.Exists(from) && !File.Exists(to) && !moves.Any(m => string.Equals(m.Item2, to, StringComparison.OrdinalIgnoreCase)))
                     renamed.Add(Path.GetFileName(from));
             }
@@ -229,8 +228,6 @@ static partial class Program
         return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null, NewPictures = newPictures };
     }
 
-    /// <summary>A table's own files beside it, named like it: they go with a renamed table file.</summary>
-    static readonly string[] SidecarExtensions = { ".directb2s", ".ini", ".vbs", ".pov", ".txt", ".pdf" };
 
     static async Task<PlanDto> PlanAsync(PlanRequest r)
     {

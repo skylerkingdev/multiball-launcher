@@ -1050,6 +1050,12 @@ const setupActions = {
   },
   restoreArchive: t => confirmDialog('Put these files back?', 'Whatever is at those places now is archived first.', 'Put back',
     () => attempt(() => api('POST', `/api/archive/${encodeURIComponent(t.dataset.id)}/restore`), 'Put back')),
+  emptyArchive: () => confirmDialog(`Delete all ${S.archive.length} archive entries for good?`, `${size(S.archive.reduce((n, e) => n + e.size, 0))} of replaced and removed files are deleted from the cabinet and cannot be brought back.`, 'Delete for good',
+    async () => {
+      for (const e of [...S.archive]) if (!await attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(e.id)}`))) break;
+      await load('archive');
+      return true;
+    }, true),
   deleteArchive: t => confirmDialog('Delete for good?', 'These files are deleted from the cabinet and cannot be brought back.', 'Delete for good',
     () => attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(t.dataset.id)}`), 'Deleted'), true),
   deleteRule: t => attempt(() => api('DELETE', `/api/lists/${encodeURIComponent(t.dataset.list)}/rules/${t.dataset.i}`), 'Rule removed'),
@@ -1111,7 +1117,8 @@ function archiveHtml() {
   const a = S.archive;
   if (!a) { load('archive').then(() => S.tab === 'cabinet' && render()).catch(() => {}); return '<p class="muted small">Loading…</p>'; }
   if (!a.length) return '<p class="muted small">Empty. Files that are replaced or removed are kept here until you delete them.</p>';
-  return a.map(e => `
+  return `<div class="row" style="padding-bottom:8px"><div class="grow muted small">${a.length} entr${a.length === 1 ? 'y' : 'ies'}, ${size(a.reduce((n, e) => n + e.size, 0))}. Nothing here is deleted until you do it.</div>
+      <button class="btn small danger" data-action="emptyArchive">Empty the archive</button></div>` + a.map(e => `
     <div class="row" style="padding:8px 0;border-top:1px solid var(--line)">
       <div class="grow"><div class="title">${esc(e.reason)}</div>
       <div class="muted small">${new Date(e.at).toLocaleString()} · ${e.files.length} file(s), ${size(e.size)}</div>

@@ -574,13 +574,14 @@ public static class ProfileSync
     /// were not found before. A value that was found (not filled in by the owner) and whose file or folder is gone is
     /// looked for again too, and is dropped if it is nowhere: except what the game is started with, which stays so
     /// that the health check can name it, and where the tables are, which is the owner's to change. A drive that is
-    /// not there now (unplugged, a share that is off) is not taken for a folder that is gone.
+    /// not there now (unplugged, a share that is off) is not taken for a folder that is gone. A found value also
+    /// follows its sources when they name another place that is there.
     /// Returns the labels of the fields that got a value, and whether anything else changed.
     /// </summary>
     static (List<string> Found, bool Changed) FindFields(GameList list, Profile p, Func<string, bool>? exists = null)
     {
         bool changed = false;
-        static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        static bool Same(string? a, string? b) => SamePlace(a, b);
         bool Has(ProfileField f) => list.ProfileFound!.Contains(f.Id, StringComparer.OrdinalIgnoreCase);
         bool IsPath(ProfileField f) => f.Kind is "file" or "folder" && f.Find is { Count: > 0 };
         bool IsText(ProfileField f) => f.Kind == "text" && f.Find is { Count: > 0 };
@@ -616,8 +617,21 @@ public static class ProfileSync
             if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
             changed = true;
         }
+        // A found value follows its source: where the game says it is today comes before where it was (a new
+        // version's settings folder, say), also while the old place is still there.
+        bool followed = false;
+        foreach (var f in p.Fields.Where(f => IsPath(f) && Has(f) && !gone.Contains(f)))
+        {
+            if (!list.ProfileFields.TryGetValue(f.Id, out var old) || string.IsNullOrWhiteSpace(old)) continue;
+            if (p.List.Sources.Any(s => s.Folder.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))) continue;
+            known.Remove(f.Id);
+            var v = Find(p, f, known, exists, new() { f.Id }, null)?.Value;
+            if (string.IsNullOrWhiteSpace(v) || Same(v, old)) { known[f.Id] = old; continue; }
+            list.ProfileFields[f.Id] = known[f.Id] = v;
+            changed = followed = true;
+        }
         // A text that was found from where those were (an argument naming a folder next to the program) goes with them.
-        if (changed && gone.Count > 0)
+        if ((changed && gone.Count > 0) || followed)
             foreach (var f in p.Fields.Where(f => IsText(f) && Has(f)))
             {
                 known.Remove(f.Id);
@@ -642,12 +656,25 @@ public static class ProfileSync
         return (found, changed);
     }
 
+    /// <summary>The same value, or the same file or folder written another way (letter case, / for \, a \ at the end).</summary>
+    static bool SamePlace(string? a, string? b)
+    {
+        static string Plain(string? s)
+        {
+            s = (s ?? "").Trim();
+            try { if (s.Length > 0 && System.IO.Path.IsPathRooted(s)) s = System.IO.Path.GetFullPath(s).TrimEnd('\\'); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+            return s;
+        }
+        return string.Equals(Plain(a), Plain(b), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Notes which of a new list's values are the ones found on this PC (the owner did not fill in another).</summary>
     static void NoteFound(GameList list, Profile p)
     {
         var today = FieldsFor(p, null);
         list.ProfileFound = p.Fields.Where(f => f.Find is { Count: > 0 } && list.ProfileFields.TryGetValue(f.Id, out var v)
-            && !string.IsNullOrWhiteSpace(v) && string.Equals(v, today[f.Id], StringComparison.OrdinalIgnoreCase)).Select(f => f.Id).ToList();
+            && !string.IsNullOrWhiteSpace(v) && SamePlace(v, today[f.Id])).Select(f => f.Id).ToList();
     }
 
     /// <summary>

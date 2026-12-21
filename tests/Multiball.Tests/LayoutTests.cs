@@ -3,7 +3,7 @@ using Multiball.Core;
 
 namespace Multiball.Tests;
 
-/// <summary>Tests never read a game's real log on the PC they run on (a VPX installed here would be "found").</summary>
+/// <summary>Tests never read a game's real log or the real registry of the PC they run on (a VPX or a Steam installed here would be "found").</summary>
 static class NoRealLogs
 {
     public static Func<string, string, string?> Real = null!;
@@ -13,7 +13,11 @@ static class NoRealLogs
     {
         Real = ProfileSync.ReadLog;
         ProfileSync.ReadLog = (_, _) => null;
+        RealRegistry = ProfileSync.ReadRegistry;
+        ProfileSync.ReadRegistry = (_, _) => null;
     }
+
+    public static Func<string, string, string?> RealRegistry = null!;
 }
 
 // VPX without a fixed layout, and profiles that find their game: placement rules with a condition, tables in folders
@@ -429,9 +433,10 @@ public class LayoutTests
             Assert.Equal(other, lib.Recipes[list.Recipe].Target);
 
             // a drive that is not there is not a folder that is gone
-            list.ProfileFields["Roms"] = @"Q:\not plugged in\roms";
+            list.ProfileFields["Roms"] = where = @"Q:\not plugged in\roms";
             ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
             Assert.Equal(@"Q:\not plugged in\roms", list.ProfileFields["Roms"]);
+            where = roms;
             // the tables folder is the owner's to change
             Directory.Delete(tables);
             ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
@@ -703,6 +708,63 @@ public class LayoutTests
             Assert.Equal(2, lib.Lists.Count);
             Assert.NotEqual(lib.Lists[0].Recipe, lib.Lists[1].Recipe);
         }
+    }
+
+    [Fact]
+    public void Steam_is_found_where_windows_says_it_is_and_followed_when_it_moves()
+    {
+        using var t = new TempDir();
+        var steam = t.File(@"Steam\steam.exe");
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            // Steam writes its path in lower case with forward slashes
+            string says = steam.ToLowerInvariant().Replace('\\', '/');
+            ProfileSync.ReadRegistry = (key, value) => key == @"HKCU\Software\Valve\Steam" && value == "SteamExe" ? says : null;
+            var p = Shipped().Get("pinball-fx")!;
+            // a game from before Steam was looked up: its value is the same place written another way, so it counts as found
+            var lib = new LibraryData();
+            var list = ProfileSync.Create(lib, p, new Dictionary<string, string> { ["Steam"] = steam });
+            list.ProfileFound = null;
+            ProfileSync.Sync(lib, list, p, DateTime.UtcNow);
+            Assert.Contains("Steam", list.ProfileFound!);
+            Assert.Equal(steam, list.ProfileFields["Steam"]);
+            Assert.False(ProfileSync.Sync(lib, list, p, DateTime.UtcNow).Any);
+
+            // Steam is installed again somewhere else: the game is started with the one that is there
+            var moved = t.File(@"Games\Steam\steam.exe");
+            File.Delete(steam);
+            says = moved;
+            Assert.True(ProfileSync.Sync(lib, list, p, DateTime.UtcNow).RecipeUpdated);
+            Assert.Equal(moved, lib.Recipes[list.Recipe].Target);
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+
+    [Fact]
+    public void A_found_value_follows_its_source_while_the_old_place_is_still_there()
+    {
+        using var pc = new FakePc();
+        var tables = pc.Folder("Tables");
+        var oldMame = pc.Folder("Old", "pinmame"); pc.Folder("Old", "pinmame", "roms");
+        var newMame = pc.Folder("New", "pinmame"); pc.Folder("New", "pinmame", "roms");
+        var mine = pc.Folder("Mine", "nvram");
+        // VPX as it was: its settings next to the program
+        var oldIni = pc.Settings(tables, oldMame, Path.Combine(pc.Dir.Path, "VPX"));
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), new Dictionary<string, string> { ["Nvram"] = mine });
+        Assert.Equal((oldIni, Path.Combine(oldMame, "roms")), (list.ProfileFields["Settings"], list.ProfileFields["Roms"]));
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+
+        // A newer VPX keeps its settings in a folder of its version, and names another PinMAME folder; the old file stays.
+        var newIni = pc.Settings(pc.Folder("Other tables"), newMame);
+        var r = ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        Assert.True(r.FieldsChanged && r.PlacementUpdated);
+        Assert.Equal((newIni, newMame, Path.Combine(newMame, "roms")), (list.ProfileFields["Settings"], list.ProfileFields["PinMame"], list.ProfileFields["Roms"]));
+        Assert.Contains(list.Placement, x => x.Pattern == "*.zip" && x.Target == Path.Combine(newMame, "roms"));
+        Assert.Equal(mine, list.ProfileFields["Nvram"]);          // the owner's own stays
+        Assert.Equal(tables, list.ProfileFields["Tables"]);       // and so does where the tables are
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
     }
 
     [Fact]

@@ -45,7 +45,7 @@ static class Health
         var r = new HealthResult();
         lock (Notes) r.Items.AddRange(Notes);
         r.Items.AddRange(screens ?? ScreenCheck.Check(settings, repair: false).Items);
-        if (settings.CompanionPort > 0 && Environment.ProcessPath is { } exe && Updater.Installed)
+        if (Environment.ProcessPath is { } exe && Updater.Installed)
             r.Items.Add(Firewall.Check(exe) switch
             {
                 Firewall.State.Blocked => new("Companion", HealthStatus.NeedsUser,
@@ -82,10 +82,19 @@ static class Health
         foreach (var d in drives)
         {
             var free = SystemInfo.FreeSpace(d!);
-            if (free is { } f)
-                r.Items.Add(f < 2L << 30
-                    ? new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free: make room on it, or pictures, the archive and updates can fail")
-                    : new("Disk", HealthStatus.Ok, $"{d} {f / (1L << 30)} GB free"));
+            if (free is not { } f) continue;
+            if (f >= 2L << 30) { r.Items.Add(new("Disk", HealthStatus.Ok, $"{d} {f / (1L << 30)} GB free")); continue; }
+            // The archive is the one thing of Multiball's that grows and that only the owner may empty.
+            long archive = 0;
+            var kept = Path.Combine(DataFolder.DefaultRoot(), "archive");
+            try
+            {
+                if (string.Equals(Path.GetPathRoot(kept), d, StringComparison.OrdinalIgnoreCase) && Directory.Exists(kept))
+                    archive = new DirectoryInfo(kept).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            r.Items.Add(new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free: make room on it, or pictures, the archive and updates can fail."
+                + (archive >= 100L << 20 ? $" The archive of replaced and removed files holds {archive / (1 << 20)} MB: look through it and empty it in the companion (Cabinet > Archive > Empty the archive)" : "")));
         }
 
         if (Updater.LastCheckUtc is { } checkedAt && DateTime.UtcNow - checkedAt > TimeSpan.FromDays(30))

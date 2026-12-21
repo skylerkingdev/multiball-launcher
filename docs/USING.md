@@ -156,6 +156,7 @@ To update a table, open it and use **Add files** with the new version:
 - **Keep the old table too** adds the new version as a separate table instead.
 
 Nothing is deleted outright: replaced and removed files go to the archive (Cabinet → Archive) and can be put back.
+The archive only gets smaller when you delete from it or empty it there.
 Removing a table takes its whole folder only when nothing else is in it: no other table and no playlist file. In a
 folder it shares, only the files named exactly like the table go.
 
@@ -198,6 +199,10 @@ Windows. Desktop mode is a window. Both can restart or shut down the PC from the
 Everything is in `%LOCALAPPDATA%\Multiball`: the program in `app\`, table pictures in `captures\`, the archive in
 `archive\`, logs in `logs\`, and the library and settings beside them. Uninstalling (Settings → Apps) removes `app\`
 and the shortcuts and says where the rest is. A new install picks it up; delete the folder to remove it too.
+
+To move to a new PC, copy that folder to the same place there (without `app\`) and install Multiball Launcher. If
+the tables are in another folder on the new PC, set it in the companion (Games → the game → How it starts). Tables
+are matched by file name, so plays, favorites, playlists and pictures stay with them.
 
 ## When something goes wrong
 

@@ -10,17 +10,23 @@ namespace Multiball.App;
 /// GPU drivers and Multiball. Multiball keeps no passwords or tokens in these files, but they hold personal details:
 /// in the zip the user's profile folder becomes %USERPROFILE%, network addresses become &lt;ip&gt; and the names of
 /// paired devices and of the PC become &lt;device&gt; and &lt;pc&gt; (see <see cref="Redactor"/>). Table names, folders
-/// outside the profile and settings stay. Written to the data folder's reports\ and copied to the desktop.
+/// outside the profile and settings stay. Written to the data folder's reports\ (the newest few are kept) and copied to the desktop.
 /// </summary>
 static class Report
 {
     /// <summary>Where a report is sent: the project's issue form, which takes the zip as an attachment.</summary>
     public const string SendTo = "github.com/skylerkingdev/multiball-launcher/issues";
 
-    public static string Write(DataFolder f)
+    /// <summary>How many reports stay in reports\; older ones go when a new one is written.</summary>
+    const int Kept = 5;
+
+    /// <param name="desktopCopy">also put it on the desktop, where the owner finds it (not for one a browser downloads)</param>
+    public static string Write(DataFolder f, bool desktopCopy = true)
     {
         var dir = Path.Combine(f.Root, "reports");
         Directory.CreateDirectory(dir);
+        foreach (var old in Directory.GetFiles(dir, "multiball-report-*.zip").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Skip(Kept - 1))
+            try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var zipPath = Path.Combine(dir, $"multiball-report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
         var redactor = new Redactor(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DeviceNames(f), Environment.MachineName);
         using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
@@ -35,6 +41,7 @@ static class Report
             using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
             w.Write(redactor.Redact(SystemText(f)));
         }
+        if (!desktopCopy) { Log.Info($"report written: {zipPath}"); return zipPath; }
         try
         {
             var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.GetFileName(zipPath));
