@@ -3,6 +3,19 @@ using Multiball.Core;
 
 namespace Multiball.Tests;
 
+/// <summary>Tests never read a game's real log on the PC they run on (a VPX installed here would be "found").</summary>
+static class NoRealLogs
+{
+    public static Func<string, string, string?> Real = null!;
+
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Init()
+    {
+        Real = ProfileSync.ReadLog;
+        ProfileSync.ReadLog = (_, _) => null;
+    }
+}
+
 // VPX without a fixed layout, and profiles that find their game: placement rules with a condition, tables in folders
 // of their own or next to each other, what a game's own folder is, and where a profile field's value is found.
 public class LayoutTests
@@ -356,6 +369,89 @@ public class LayoutTests
         finally { ProfileSync.ReadRegistry = before; }
     }
 
+    [Fact]
+    public void A_found_value_whose_folder_is_gone_is_looked_for_again_and_the_owners_own_stays()
+    {
+        using var t = new TempDir();
+        var mame = Path.Combine(t.Path, "VPinMAME");
+        var roms = Path.Combine(mame, "roms");
+        foreach (var d in new[] { "roms", "nvram", "altcolor" }) Directory.CreateDirectory(Path.Combine(mame, d));
+        var exe = Path.Combine(t.Path, "VPinballX64.exe");
+        File.WriteAllText(exe, "");
+        var tables = Path.Combine(t.Path, "Tables");
+        Directory.CreateDirectory(tables);
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            string where = roms;
+            ProfileSync.ReadRegistry = (key, value) => key.EndsWith(@"Visual PinMame\globals") && value == "rompath" ? where : null;
+            var lib = new LibraryData();
+            // the owner's own colour folder; everything else as found
+            var mine = Path.Combine(t.Path, "my colours");
+            var list = ProfileSync.Create(lib, Vpx(), new Dictionary<string, string> { ["AltColor"] = mine, ["ExtraArguments"] = "" });
+            Assert.Equal((exe, roms, mine), (list.ProfileFields["Program"], list.ProfileFields["Roms"], list.ProfileFields["AltColor"]));
+            Assert.Contains("Roms", list.ProfileFound!);
+            Assert.DoesNotContain("AltColor", list.ProfileFound!);
+            Assert.Contains(list.Placement, x => x.Pattern == "*.zip" && x.Target == roms);
+            Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+
+            // PinMAME's folder is removed: its found folders are dropped, and the rules into them with them
+            Directory.Delete(mame, recursive: true);
+            var r = ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.True(r.FieldsChanged && r.PlacementUpdated);
+            Assert.Equal(("", ""), (list.ProfileFields["Roms"], list.ProfileFields["Nvram"]));
+            Assert.Equal(mine, list.ProfileFields["AltColor"]);                       // the owner's, there or not
+            Assert.DoesNotContain(list.Placement, x => x.Pattern == "*.zip" && x.IfExists == null);
+            Assert.Contains(list.Placement, x => x.Pattern == "*.zip" && x.IfExists == @"{GameFolder}\pinmame");
+            Assert.Equal(exe, list.ProfileFields["Program"]);
+            Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+
+            // it turns up somewhere else: found there
+            var moved = Path.Combine(t.Path, "Emulators", "roms");
+            Directory.CreateDirectory(moved);
+            where = moved;
+            ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.Equal(moved, list.ProfileFields["Roms"]);
+            Directory.Delete(moved);
+            where = roms;
+            Directory.CreateDirectory(roms);
+            ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.Equal(roms, list.ProfileFields["Roms"]);                           // and followed when it moves again
+
+            // the program is gone and nowhere else: its name stays, so the health check can say what is missing
+            File.Delete(exe);
+            ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.Equal(exe, list.ProfileFields["Program"]);
+            // another build of it is there: that one, and the game starts with it
+            var other = Path.Combine(t.Path, "VPinballX_GL64.exe");
+            File.WriteAllText(other, "");
+            Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).RecipeUpdated);
+            Assert.Equal(other, list.ProfileFields["Program"]);
+            Assert.Equal(other, lib.Recipes[list.Recipe].Target);
+
+            // a drive that is not there is not a folder that is gone
+            list.ProfileFields["Roms"] = @"Q:\not plugged in\roms";
+            ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.Equal(@"Q:\not plugged in\roms", list.ProfileFields["Roms"]);
+            // the tables folder is the owner's to change
+            Directory.Delete(tables);
+            ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+            Assert.Equal(tables, list.ProfileFields["Tables"]);
+
+            // a list from before this was noted: what is where it would be found today counts as found
+            var old = Existing(tables, new());
+            old.Lists[0].ProfileFields["Roms"] = roms;
+            old.Lists[0].ProfileFields["Nvram"] = Path.Combine(t.Path, "typed", "nvram");
+            Assert.True(ProfileSync.Sync(old, old.Lists[0], Vpx(), DateTime.UtcNow).FieldsChanged);
+            Assert.Equal(new[] { "Roms" }, old.Lists[0].ProfileFound);
+            Directory.Delete(roms);
+            ProfileSync.Sync(old, old.Lists[0], Vpx(), DateTime.UtcNow);
+            Assert.Equal("", old.Lists[0].ProfileFields["Roms"]);
+            Assert.Equal(Path.Combine(t.Path, "typed", "nvram"), old.Lists[0].ProfileFields["Nvram"]);
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
+
     // ------------------------------------------------------------------ finding the game
 
     [Fact]
@@ -382,6 +478,42 @@ public class LayoutTests
             Assert.Equal("", ProfileSync.FieldsFor(p, null, _ => false)["Program"]);
         }
         finally { ProfileSync.ReadRegistry = before; }
+    }
+
+    [Fact]
+    public void A_program_is_found_from_what_the_game_wrote_in_its_own_log()
+    {
+        using var t = new TempDir();
+        var app = Path.Combine(t.Path, "Visual Pinball");
+        Directory.CreateDirectory(app);
+        File.WriteAllText(Path.Combine(app, "game64.exe"), "");
+        var logs = Path.Combine(t.Path, "AppData", "Game");
+        void Log(string version, string says, DateTime at)
+        {
+            Directory.CreateDirectory(Path.Combine(logs, version));
+            var file = Path.Combine(logs, version, "game.log");
+            File.WriteAllText(file, $"2026-12-20 22:39:56.101 INFO  [Main] starting\n2026-12-20 22:39:56.101 INFO  [Main] Application path: {says}\nmore\n");
+            File.SetLastWriteTimeUtc(file, at);
+        }
+        var p = new Profile
+        {
+            Id = "game",
+            Fields = { new ProfileField { Id = "Program", Kind = "file", Default = "", Find = new() { new() { Log = Path.Combine(logs, "*", "game.log"), After = "Application path: ", Names = new() { "game_new.exe", "game64.exe" } } } } },
+        };
+        var before = ProfileSync.ReadLog;
+        try
+        {
+            ProfileSync.ReadLog = (path, after) => path.StartsWith(t.Path, StringComparison.OrdinalIgnoreCase) ? NoRealLogs.Real(path, after) : null;
+            Assert.Equal("", ProfileSync.FieldsFor(p, null)["Program"]);                 // no log: not found
+            Log("1.0", Path.Combine(t.Path, "old place") + @"\", new DateTime(2026, 1, 1));
+            Assert.Equal("", ProfileSync.FieldsFor(p, null)["Program"]);                 // it names a folder that is gone
+            Log("1.1", app + @"\", new DateTime(2026, 6, 1));
+            Assert.Equal(Path.Combine(app, "game64.exe"), ProfileSync.FieldsFor(p, null)["Program"]); // the newest log
+            Assert.Equal("Found on this PC, in the game's own log", ProfileSync.FieldsHere(p).Single().From);
+            File.WriteAllText(Path.Combine(app, "game_new.exe"), "");
+            Assert.Equal(Path.Combine(app, "game_new.exe"), ProfileSync.FieldsFor(p, null)["Program"]); // the name listed first
+        }
+        finally { ProfileSync.ReadLog = before; }
     }
 
     [Fact]

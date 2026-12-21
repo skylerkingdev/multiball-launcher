@@ -63,15 +63,15 @@ static class Health
         {
             if (!lib.Data.Recipes.TryGetValue(list.Recipe, out var recipe))
             {
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: recipe '{list.Recipe}' does not exist"));
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: how it starts is not in the library any more ('{list.Recipe}'). Set it up again in the companion (Games > {list.Name} > How it starts); if that does not help, make a report (System > Status and upkeep > Make a report)"));
                 continue;
             }
             if (Path.IsPathRooted(recipe.Target) && !File.Exists(recipe.Target) && !recipe.Target.Contains('{'))
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {recipe.Target} is missing"));
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its program {recipe.Target} is missing. Put it back, or say where it is now in the companion (Games > {list.Name} > How it starts)"));
             foreach (var src in list.Sources.Where(s => !Directory.Exists(s.Folder)))
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: folder {src.Folder} is missing"));
+                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its folder {src.Folder} is missing. If it is on a drive that is off, turn that on; if it moved, say where it is now in the companion (Games > {list.Name} > How it starts)"));
             int missing = lib.Data.Games.Count(g => g.List == list.Id && g.Missing);
-            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} game file(s) are missing", list.Id));
+            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} table file(s) are missing. Put them back, or remove the tables from the library in the companion (Problems)", list.Id));
             foreach (var pf in recipe.ProtectedFiles.Where(p => !p.Contains('{') && !File.Exists(p)))
                 r.Items.Add(new("Files", HealthStatus.NeedsUser, $"{list.Name}: protected file {pf} is missing"));
         }
@@ -79,7 +79,7 @@ static class Health
             r.Items.Add(new("Lists", HealthStatus.Ok, $"{lib.Data.Lists.Count} lists, {lib.Visible().Count} games on the wheel"));
 
         var hidden = lib.Data.Games.Where(g => lib.Stats.Games.TryGetValue(g.Id, out var s) && s.AutoHidden).Select(g => g.Name).ToList();
-        if (hidden.Count > 0) r.Items.Add(new("Games", HealthStatus.NeedsUser, $"hidden after failing 3 times: {string.Join(", ", hidden)}"));
+        if (hidden.Count > 0) r.Items.Add(new("Games", HealthStatus.NeedsUser, $"hidden after failing 3 times: {string.Join(", ", hidden)}. Test one from the companion (Tables) to see why, then show it again under Problems"));
 
         var drives = lib.Data.Lists.SelectMany(l => l.Sources).Select(s => s.Folder).Append(DataFolder.DefaultRoot())
             .Select(p => Path.GetPathRoot(p)).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase);
@@ -88,7 +88,7 @@ static class Health
             var free = SystemInfo.FreeSpace(d!);
             if (free is { } f)
                 r.Items.Add(f < 2L << 30
-                    ? new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free")
+                    ? new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free: make room on it, or pictures, the archive and updates can fail")
                     : new("Disk", HealthStatus.Ok, $"{d} {f / (1L << 30)} GB free"));
         }
 
@@ -141,7 +141,7 @@ static class ScreenCheck
         var current = Displays.Current();
         if (current.Count == 0)
         {
-            items.Add(new("Screens", HealthStatus.NeedsUser, "Windows reports no screens"));
+            items.Add(new("Screens", HealthStatus.NeedsUser, "Windows reports no screens: check that the screens are on and their cables are in, then restart the cabinet"));
             return new(items, bound, false);
         }
         bool recorded = false;
@@ -178,7 +178,7 @@ static class ScreenCheck
                       ?? (current.Count(d => d.Edid == rec.Edid) == 1 ? current.First(d => d.Edid == rec.Edid) : null);
             if (cur == null)
             {
-                items.Add(new("Screens", HealthStatus.NeedsUser, $"{role.Text()} screen {rec.Name} is not connected or is turned off"));
+                items.Add(new("Screens", HealthStatus.NeedsUser, $"{role.Text()} screen {rec.Name} is not connected or is turned off. Turn it on, or choose another screen for it under System > Settings > Screens"));
                 continue;
             }
             bound[role] = cur;
@@ -194,14 +194,14 @@ static class ScreenCheck
                 var want = $"{rec.Width}x{rec.Height} @ {rec.RefreshHz:0.##} Hz at {rec.X},{rec.Y} rotated {rec.Rotation}";
                 if (!repair || !settings.RestoreScreens)
                 {
-                    items.Add(new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was}, recorded {want}"));
+                    items.Add(new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was}, recorded {want}. To keep it as it is now: System > Settings > Screens > Remember the screens' settings as they are now"));
                     continue;
                 }
                 var error = Displays.Apply(cur.GdiName, rec.X, rec.Y, rec.Width, rec.Height, rec.RefreshHz, rec.Rotation);
                 Log.Warn($"{MediaTypes.Text(rec.Role)} {rec.Name} was {was}; putting back {want}: {error ?? "done"}");
                 items.Add(error == null
                     ? new("Screens", HealthStatus.Repaired, $"{MediaTypes.Text(rec.Role)} {rec.Name} was {was}, set back to {want}")
-                    : new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was} and could not be set back: {error}"));
+                    : new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was} and could not be set back: {error}. Set it in Windows' display settings, or keep it as it is now: System > Settings > Screens > Remember the screens' settings as they are now"));
             }
             if (repair && settings.RestoreScreens)
             {
@@ -227,7 +227,7 @@ static class DeviceCheck
         if (settings.Desktop) return items;
         List<UsbDevice> present;
         try { present = SystemInfo.FindUsb(settings.KnownControllers); }
-        catch (Exception e) { items.Add(new("Devices", HealthStatus.NeedsUser, $"cannot list USB devices: {e.Message}")); return items; }
+        catch (Exception e) { items.Add(new("Devices", HealthStatus.NeedsUser, $"cannot list USB devices: {e.Message}. Restart the cabinet; if it stays, make a report (System > Status and upkeep > Make a report)")); return items; }
 
         if (settings.Devices.Count == 0)
         {

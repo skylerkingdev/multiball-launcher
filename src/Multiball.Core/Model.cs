@@ -101,6 +101,11 @@ public sealed class GameList
     public string? Profile { get; set; }
     /// <summary>The values filled in for the profile's fields (program and tables folders...).</summary>
     public Dictionary<string, string> ProfileFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The profile fields whose value was found on this PC, not filled in by the owner. Such a value is looked for
+    /// again when its file or folder is gone. Null: not noted yet (a list from before this was kept).
+    /// </summary>
+    public List<string>? ProfileFound { get; set; }
     /// <summary>Hash of the profile's launch setup last taken; the recipe is still the user's own while it matches.</summary>
     public string? ProfileRecipeHash { get; set; }
     /// <summary>Hash of the profile's placement rules last taken; the rules follow the profile while they still match.

@@ -125,12 +125,19 @@ What a profile can say besides how to start the game:
     to a guess from where the program is;
   - a text that applies when something is there: `{ "ifExists": "%Program%\\..\\prefs\\VPinballX.ini", "text":
     "-PrefPath \"{Folder}\"" }`, for an argument the game needs when its settings are kept in a place of their own.
-    `{Path}` is the path that exists, `{Folder}` the folder it is in.
+    `{Path}` is the path that exists, `{Folder}` the folder it is in;
+  - what the game wrote in its own log: `{ "log": "%APPDATA%\\VPinballX\\*\\vpinball.log", "after": "Application
+    path: ", "names": [ "VPinballX64.exe" ] }`. The value is what follows `after` on a line near the top of the
+    newest such log; one folder of the path may be `*`. For a file, `names` are the names it may have in the folder
+    the log names.
 
   A built-in profile should name no path of its own as a default (Steam's standard folders aside, which are moved to
   where Steam really is): what is not found stays empty, and the owner fills it in. An existing game keeps the
-  values it has. Only a file or folder field that was not found before is looked for
-  again; an empty text field is the owner's choice.
+  values it has. A file or folder field that was not found before is looked for again, and so is one whose value
+  was found (not filled in by the owner) when that file or folder is gone: it takes what is found now, or becomes
+  empty, and the placement rules that used it go with it. Two exceptions: what the game is started with keeps its
+  old value when nothing is found (the health check then names it), and the tables folder is never changed. A drive
+  that is not connected does not count as gone. An empty text field is the owner's choice.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
   the rules with a condition first and make sure the first one is what older versions should do. A rule into a field

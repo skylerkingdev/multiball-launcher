@@ -654,7 +654,7 @@ static partial class Program
         Log.Info($"companion: test launch of {g.Name}");
         Launch(g, null);
         if (_launcher.State == LaunchState.Idle && _trial.Phase == "starting")
-            _trial = _trial with { Phase = "done", Clean = false, Message = "It could not be started (see the log)." };
+            _trial = _trial with { Phase = "done", Clean = false, Message = "It could not be started. Check its program under Games > How it starts; the log in a report (Cabinet > Download a report) says why." };
         Changed("status");
         return null;
     }

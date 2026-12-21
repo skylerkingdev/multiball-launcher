@@ -667,14 +667,14 @@ const actions = {
     const gone = (S.library?.games || []).filter(g => g.list === t.dataset.id && g.missing);
     if (!gone.length) { await recheck(); return render(); }
     const names = gone.slice(0, 8).map(g => g.name).join(', ') + (gone.length > 8 ? ` and ${gone.length - 8} more` : '');
-    confirmDialog(`Remove ${gone.length} game${gone.length === 1 ? '' : 's'} from the library?`,
+    confirmDialog(`Remove ${gone.length} table${gone.length === 1 ? '' : 's'} from the library?`,
       `Their files are not in the tables folder any more: ${names}. They leave the library. Their pictures, and any files of theirs that are still there, go to the archive (Cabinet → Archive), where they can be put back.`, 'Remove',
       async () => {
         let done = 0;
         for (const g of gone) { if (!await attempt(() => api('DELETE', `/api/games/${encodeURIComponent(g.id)}`))) break; done++; }
-        if (done) toast(`${done} game${done === 1 ? '' : 's'} removed`);
+        if (done) toast(`${done} table${done === 1 ? '' : 's'} removed`);
         await recheck();
-        render();
+        return true; // closes the dialog, which draws the page again
       }, true);
   },
   showAgain: t => attempt(() => api('POST', `/api/games/${encodeURIComponent(t.dataset.id)}/show-again`), 'Back on the wheel'),

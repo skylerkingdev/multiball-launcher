@@ -1069,7 +1069,7 @@ unsafe static partial class Program
         else if (!r.Success)
         {
             var name = _lib.GetGame(id)?.Name ?? id;
-            Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}" : $"{name}: {r.Message}", error: true);
+            Toast(hid ? $"{name} failed 3 times and is hidden: {r.Message}. The companion's Problems tab shows it again." : $"{name}: {r.Message}", error: true);
         }
         else if (CaptureKeyToast() is { } note) Toast(note.Text, note.Error);
         _captureKeyNote = null;
@@ -1218,7 +1218,7 @@ unsafe static partial class Program
     {
         var results = ProfileSync.SyncAll(_lib.Data, bundle, DateTime.UtcNow);
         foreach (var r in results)
-            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.Corrected.Count > 0 ? $", {r.Corrected.Count} corrected ({string.Join(", ", r.Corrected.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}{(r.PlacementUpdated ? ", placement rules updated" : "")}{(r.Found is { Count: > 0 } ? $", found: {string.Join(", ", r.Found)}" : "")}{(r.Playlists is { Count: > 0 } ? $", playlists that come with the game: {string.Join(", ", r.Playlists)}" : "")}");
+            Log.Info($"profiles {bundle.Serial}: {r.List}: {r.Added.Count} new tables{(r.Added.Count > 0 ? $" ({string.Join(", ", r.Added.Take(10))})" : "")}{(r.Corrected.Count > 0 ? $", {r.Corrected.Count} corrected ({string.Join(", ", r.Corrected.Take(10))})" : "")}{(r.RecipeUpdated ? ", launch setup updated" : "")}{(r.PlacementUpdated ? ", placement rules updated" : "")}{(r.Found is { Count: > 0 } ? $", found: {string.Join(", ", r.Found)}" : "")}{(r.FieldsChanged ? ", folders that were found before checked" : "")}{(r.Playlists is { Count: > 0 } ? $", playlists that come with the game: {string.Join(", ", r.Playlists)}" : "")}");
         if (toast && results.Where(r => r.Added.Count > 0).ToList() is { Count: > 0 } added)
             Toast(string.Join("; ", added.Select(r => r.Added.Count == 1 ? $"{r.List}: new table {r.Added[0]}" : $"{r.List}: {r.Added.Count} new tables")), error: false);
         return results.Count > 0;

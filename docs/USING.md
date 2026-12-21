@@ -80,8 +80,9 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
   which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
   here** on a playlist to have its game's menu open with that playlist selected, in place of All games.
   Turn **On the cabinet** off to keep a playlist without showing it on the cabinet.
-- **Problems:** the health check and anything that needs a look. When table files are missing (you took them out of
-  the tables folder), you can look at those tables or remove them from the library from there.
+- **Problems:** the health check and anything that needs a look. Each problem says what to do next. When table files
+  are missing (you took them out of the tables folder), you can look at those tables or remove them from the library
+  from there.
 - **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
 
 ## Sharing playlists
@@ -119,7 +120,11 @@ in a folder, or a list you type).
 
 - **Visual Pinball X** works with tables in folders of their own (as 10.9 keeps them) or all in one folder (as 10.8
   does). Its program, tables folder and PinMAME's ROM folders are looked up for you; the form says where each was
-  found, and you can point any of them somewhere else.
+  found, and you can point any of them somewhere else. The program is found from PinMAME's folders, from the program
+  Windows opens `.vpx` files with, or from VPX's own log once VPX has run. Only when none of these is there does the
+  form ask you where it is.
+- A folder that was found for you is looked for again if it is ever removed or moved. A folder you chose yourself is
+  left as you set it.
 - The tables folder is the one VPX itself is set to (Table folders in VPX 10.9's settings), read from VPX's own
   settings file. Only when that names nothing is the Tables folder next to the program used. If VPX's settings names
   several folders, the first one is taken. Before you add it, the page says how many tables that folder holds.

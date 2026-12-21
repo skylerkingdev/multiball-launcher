@@ -59,9 +59,15 @@ public sealed class FieldSource
     public string? IfExists { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Text { get; set; }
-    /// <summary>With Registry, for a file: other names the file may have in the same folder, tried first, in order.</summary>
+    /// <summary>With Registry, for a file: other names the file may have in the same folder, tried first, in order.
+    /// With Log, for a file: the names it may have in the folder the log names.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Names { get; set; }
+    /// <summary>A log file the game writes (one folder of the path may be "*"); the value is what follows After on a line.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Log { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? After { get; set; }
 }
 
 /// <summary>A profile's field as it stands on this PC, for the companion: Default is the value found (or the profile's
@@ -267,11 +273,12 @@ public static class ProfileSigning
 /// <param name="Found">labels of profile fields that got a value found on this PC</param>
 /// <param name="Playlists">names of the profile's playlists the list got</param>
 /// <param name="PlaylistsChanged">a playlist of the profile changed (its name or tables), or one was noted as offered</param>
+/// <param name="FieldsChanged">a field changed in another way: a found value whose folder is gone was dropped, or which values were found was noted</param>
 public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected,
-    bool PlacementUpdated = false, List<string>? Found = null, List<string>? Playlists = null, bool PlaylistsChanged = false)
+    bool PlacementUpdated = false, List<string>? Found = null, List<string>? Playlists = null, bool PlaylistsChanged = false, bool FieldsChanged = false)
 {
     public bool Any => Added.Count > 0 || RecipeUpdated || Corrected.Count > 0 || PlacementUpdated || Found is { Count: > 0 }
-        || Playlists is { Count: > 0 } || PlaylistsChanged;
+        || Playlists is { Count: > 0 } || PlaylistsChanged || FieldsChanged;
 }
 
 public static class ProfileSync
@@ -416,7 +423,48 @@ public static class ProfileSync
                 if (Filled(s.IfExists, out _) is { } there && There(there))
                     return (s.Text.Replace("{Path}", there).Replace("{Folder}", System.IO.Path.GetDirectoryName(there) ?? there), "Found on this PC");
             }
+            else if (!string.IsNullOrWhiteSpace(s.Log) && !string.IsNullOrEmpty(s.After))
+            {
+                // What the game wrote about itself.
+                if (ReadLog(Environment.ExpandEnvironmentVariables(s.Log), s.After) is not { } said || Tidy(said) is not { Length: > 0 } path || !System.IO.Path.IsPathRooted(path)) continue;
+                if (f.Kind == "file" && s.Names != null)
+                {
+                    foreach (var name in s.Names)
+                        if (System.IO.Path.Combine(path, name) is var program && Here(program)) return (program, "Found on this PC, in the game's own log");
+                }
+                else if (Here(path)) return (path, "Found on this PC, in the game's own log");
+            }
         }
+        return null;
+    }
+
+    /// <summary>What follows a text in a log the game writes (the newest log that has it); tests replace it.</summary>
+    public static Func<string, string, string?> ReadLog = (path, after) => LogFiles(path).Select(file => LineAfter(file, after)).FirstOrDefault(said => said != null);
+
+    /// <summary>The files a log path names, newest first; one folder of the path may be "*" (any folder there).</summary>
+    static List<string> LogFiles(string path)
+    {
+        try
+        {
+            int star = path.IndexOf(@"\*\", StringComparison.Ordinal);
+            var files = star < 0 ? new List<string> { path }
+                : Directory.Exists(path[..star]) ? Directory.GetDirectories(path[..star]).Select(d => d + path[(star + 2)..]).ToList() : new();
+            return files.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return new(); }
+    }
+
+    /// <summary>What follows a text on the first line that has it, among a file's first lines (the game may be writing it now).</summary>
+    static string? LineAfter(string file, string after)
+    {
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            for (int i = 0; i < 200 && reader.ReadLine() is { } line; i++)
+                if (line.IndexOf(after, StringComparison.OrdinalIgnoreCase) is >= 0 and var at) return line[(at + after.Length)..].Trim();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;
     }
 
@@ -498,7 +546,7 @@ public static class ProfileSync
         return p.Fields.Select(f => new FoundField
         {
             Id = f.Id, Label = f.Label, Kind = f.Kind, Default = known[f.Id],
-            From = from.GetValueOrDefault(f.Id) ?? (f.Find is { Count: > 0 } && string.IsNullOrWhiteSpace(known[f.Id]) ? "Not found on this PC" : null),
+            From = from.GetValueOrDefault(f.Id) ?? (f.Find is { Count: > 0 } && f.Kind != "text" && string.IsNullOrWhiteSpace(known[f.Id]) ? "Not found on this PC" : null),
         }).ToList();
     }
 
@@ -523,23 +571,72 @@ public static class ProfileSync
 
     /// <summary>
     /// The list takes the profile's fields it lacks, with the values found on this PC, and looks again for those that
-    /// were not found before. Returns the labels of the fields that got a value.
+    /// were not found before. A value that was found (not filled in by the owner) and whose file or folder is gone is
+    /// looked for again too, and is dropped if it is nowhere: except what the game is started with, which stays so
+    /// that the health check can name it, and where the tables are, which is the owner's to change. A drive that is
+    /// not there now (unplugged, a share that is off) is not taken for a folder that is gone.
+    /// Returns the labels of the fields that got a value, and whether anything else changed.
     /// </summary>
-    static List<string> FindFields(GameList list, Profile p)
+    static (List<string> Found, bool Changed) FindFields(GameList list, Profile p, Func<string, bool>? exists = null)
     {
+        bool changed = false;
+        static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        bool Has(ProfileField f) => list.ProfileFound!.Contains(f.Id, StringComparer.OrdinalIgnoreCase);
+        bool IsPath(ProfileField f) => f.Kind is "file" or "folder" && f.Find is { Count: > 0 };
+        bool There(string path) => exists != null ? exists(path) : File.Exists(path) || Directory.Exists(path);
+        if (list.ProfileFound == null)
+        {
+            // From before this was kept: found is what would be found today.
+            var today = FieldsFor(p, null, exists);
+            list.ProfileFound = p.Fields.Where(f => IsPath(f) && list.ProfileFields.TryGetValue(f.Id, out var v) && !string.IsNullOrWhiteSpace(v) && Same(v, today[f.Id]))
+                .Select(f => f.Id).ToList();
+            changed = true;
+        }
+        bool Gone(ProfileField f)
+        {
+            if (!IsPath(f) || !Has(f) || !list.ProfileFields.TryGetValue(f.Id, out var v) || string.IsNullOrWhiteSpace(v)) return false;
+            if (p.List.Sources.Any(s => s.Folder.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))) return false;
+            var path = Environment.ExpandEnvironmentVariables(v);
+            return System.IO.Path.IsPathRooted(path) && System.IO.Path.GetPathRoot(path) is { Length: > 0 } root && There(root) && !There(path);
+        }
+        var gone = p.Fields.Where(Gone).ToList();
+        var startsWith = JsonSerializer.Serialize(p.Recipe, ProfileBundle.Json);
         var known = new Dictionary<string, string>(list.ProfileFields, StringComparer.OrdinalIgnoreCase);
+        foreach (var f in gone) known.Remove(f.Id);
+        foreach (var f in gone)
+        {
+            var v = Resolve(p, f, known, exists, new(), null);
+            if (string.IsNullOrWhiteSpace(v) && startsWith.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))
+            {
+                known[f.Id] = list.ProfileFields[f.Id]; // nothing better: the health check names what is missing
+                continue;
+            }
+            list.ProfileFields[f.Id] = v;
+            if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
+            changed = true;
+        }
         // An empty text field is a choice (no extra arguments), not something that was not found: it is left alone.
         var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 } && f.Kind != "text")).ToList();
         foreach (var f in open) known.Remove(f.Id);
         var found = new List<string>();
         foreach (var f in open)
         {
-            var v = Resolve(p, f, known, null, new(), null);
+            var v = Resolve(p, f, known, exists, new(), null);
             if (list.ProfileFields.TryGetValue(f.Id, out var old) && old == v) continue;
             list.ProfileFields[f.Id] = v;
-            if (!string.IsNullOrWhiteSpace(v)) found.Add(f.Label);
+            if (string.IsNullOrWhiteSpace(v)) continue;
+            found.Add(f.Label);
+            if (IsPath(f) && !Has(f)) list.ProfileFound.Add(f.Id);
         }
-        return found;
+        return (found, changed);
+    }
+
+    /// <summary>Notes which of a new list's values are the ones found on this PC (the owner did not fill in another).</summary>
+    static void NoteFound(GameList list, Profile p)
+    {
+        var today = FieldsFor(p, null);
+        list.ProfileFound = p.Fields.Where(f => f.Kind is "file" or "folder" && f.Find is { Count: > 0 } && list.ProfileFields.TryGetValue(f.Id, out var v)
+            && !string.IsNullOrWhiteSpace(v) && string.Equals(v, today[f.Id], StringComparison.OrdinalIgnoreCase)).Select(f => f.Id).ToList();
     }
 
     /// <summary>
@@ -659,6 +756,7 @@ public static class ProfileSync
             ProfileRecipeHash = Hash(recipe),
         };
         list.ProfilePlacementHash = HashRules(list.Placement);
+        NoteFound(list, p);
         lib.Lists.Add(list);
         AddTables(lib, list, p, null);
         SyncPlaylists(lib, list, p, fresh: true);
@@ -751,6 +849,7 @@ public static class ProfileSync
     {
         list.Profile = p.Id;
         list.ProfileFields = FieldsFor(p, given);
+        NoteFound(list, p);
         list.ProfileRecipeHash = Hash(RecipeFor(p, list.ProfileFields));
     }
 
@@ -772,7 +871,7 @@ public static class ProfileSync
     /// </summary>
     public static ProfileSyncResult Sync(LibraryData lib, GameList list, Profile p, DateTime nowUtc)
     {
-        var found = FindFields(list, p);
+        var (found, fieldsChanged) = FindFields(list, p);
         bool placementUpdated = FollowPlacement(list, p);
         bool recipeUpdated = false;
         var theirs = RecipeFor(p, list.ProfileFields);
@@ -787,7 +886,7 @@ public static class ProfileSync
         var corrected = Correct(lib, list, p); // first: a table whose code was wrong is not added a second time
         var tables = AddTables(lib, list, p, nowUtc);
         var (playlists, playlistsChanged) = SyncPlaylists(lib, list, p, fresh: false); // last: they hold the tables the list has now
-        return new ProfileSyncResult(list.Name, tables, recipeUpdated, corrected, placementUpdated, found, playlists, playlistsChanged);
+        return new ProfileSyncResult(list.Name, tables, recipeUpdated, corrected, placementUpdated, found, playlists, playlistsChanged, fieldsChanged);
     }
 
     /// <summary>
