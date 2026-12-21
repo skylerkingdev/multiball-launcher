@@ -480,6 +480,230 @@ public class LayoutTests
         finally { ProfileSync.ReadRegistry = before; }
     }
 
+    // ------------------------------------------------------------------ whole PCs: a classic VPX 10.8, and one with 10.8 and 10.9
+
+    /// <summary>
+    /// A PC as discovery sees it: a registry of its own and an AppData folder of its own, so the shipped profile is
+    /// set up against fake folders only. Nothing of the PC the tests run on is read.
+    /// </summary>
+    sealed class FakePc : IDisposable
+    {
+        public readonly TempDir Dir = new();
+        public readonly Dictionary<(string Key, string Value), string> Registry = new();
+        readonly Func<string, string, string?> _registry = ProfileSync.ReadRegistry, _log = ProfileSync.ReadLog;
+        readonly string? _appData = Environment.GetEnvironmentVariable("APPDATA");
+        public string AppData => Path.Combine(Dir.Path, "AppData", "Roaming");
+        public const string Mame = @"HKCU\Software\Freeware\Visual PinMame\globals", Recent = @"HKCU\Software\Visual Pinball\VP10\RecentDir";
+
+        public FakePc()
+        {
+            Directory.CreateDirectory(AppData);
+            Environment.SetEnvironmentVariable("APPDATA", AppData);
+            ProfileSync.ReadRegistry = (key, value) => Registry.TryGetValue((key, value), out var v) ? v : null;
+            ProfileSync.ReadLog = (path, after) => path.StartsWith(Dir.Path, StringComparison.OrdinalIgnoreCase) ? NoRealLogs.Real(path, after) : null;
+        }
+
+        public string Folder(params string[] parts) { var d = Path.Combine(new[] { Dir.Path }.Concat(parts).ToArray()); Directory.CreateDirectory(d); return d; }
+        public string File(string content, params string[] parts)
+        {
+            var f = Path.Combine(new[] { Dir.Path }.Concat(parts).ToArray());
+            Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+            System.IO.File.WriteAllText(f, content);
+            return f;
+        }
+
+        /// <summary>Where a file for a table goes, as file transfer decides it; null: no rule holds, so it is asked.</summary>
+        public static string? PlaceFor(Library lib, GameList list, Game? game, string gameFolder, string file)
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["GameFolder"] = gameFolder, ["Rom"] = "mm_109c" };
+            var own = Placement.OwnFolders(lib, list);
+            var others = own.Where(kv => kv.Key != game).Select(kv => kv.Value).ToList();
+            var rule = Placement.Match(list, file, r => Placement.Holds(r, values, game != null && own.ContainsKey(game) ? others : null));
+            return rule == null ? null : Placement.ResolveTarget(rule.Target, values);
+        }
+
+        public void Dispose()
+        {
+            ProfileSync.ReadRegistry = _registry;
+            ProfileSync.ReadLog = _log;
+            Environment.SetEnvironmentVariable("APPDATA", _appData);
+            Dir.Dispose();
+        }
+    }
+
+    /// <summary>A classic VPX 10.8 as its installer leaves it: everything under one folder, PinMAME's folders shared.</summary>
+    static (string Exe, string Tables, string Mame) Classic108(FakePc pc, string name = "Visual Pinball")
+    {
+        var exe = pc.File("", name, "VPinballX64.exe");
+        var tables = pc.Folder(name, "Tables");
+        foreach (var t in new[] { "Medieval Madness (Williams 1997).vpx", "Attack from Mars (Bally 1995).vpx" }) pc.File("table", name, "Tables", t);
+        foreach (var d in new[] { "roms", "nvram", "altcolor" }) pc.Folder(name, "VPinMAME", d);
+        var mame = Path.Combine(pc.Dir.Path, name, "VPinMAME");
+        pc.Registry[(FakePc.Mame, "rompath")] = Path.Combine(mame, "roms");
+        pc.Registry[(FakePc.Mame, "nvram_directory")] = Path.Combine(mame, "nvram");
+        return (exe, tables, mame);
+    }
+
+    [Fact]
+    public void A_classic_vpx_10_8_is_found_whole_and_a_new_rom_goes_to_the_shared_folder()
+    {
+        using var pc = new FakePc();
+        var (exe, tables, mame) = Classic108(pc);
+        var ini = pc.File("[Player]\nSound = 1\n[RecentDir]\nLoadDir = " + tables + "\\\n", "AppData", "Roaming", "VPinballX", "VPinballX.ini");
+        var p = Vpx();
+
+        // found, with nothing typed
+        Assert.True(ProfileSync.Found(p));
+        var lib = new Library(new LibraryData(), new StatsData());
+        var list = Assert.Single(ProfileSync.CreateFound(lib.Data, Shipped(), x => x.Id == "vpx" && ProfileSync.Found(x)));
+        var f = list.ProfileFields;
+        Assert.Equal(exe, f["Program"]);                                  // from PinMAME's ROM folder, two folders up
+        Assert.Equal(tables, f["Tables"]);                                // the Tables folder next to the program
+        Assert.Equal(ini, f["Settings"]);                                 // %APPDATA%\VPinballX\VPinballX.ini
+        Assert.Equal("", f["ExtraArguments"]);                            // no -PrefPath
+        Assert.Equal((Path.Combine(mame, "roms"), Path.Combine(mame, "nvram"), Path.Combine(mame, "altcolor")), (f["Roms"], f["Nvram"], f["AltColor"]));
+        var recipe = lib.Data.Recipes[list.Recipe];
+        Assert.Equal((exe, "-Play \"{File}\""), (recipe.Target, recipe.Arguments));
+        Assert.Equal(tables, Assert.Single(list.Sources).Folder);
+
+        // its tables are found, and they share their folder: a new one goes next to them, not into a folder of its own
+        Assert.Equal(2, lib.Scan().Added);
+        Assert.False(Placement.NewGameGetsFolder(lib, list));
+        var mm = lib.Data.Games.First(g => g.Name.StartsWith("Medieval"));
+
+        // a new table's ROM, saves and colours go to PinMAME's shared folders; the backglass next to the table
+        Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, null, tables, "mm_109c.zip"));
+        Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, mm, tables, "mm_109c.zip"));
+        Assert.Equal(Path.Combine(mame, "nvram"), FakePc.PlaceFor(lib, list, mm, tables, "mm_109c.nv"));
+        Assert.Equal(Path.Combine(mame, "altcolor", "mm_109c"), FakePc.PlaceFor(lib, list, mm, tables, "pin2dmd.pal"));
+        Assert.Equal(Path.Combine(mame, "altcolor", "mm_109c"), FakePc.PlaceFor(lib, list, mm, tables, "mm_109c.cRZ"));
+        Assert.Equal(tables, FakePc.PlaceFor(lib, list, mm, tables, "Medieval Madness (Williams 1997).directb2s"));
+
+        // a sync changes none of it (the first one after the scan fills the playlists that come with the profile)
+        var synced = ProfileSync.Sync(lib.Data, list, Vpx(), DateTime.UtcNow);
+        Assert.False(synced.FieldsChanged || synced.PlacementUpdated || synced.RecipeUpdated || synced.Found is { Count: > 0 });
+        Assert.False(ProfileSync.Sync(lib.Data, list, Vpx(), DateTime.UtcNow).Any);
+        Assert.Equal(exe, list.ProfileFields["Program"]);
+        Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, mm, tables, "mm_109c.zip"));
+    }
+
+    [Fact]
+    public void A_classic_vpx_10_8_is_found_by_whatever_points_at_it()
+    {
+        // tables somewhere else: where VPX last loaded one, from its settings file, else from the registry
+        using (var pc = new FakePc())
+        {
+            var (exe, tables, _) = Classic108(pc);
+            Directory.Delete(tables, recursive: true);
+            var elsewhere = pc.Folder("My tables");
+            pc.File("[RecentDir]\nLoadDir = " + elsewhere + "\\\n", "AppData", "Roaming", "VPinballX", "VPinballX.ini");
+            var f = ProfileSync.FieldsFor(Vpx(), null);
+            Assert.Equal((exe, elsewhere), (f["Program"], f["Tables"]));
+        }
+        using (var pc = new FakePc())
+        {
+            var (_, tables, _) = Classic108(pc);
+            Directory.Delete(tables, recursive: true);
+            var elsewhere = pc.Folder("My tables");
+            pc.Registry[(FakePc.Recent, "LoadDir")] = elsewhere + "\\";    // 10.7 and older keep it in the registry
+            Assert.Equal(elsewhere, ProfileSync.FieldsFor(Vpx(), null)["Tables"]);
+        }
+        // settings kept next to the program (10.8 reads that one first)
+        using (var pc = new FakePc())
+        {
+            var (_, _, _) = Classic108(pc);
+            var beside = pc.File("[Player]\n", "Visual Pinball", "VPinballX.ini");
+            pc.File("[Player]\n", "AppData", "Roaming", "VPinballX", "VPinballX.ini");
+            Assert.Equal(beside, ProfileSync.FieldsFor(Vpx(), null)["Settings"]);
+        }
+        // no PinMAME in the registry: the program Windows opens .vpx files with, another build of it preferred as listed
+        using (var pc = new FakePc())
+        {
+            var (exe, tables, _) = Classic108(pc);
+            pc.Registry.Clear();
+            pc.Registry[(@"HKCU\Software\Classes\Applications\VPinballX.exe\shell\open\command", "")] = "\"" + Path.Combine(Path.GetDirectoryName(exe)!, "VPinballX.exe") + "\" -play \"%1\"";
+            var p = Vpx();
+            Assert.True(ProfileSync.Found(p));
+            var lib = new LibraryData();
+            var list = ProfileSync.Create(lib, p, null);
+            Assert.Equal((exe, tables), (list.ProfileFields["Program"], list.ProfileFields["Tables"]));
+            Assert.Equal("", list.ProfileFields["Roms"]);
+            // PinMAME's folders are not known, and tables have no pinmame folder of their own: asked, not guessed
+            Assert.DoesNotContain(list.Placement, r => r.Target.Length > 0 && !r.Target.StartsWith("{GameFolder}"));
+            // PinMAME is set up later: its folders are found at the next sync, and the rules into them appear
+            var mame = Path.Combine(Path.GetDirectoryName(exe)!, "VPinMAME");
+            pc.Registry[(FakePc.Mame, "rompath")] = Path.Combine(mame, "roms");
+            Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).PlacementUpdated);
+            Assert.Contains(list.Placement, r => r.Pattern == "*.zip" && r.Target == Path.Combine(mame, "roms"));
+            Assert.Contains(list.Placement, r => r.Pattern == "*.nv" && r.Target == Path.Combine(mame, "nvram"));
+        }
+        // nothing points at it: not found, and nothing is guessed
+        using (var pc = new FakePc())
+        {
+            Classic108(pc);
+            pc.Registry.Clear();
+            Assert.False(ProfileSync.Found(Vpx()));
+            Assert.Equal("", ProfileSync.FieldsFor(Vpx(), null)["Program"]);
+        }
+    }
+
+    [Fact]
+    public void A_pc_with_vpx_10_8_and_10_9_gives_each_its_own_folders()
+    {
+        using var pc = new FakePc();
+        var (exe108, tables108, mame) = Classic108(pc, "VP 10.8");
+        pc.File("[RecentDir]\nLoadDir = " + tables108 + "\\\n", "AppData", "Roaming", "VPinballX", "VPinballX.ini");
+
+        // 10.9 beside it: a program with a version, its settings in a folder named for that version, tables in
+        // folders of their own with their own pinmame folders, and Windows opens .vpx files with it
+        var host = Environment.ProcessPath!; // any program with a version stands in for VPX 10.9
+        var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(host);
+        var exe109 = Path.Combine(pc.Folder("VP 10.9"), "VPinballX_BGFX64.exe");
+        File.Copy(host, exe109);
+        var tables109 = pc.Folder("Tables 10.9");
+        pc.File("table", "Tables 10.9", "Genesis (Gottlieb 1986)", "Genesis (Gottlieb 1986).vpx");
+        pc.Folder("Tables 10.9", "Genesis (Gottlieb 1986)", "pinmame");
+        pc.File("table", "Tables 10.9", "AC-DC (Stern 2012)", "AC-DC (Stern 2012).vpx");
+        pc.Folder("Tables 10.9", "AC-DC (Stern 2012)", "pinmame");
+        var ini109 = pc.File("[Frontend]\nTableFolders = " + tables109 + "\n", "AppData", "Roaming", "VPinballX", $"{v.FileMajorPart}.{v.FileMinorPart}", "VPinballX.ini");
+        pc.Registry[(@"HKCU\Software\Classes\VPX_auto_file\shell\open\command", "")] = "\"" + exe109 + "\" -play \"%1\"";
+        pc.File("x INFO Application path: " + Path.GetDirectoryName(exe109) + "\\\n", "AppData", "Roaming", "VPinballX", $"{v.FileMajorPart}.{v.FileMinorPart}", "vpinball.log");
+
+        // Found by itself: one of them, whole. PinMAME's registry entry comes first, so it is the 10.8, with the 10.8's
+        // tables, settings and shared folders, not a mix of the two.
+        var lib = new Library(new LibraryData(), new StatsData());
+        var first = ProfileSync.Create(lib.Data, Vpx(), null);
+        Assert.Equal((exe108, tables108), (first.ProfileFields["Program"], first.ProfileFields["Tables"]));
+        Assert.Equal(Path.Combine(pc.AppData, "VPinballX", "VPinballX.ini"), first.ProfileFields["Settings"]);
+        Assert.Equal(Path.Combine(mame, "roms"), first.ProfileFields["Roms"]);
+
+        // The other is added by naming its program; the rest follows from that program: its own settings, its tables.
+        var second = ProfileSync.Create(lib.Data, Vpx(), new Dictionary<string, string> { ["Program"] = exe109 }, "Visual Pinball X 10.9");
+        Assert.Equal(ini109, second.ProfileFields["Settings"]);
+        Assert.Equal(tables109, second.ProfileFields["Tables"]);
+        Assert.Equal("", second.ProfileFields["ExtraArguments"]);
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(exe109, lib.Data.Recipes[second.Recipe].Target);
+        Assert.Equal(exe108, lib.Data.Recipes[first.Recipe].Target);
+
+        Assert.Equal(4, lib.Scan().Added);
+        Assert.Equal((2, 2), (lib.Data.Games.Count(g => g.List == first.Id), lib.Data.Games.Count(g => g.List == second.Id)));
+        // a ROM for a 10.8 table: the shared folder; for a 10.9 table: the table's own pinmame folder
+        var mm = lib.Data.Games.First(g => g.List == first.Id);
+        Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, first, mm, tables108, "mm_109c.zip"));
+        var genesis = lib.Data.Games.First(g => g.List == second.Id && g.Name.StartsWith("Genesis"));
+        var folder = Path.GetDirectoryName(genesis.File)!;
+        Assert.Equal(Path.Combine(folder, "pinmame", "roms"), FakePc.PlaceFor(lib, second, genesis, folder, "genesis.zip"));
+        Assert.True(Placement.NewGameGetsFolder(lib, second));
+        Assert.False(Placement.NewGameGetsFolder(lib, first));
+
+        // The 10.8 is removed later: its found folders heal, the 10.9 game is untouched.
+        Directory.Delete(Path.GetDirectoryName(exe108)!, recursive: true);
+        ProfileSync.SyncAll(lib.Data, Shipped(), DateTime.UtcNow);
+        Assert.Equal("", first.ProfileFields["Roms"]);
+        Assert.Equal((exe109, tables109, ini109), (second.ProfileFields["Program"], second.ProfileFields["Tables"], second.ProfileFields["Settings"]));
+    }
+
     [Fact]
     public void A_program_is_found_from_what_the_game_wrote_in_its_own_log()
     {
