@@ -67,7 +67,8 @@ then starts on the screens it has. When a missing screen turns on, it restarts a
 
 Open the address shown in Status and upkeep (for example `http://192.168.1.20:8642`) on a phone or computer on the
 same network, and pair it with the code from System → Pair a phone or computer. Pair as many devices as you like;
-remove them under Cabinet → Paired devices.
+remove them under Cabinet → Paired devices. A device that is not used for 90 days the cabinet is on drops off the
+list by itself, and pairs again with a new code.
 
 If phones cannot connect, the Windows Firewall is likely blocking it: System → Settings → **Let phones connect** asks
 Windows to allow it. If port 8642 is taken by another program, the companion uses the next free one and the address

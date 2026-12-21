@@ -13,12 +13,21 @@ public sealed class PairedDevice
     public DateTime Created { get; set; }
     public DateTime? LastSeen { get; set; }
     public string? LastAddress { get; set; }
+    /// <summary>The cabinet's day count (<see cref="DevicesData.Days"/>) when the device was last used; null from before it was kept.</summary>
+    public int? SeenDay { get; set; }
 }
 
 public sealed class DevicesData
 {
     public int SchemaVersion { get; set; } = 1;
     public List<PairedDevice> Devices { get; set; } = new();
+    /// <summary>
+    /// How many days the cabinet has been on, counted one at a time: a day counts when the date is later than
+    /// <see cref="LastDay"/>. So months switched off count as one day, and so does a clock that jumps ahead; a clock
+    /// set back counts nothing until it has passed LastDay again.
+    /// </summary>
+    public int Days { get; set; }
+    public DateTime LastDay { get; set; }
 }
 
 /// <summary>
@@ -48,13 +57,28 @@ public sealed class Pairing
     /// <summary>The least time between two codes asked for over the network, and the first wait after a guessed-at code.</summary>
     public static readonly TimeSpan NetworkSpacing = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan MaxLockout = TimeSpan.FromHours(1);
-    public static readonly TimeSpan DeviceUnusedLimit = TimeSpan.FromDays(90);
+    /// <summary>
+    /// A device not used on this many days the cabinet was on has to pair again. Days the cabinet was on, not days on
+    /// the calendar: a cabinet that was switched off for months must not lose every device at its next start.
+    /// </summary>
+    public const int DeviceUnusedDays = 90;
 
     public Pairing(string path, Func<DateTime>? now = null)
     {
         _store = new JsonStore<DevicesData>(path, 1);
         _data = _store.Load();
         _now = now ?? (() => DateTime.UtcNow);
+        lock (_gate) if (CountDay() | PruneUnused()) _store.Save(_data);
+    }
+
+    /// <summary>Counts today if it is a new day, and starts the count of devices from before days were counted. True: something to save.</summary>
+    bool CountDay()
+    {
+        bool changed = false;
+        var today = _now().Date;
+        if (today > _data.LastDay) { _data.Days++; _data.LastDay = today; changed = true; }
+        foreach (var d in _data.Devices.Where(d => d.SeenDay == null || d.SeenDay > _data.Days)) { d.SeenDay = _data.Days; changed = true; }
+        return changed;
     }
 
     /// <summary>
@@ -156,6 +180,8 @@ public sealed class Pairing
                 LastSeen = _now(),
                 LastAddress = address,
             };
+            CountDay();
+            device.SeenDay = _data.Days;
             _data.Devices.Add(device);
             _store.Save(_data);
             Log.Info($"paired {device.Name} ({device.Id}) from {address}");
@@ -173,18 +199,19 @@ public sealed class Pairing
             var d = _data.Devices.FirstOrDefault(x => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(x.TokenHash), Encoding.ASCII.GetBytes(hash)));
             if (d == null) return null;
             var now = _now();
-            if (Unused(d, now))
+            // In this order: the day is counted, a device that lapsed is refused like one that is not known (also the
+            // one asking), and only then does this use renew it.
+            bool save = CountDay() | PruneUnused();
+            bool lapsed = !_data.Devices.Contains(d);
+            if (!lapsed && (d.SeenDay != _data.Days || d.LastSeen == null || now - d.LastSeen > TimeSpan.FromMinutes(5) || now < d.LastSeen || d.LastAddress != address))
             {
-                PruneUnused(now);
-                return null;
-            }
-            if (d.LastSeen == null || now - d.LastSeen > TimeSpan.FromMinutes(5) || d.LastAddress != address)
-            {
+                d.SeenDay = _data.Days;
                 d.LastSeen = now;
                 d.LastAddress = address;
-                _store.Save(_data);
+                save = true;
             }
-            return d;
+            if (save) _store.Save(_data);
+            return lapsed ? null : d;
         }
     }
 
@@ -192,24 +219,21 @@ public sealed class Pairing
     {
         lock (_gate)
         {
-            PruneUnused(_now());
+            if (CountDay() | PruneUnused()) _store.Save(_data);
             return _data.Devices.Select(d => d).ToList();
         }
     }
 
-    /// <summary>A device not seen for <see cref="DeviceUnusedLimit"/> has to pair again.</summary>
-    static bool Unused(PairedDevice d, DateTime now) => now - (d.LastSeen ?? d.Created) > DeviceUnusedLimit;
-
-    void PruneUnused(DateTime now)
+    /// <summary>Drops the devices not used on more than <see cref="DeviceUnusedDays"/> days the cabinet was on. True: something to save.</summary>
+    bool PruneUnused()
     {
-        var old = _data.Devices.Where(d => Unused(d, now)).ToList();
-        if (old.Count == 0) return;
+        var old = _data.Devices.Where(d => _data.Days - (d.SeenDay ?? _data.Days) > DeviceUnusedDays).ToList();
         foreach (var d in old)
         {
             _data.Devices.Remove(d);
-            Log.Info($"device {d.Id} removed: not seen for {DeviceUnusedLimit.TotalDays:0} days");
+            Log.Info($"device {d.Id} ({d.Name}) removed: not used on {DeviceUnusedDays} days the cabinet was on (last on {d.LastSeen ?? d.Created:d}); it pairs again with a code");
         }
-        _store.Save(_data);
+        return old.Count > 0;
     }
 
     public bool Remove(string id)

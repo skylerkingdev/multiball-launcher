@@ -183,21 +183,6 @@ public class PairingTests : IDisposable
     public void HostCheckAcceptsOnlyThisPc(string? host, bool ok) => Assert.Equal(ok, HostCheck.Allowed(host, "CABINET"));
 
     [Fact]
-    public void ADeviceNotSeenFor90DaysIsRefusedAndRemoved()
-    {
-        var p = New();
-        var old = p.Pair(p.NewCode(), "Old phone", null)!.Value;
-        _now += TimeSpan.FromDays(60);
-        var recent = p.Pair(p.NewCode(), "Tablet", null)!.Value;
-        _now += TimeSpan.FromDays(31); // the old one: 91 days unseen; the recent one: 31
-        Assert.Null(p.Check(old.Token, null));
-        Assert.NotNull(p.Check(recent.Token, null));
-        var stored = New();
-        Assert.Equal(new[] { "Tablet" }, stored.Devices().Select(d => d.Name));
-        Assert.DoesNotContain(old.Device.Id, File.ReadAllText(Store));
-    }
-
-    [Fact]
     public void DevicesSurviveARestartAndCanBeRemoved()
     {
         var p = New();
@@ -208,5 +193,103 @@ public class PairingTests : IDisposable
         Assert.NotNull(d);
         Assert.True(again.Remove(d!.Id));
         Assert.Null(New().Check(r.Token, null));
+    }
+
+    // ------------------------------------------------------------------ devices that are no longer used
+
+    string PairOne(Pairing p, string name) => p.Pair(p.NewCode(), name, null)!.Value.Token;
+
+    /// <summary>The cabinet is on for some days in a row, with these devices used on each of them.</summary>
+    void DaysOn(Pairing p, int days, params string[] used)
+    {
+        for (int i = 0; i < days; i++)
+        {
+            _now += TimeSpan.FromDays(1);
+            p.Devices(); // the cabinet itself looks at the list (its System menu, the companion's page)
+            foreach (var token in used) Assert.NotNull(p.Check(token, null));
+        }
+    }
+
+    [Fact]
+    public void A_device_not_used_for_90_days_pairs_again_and_one_in_use_never_lapses()
+    {
+        var p = New();
+        var phone = PairOne(p, "Phone");
+        var old = PairOne(p, "Old tablet");
+        DaysOn(p, Pairing.DeviceUnusedDays, phone);
+        // on day 90 its own request still counts, and renews it
+        Assert.Equal(2, p.Devices().Count);
+        var late = PairOne(p, "Late");
+        DaysOn(p, 1, phone);
+        Assert.Equal(new[] { "Phone", "Late" }, p.Devices().Select(d => d.Name));
+        Assert.Null(p.Check(old, null));          // refused like a device that is not known
+        Assert.Null(New().Check(old, null));      // and gone from the file
+        Assert.NotNull(p.Check(phone, null));     // in use all along: never lapses
+        // it pairs again with a code, as a new device
+        Assert.NotNull(p.Check(PairOne(p, "Old tablet"), null));
+
+        // a device that comes back on the last day is renewed for another 90
+        DaysOn(p, Pairing.DeviceUnusedDays - 1, phone);
+        Assert.NotNull(p.Check(late, null));
+        DaysOn(p, Pairing.DeviceUnusedDays, phone);
+        Assert.NotNull(p.Check(late, null));
+    }
+
+    [Fact]
+    public void A_device_that_asks_after_it_lapsed_is_refused_and_not_renewed_by_asking()
+    {
+        var p = New();
+        var phone = PairOne(p, "Phone");
+        DaysOn(p, Pairing.DeviceUnusedDays + 1);
+        Assert.Null(p.Check(phone, null));
+        Assert.Null(p.Check(phone, null));
+        Assert.Empty(p.Devices());
+    }
+
+    [Fact]
+    public void A_cabinet_that_was_off_for_months_keeps_its_devices()
+    {
+        var p = New();
+        var phone = PairOne(p, "Phone");
+        var tablet = PairOne(p, "Tablet");
+        DaysOn(p, 60, phone);                 // the tablet has not been used for 60 days
+        _now += TimeSpan.FromDays(200);       // switched off over the summer
+        p = New();                            // and started again
+        Assert.Equal(2, p.Devices().Count);
+        Assert.NotNull(p.Check(phone, null)); // the first device back does not push the other one out
+        Assert.NotNull(p.Check(tablet, null));
+        // the months off counted as one day: the days go on from where they were
+        var unused = PairOne(p, "Unused");
+        DaysOn(p, Pairing.DeviceUnusedDays, phone, tablet);
+        Assert.Equal(3, p.Devices().Count);
+        DaysOn(p, 1, phone, tablet);
+        Assert.Null(p.Check(unused, null));
+    }
+
+    [Fact]
+    public void A_clock_that_is_set_back_or_jumps_ahead_takes_no_device_away()
+    {
+        var p = New();
+        var phone = PairOne(p, "Phone");
+        DaysOn(p, 30);
+        var before = _now;
+        // set back by a year (a dead clock battery): nothing counts until it is past where it was
+        _now -= TimeSpan.FromDays(365);
+        DaysOn(New(), 300);
+        Assert.Single(New().Devices());
+        // jumps ten years ahead and back: one day
+        _now = before + TimeSpan.FromDays(3650);
+        Assert.Single(New().Devices());
+        _now = before;
+        p = New();
+        Assert.NotNull(p.Check(phone, null));
+        // devices from before days were counted start their 90 days now
+        var json = File.ReadAllText(Store);
+        Assert.Contains("\"seenDay\"", json);
+        File.WriteAllText(Store, System.Text.RegularExpressions.Regex.Replace(json, "\"seenDay\":\\s*\\d+", "\"seenDay\": null"));
+        p = New();
+        _now = before + TimeSpan.FromDays(3651);
+        DaysOn(p, Pairing.DeviceUnusedDays - 1);
+        Assert.Single(p.Devices());
     }
 }
