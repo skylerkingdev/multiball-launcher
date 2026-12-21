@@ -122,7 +122,7 @@ public static class AppFolder
         if (active == null || !File.Exists(Path.Combine(active, "multiball.exe"))) throw new IOException("app\\current points at no version");
         var cur = Path.GetFullPath(Current(appDir));
         var temp = cur + ".new";
-        if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        if (Directory.Exists(temp)) Multiball.Core.Folders.Delete(temp);
         foreach (var f in Directory.GetFiles(active, "*", SearchOption.AllDirectories))
         {
             var dest = Path.Combine(temp, Path.GetRelativePath(active, f));

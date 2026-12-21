@@ -197,7 +197,7 @@ public static class DataSnapshot
     {
         var dir = Dir(f);
         var temp = dir + ".new";
-        if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+        if (Directory.Exists(temp)) Multiball.Core.Folders.Delete(temp);
         Directory.CreateDirectory(temp);
         foreach (var name in Names)
         {
@@ -205,7 +205,7 @@ public static class DataSnapshot
             if (File.Exists(src)) File.Copy(src, Path.Combine(temp, name));
         }
         File.WriteAllText(Path.Combine(temp, ForFile), forVersion);
-        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        if (Directory.Exists(dir)) Multiball.Core.Folders.Delete(dir);
         Directory.Move(temp, dir);
     }
 

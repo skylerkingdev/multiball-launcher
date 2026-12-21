@@ -64,7 +64,7 @@ public sealed class FileArchive
         catch (Exception e)
         {
             Log.Warn($"archiving ({reason}) stopped after {entry.Files.Count} file(s): {e.Message}");
-            if (entry.Files.Count == 0) { try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+            if (entry.Files.Count == 0) { try { Multiball.Core.Folders.Delete(dir); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
             throw;
         }
         Log.Info($"archived {entry.Files.Count} file(s) ({reason}) to {dir}");
@@ -103,7 +103,7 @@ public sealed class FileArchive
             Placement.MoveInto(src, f.Original);
             restored.Add(f.Original);
         }
-        Directory.Delete(dir, recursive: true);
+        Multiball.Core.Folders.Delete(dir);
         Log.Info($"restored {restored.Count} file(s) from the archive ({entry.Reason})");
         return entry;
     }
@@ -113,7 +113,7 @@ public sealed class FileArchive
     {
         if (id.Contains('/') || id.Contains('\\') || id.Contains("..")) throw new InvalidOperationException("Bad id.");
         var dir = Path.Combine(Root, id);
-        if (Directory.Exists(dir)) { Directory.Delete(dir, recursive: true); Log.Info($"archive entry {id} deleted for good"); }
+        if (Directory.Exists(dir)) { Multiball.Core.Folders.Delete(dir); Log.Info($"archive entry {id} deleted for good"); }
     }
 
     /// <summary>The stored copy of an archived file, for download.</summary>

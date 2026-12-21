@@ -230,7 +230,7 @@ unsafe static partial class Program
         _bound = screenCheck.Bound;
         AppSettingsStore.Save(_folder, _settings); // keeps the screens recorded at a first start
         // Copies of game settings files that versions up to 0.9.57 kept and put back before each launch: not done any more.
-        try { if (Directory.Exists(Path.Combine(_folder.Root, "protected"))) Directory.Delete(Path.Combine(_folder.Root, "protected"), recursive: true); }
+        try { if (Directory.Exists(Path.Combine(_folder.Root, "protected"))) Multiball.Core.Folders.Delete(Path.Combine(_folder.Root, "protected")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         _launcher = new Launcher(_platform);
         _helpers = new HelperRunner(_platform);

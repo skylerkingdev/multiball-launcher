@@ -100,9 +100,9 @@ static class Commands
         {
             // Copy into a temporary folder first, then move it in place: a half copy never becomes a version.
             var temp = target + ".installing";
-            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            if (Directory.Exists(temp)) Multiball.Core.Folders.Delete(temp);
             CopyDir(source, temp);
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            if (Directory.Exists(target)) Multiball.Core.Folders.Delete(target);
             Directory.Move(temp, target);
             Log.Info($"copied version {Version} to {target}");
         }
@@ -147,7 +147,7 @@ static class Commands
             }
             else
             {
-                Directory.Delete(AppDir(f), recursive: true);
+                Multiball.Core.Folders.Delete(AppDir(f));
                 Log.Info($"removed {AppDir(f)}");
             }
         }

@@ -151,7 +151,7 @@ static class Updater
             var name = Path.GetFileName(dir);
             if (name.Equals("current", StringComparison.OrdinalIgnoreCase) || name == p.Version || (link && name == p.Previous)) continue;
             if (!Version.TryParse(name.Replace(".installing", ""), out _)) continue;
-            try { Directory.Delete(dir, recursive: true); Log.Info($"removed the old version {name}"); }
+            try { Multiball.Core.Folders.Delete(dir); Log.Info($"removed the old version {name}"); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Info($"old version {name} kept for now ({e.Message})"); }
         }
     }
@@ -212,16 +212,16 @@ static class Updater
                 return;
             }
             var temp = target + ".installing";
-            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            if (Directory.Exists(temp)) Multiball.Core.Folders.Delete(temp);
             ZipFile.ExtractToDirectory(zip, temp);
             if (!File.Exists(Path.Combine(temp, "multiball.exe")) || !File.Exists(Path.Combine(temp, "multiball-watch.exe")))
             {
-                Directory.Delete(temp, recursive: true);
+                Multiball.Core.Folders.Delete(temp);
                 Refuse(version, $"{version} has no multiball.exe: not installed");
                 return;
             }
             File.WriteAllText(Path.Combine(temp, ManifestName), JsonSerializer.Serialize(manifest, Json));
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            if (Directory.Exists(target)) Multiball.Core.Folders.Delete(target);
             Directory.Move(temp, target);
             File.Delete(zip);
             Ready = version;

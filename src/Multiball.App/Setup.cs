@@ -44,7 +44,7 @@ static partial class Program
                 if (!Directory.Exists(dir))
                 {
                     var tmp = dir + ".tmp";
-                    if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                    if (Directory.Exists(tmp)) Multiball.Core.Folders.Delete(tmp);
                     using (var zip = ZipFile.OpenRead(data))
                         foreach (var e in zip.Entries.Where(e => e.Name.Length > 0))
                         {

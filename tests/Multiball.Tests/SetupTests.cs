@@ -97,6 +97,42 @@ public class SetupTests
     }
 
     [Fact]
+    public void Read_only_files_do_not_stop_a_folder_of_ours_from_being_deleted()
+    {
+        using var t = new TempDir();
+        // An archived table whose owner made its files read-only: put back, and deleted for good.
+        var table = t.File(@"Tables\A\a.vpx");
+        var ini = t.File(@"Tables\A\a.ini");
+        File.SetAttributes(table, FileAttributes.ReadOnly | FileAttributes.Archive);
+        File.SetAttributes(ini, FileAttributes.ReadOnly);
+        var archive = new FileArchive(Path.Combine(t.Path, "archive"));
+        var e = archive.Stash(new[] { Path.Combine(t.Path, "Tables", "A") }, "removed")!;
+        archive.Restore(e.Id);
+        Assert.True(File.Exists(table));
+        Assert.False(Directory.Exists(Path.Combine(archive.Root, e.Id)));
+        e = archive.Stash(new[] { table, ini }, "removed again")!;
+        archive.Delete(e.Id);
+        Assert.Empty(archive.Entries());
+        Assert.False(Directory.Exists(Path.Combine(archive.Root, e.Id)));
+
+        // A folder as versions up to 0.9.57 left it: read-only copies in read-only folders. A link in it to another
+        // folder goes as a link: what it points at stays, read-only as it was.
+        var kept = t.File(@"Elsewhere\keep.txt");
+        File.SetAttributes(kept, FileAttributes.ReadOnly);
+        var old = Path.Combine(t.Path, "protected");
+        var copy = t.File(@"protected\1\known-good\Settings.ini");
+        File.SetAttributes(copy, FileAttributes.ReadOnly | FileAttributes.Archive);
+        new DirectoryInfo(Path.Combine(old, "1")).Attributes |= FileAttributes.ReadOnly;
+        Multiball.Platform.Junction.Set(Path.Combine(old, "link"), Path.GetDirectoryName(kept)!);
+        Assert.ThrowsAny<Exception>(() => Directory.Delete(old, recursive: true)); // as it failed before
+        Folders.Delete(old);
+        Assert.False(Directory.Exists(old));
+        Assert.True(File.Exists(kept) && new FileInfo(kept).IsReadOnly);
+        File.SetAttributes(kept, FileAttributes.Normal); // so the test's own folder can go
+        Folders.Delete(Path.Combine(t.Path, "nothing there")); // not there: nothing to do
+    }
+
+    [Fact]
     public async Task Uploads_resume_and_check_their_hash()
     {
         using var t = new TempDir();

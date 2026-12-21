@@ -150,7 +150,7 @@ public sealed class Uploads
         try { File.Delete(DataPath(id)); } catch (IOException) { }
         try { File.Delete(InfoPath(id)); } catch (IOException) { }
         try { File.Delete(InfoPath(id) + ".bak"); } catch (IOException) { } // AtomicFile's previous copy
-        try { if (Directory.Exists(DataPath(id) + ".x")) Directory.Delete(DataPath(id) + ".x", true); } catch (IOException) { }
+        try { if (Directory.Exists(DataPath(id) + ".x")) Multiball.Core.Folders.Delete(DataPath(id) + ".x"); } catch (IOException) { }
     }
 
     void Save(UploadInfo info) => AtomicFile.WriteAllText(InfoPath(info.Id), JsonSerializer.Serialize(info, Json.Options));

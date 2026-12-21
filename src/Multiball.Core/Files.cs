@@ -109,3 +109,28 @@ public sealed class JsonStore<T> where T : class, new()
 
     public void Save(T data) => AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(data, Json.Options));
 }
+
+public static class Folders
+{
+    /// <summary>
+    /// Deletes a folder of Multiball's own with all that is in it, read-only files too (Windows refuses those
+    /// otherwise, and what is left stays for good). A link to another folder inside it is removed as a link: what it
+    /// points at is not touched.
+    /// </summary>
+    public static void Delete(string dir)
+    {
+        var info = new DirectoryInfo(dir);
+        if (!info.Exists) return;
+        Clear(info);
+        info.Delete(recursive: true);
+    }
+
+    static void Clear(DirectoryInfo dir)
+    {
+        if ((dir.Attributes & FileAttributes.ReadOnly) != 0) dir.Attributes &= ~FileAttributes.ReadOnly;
+        if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) return;
+        foreach (var f in dir.EnumerateFiles())
+            if (f.IsReadOnly) f.IsReadOnly = false;
+        foreach (var d in dir.EnumerateDirectories()) Clear(d);
+    }
+}
