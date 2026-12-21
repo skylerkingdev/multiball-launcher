@@ -222,7 +222,8 @@ function renderNoTables() {
         ${found.map(p => `
         <div class="card"><div class="row"><div class="grow"><div class="title">${esc(p.name)}</div>
           <div class="muted small">${p.tables ? `${p.tables} tables.` : ''}${where(p)}</div></div>
-          <button class="btn primary" data-action="addFound" data-id="${esc(p.id)}">Add</button></div></div>`).join('')}`
+          <button class="btn ${found.length > 1 ? '' : 'primary'}" data-action="addFound" data-id="${esc(p.id)}">Add</button></div></div>`).join('')}
+        ${found.length > 1 ? `<p><button class="btn primary" data-action="addAllFound">Add all ${found.length}</button></p>` : ''}`
       : `<p class="muted">${lib.lists.length ? 'No other game was found on this PC.' : 'No pinball game was found on this PC by itself.'}</p>`}
     <p class="muted small">A game that was not found, or any other program, is added by telling where it is.</p>
     <button class="btn" data-action="addFromProfile">${found.length || lib.lists.length ? 'Add another game' : 'Add a game'}</button>`;
@@ -675,7 +676,11 @@ const actions = {
     const pick = profiles.find(p => p.found && !p.usedBy.length) ?? profiles[0];
     const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}${f.from ? ` <span class="muted small">(${esc(f.from)})</span>` : ''}</span><input type="text" name="f:${esc(f.id)}" value="${esc(f.default)}"></label>`).join('');
     const about = p => p ? `${esc(p.description)}${p.tables ? ` ${p.tables} tables.` : ''}${p.found ? ' Found on this cabinet.' : ' Not found on this cabinet (check the paths below).'}${p.usedBy.length ? ` Already used by ${p.usedBy.map(esc).join(', ')}.` : ''}` : '';
+    const several = profiles.filter(p => p.found && !p.usedBy.length);
     openDialog(`<h2>Add a game</h2>
+      ${several.length > 1 ? `<div class="card"><div class="row"><div class="grow muted small">Found on this PC: ${several.map(p => esc(p.name)).join(', ')}.</div>
+        <button class="btn primary" value="all" formnovalidate>Add all ${several.length}</button></div></div>
+        <p class="muted small">Or add one, and check where it was found:</p>` : ''}
       <label class="field"><span>Profile</span><select name="profile">
         ${profiles.map(p => `<option value="${esc(p.id)}" ${p === pick ? 'selected' : ''}>${esc(p.name)}${p.found ? '' : ' (not found here)'}</option>`).join('')}
         <option value="">Something else (set it up by hand)</option></select></label>
@@ -683,8 +688,14 @@ const actions = {
       <label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(pick?.name)}" maxlength="60"></label>
       <div id="profile-fields">${fieldsHtml(pick)}</div>
       <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="add">Add</button></div>`,
-      async () => {
+      async which => {
         const f = $('#dialog-body');
+        if (which === 'all') {
+          let r;
+          if (!await attempt(async () => { r = await api('POST', '/api/profiles/add-found'); })) return false;
+          toast(r.added.length ? `Added: ${r.added.join(', ')}` : 'Nothing new was found', !r.added.length);
+          return true;
+        }
         if (!f.profile.value) { setTimeout(() => actions.addCustom(f.name.value), 0); return true; }
         const fields = {};
         for (const i of f.querySelectorAll('input[name^="f:"]')) fields[i.name.slice(2)] = i.value;
@@ -702,6 +713,13 @@ const actions = {
   addFound: async t => {
     t.disabled = true;
     if (!await attempt(() => api('POST', '/api/profiles/add', { profile: t.dataset.id, name: '', fields: {} }), 'Added: it is on the cabinet now')) t.disabled = false;
+  },
+  // Every game found on this PC and not yet added, each as it was found.
+  addAllFound: async t => {
+    t.disabled = true;
+    let r;
+    if (!await attempt(async () => { r = await api('POST', '/api/profiles/add-found'); })) { t.disabled = false; return; }
+    toast(r.added.length ? `Added: ${r.added.join(', ')}` : 'Nothing new was found', !r.added.length);
   },
   addCustom: name => setupDialog(null, { name: name ?? '', startTimeout: 60, pattern: '*.*' }),
   removeList: t => {

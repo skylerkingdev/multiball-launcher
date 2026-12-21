@@ -65,6 +65,8 @@ public interface ICompanionBackend
     Task<List<ProfileDto>> Profiles();
     /// <summary>A new game (list) from a profile: Profile, optional Name and Fields.</summary>
     Task<string?> AddFromProfile(ProfileUse use);
+    /// <summary>Adds every profile's game that is found on this PC and not yet added, with the values found. Returns their names.</summary>
+    Task<List<string>> AddFoundProfiles();
     /// <summary>A game set up by hand (no profile): see CustomGames.</summary>
     Task<string?> AddCustom(CustomGameSpec spec);
     /// <summary>A game's launch setup and entry source, to edit (null: no such game).</summary>

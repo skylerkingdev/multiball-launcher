@@ -241,4 +241,38 @@ public class ProfileTests
         ProfileSync.Sync(lib, lib.Lists[0], Corrected(), now);
         Assert.Equal("Diner (1990)", lib.Games.Single(g => g.Values["Table"] == "201").Name);
     }
+
+    [Fact]
+    public void Every_game_found_is_added_in_one_step_as_adding_each_would()
+    {
+        using var t = new TempDir();
+        var here = Path.Combine(t.Path, "Here"); Directory.CreateDirectory(here);
+        File.WriteAllText(Path.Combine(here, "game.exe"), "");
+        Profile Make(string id, string folder) => new()
+        {
+            Id = id, Name = id.ToUpperInvariant(), TableValue = "Table", Tables = { new() { Code = "1", Name = "One" } },
+            Fields = { new() { Id = "Program", Label = "Program", Kind = "file", Default = Path.Combine(folder, "game.exe") } },
+            Detect = { "%Program%" }, Recipe = new() { Target = "%Program%" },
+            Playlists = new() { new() { Id = "all", Name = "All", Games = { new() { Name = "One", Code = "1" } } } },
+        };
+        var bundle = new ProfileBundle { Profiles = { Make("a", here), Make("b", Path.Combine(t.Path, "NotHere")), Make("c", here), Make("d", here) } };
+        var lib = new LibraryData();
+        ProfileSync.Create(lib, bundle.Get("c")!, null, "Mine"); // added before, under the owner's name
+
+        var made = ProfileSync.CreateFound(lib, bundle);
+        Assert.Equal(new[] { "a", "d" }, made.Select(l => l.Id));  // found and not yet added; b is not on this PC
+        Assert.Equal(new[] { "Mine", "A", "D" }, lib.Lists.Select(l => l.Name));
+
+        // the same as adding each with nothing filled in
+        var one = new LibraryData();
+        var single = ProfileSync.Create(one, bundle.Get("a")!, null);
+        var a = lib.Lists.Single(l => l.Id == "a");
+        Assert.Equal((single.Name, single.Recipe, single.ProfileRecipeHash), (a.Name, a.Recipe, a.ProfileRecipeHash));
+        Assert.Equal(single.ProfileFields, a.ProfileFields);
+        Assert.Equal(Path.Combine(here, "game.exe"), lib.Recipes["a"].Target);
+        Assert.Single(lib.Games, g => g.List == "a");
+        Assert.False(lib.Playlists.Single(p => p.Id == "profile:a:all").Off); // a new game: its playlists as the profile says
+
+        Assert.Empty(ProfileSync.CreateFound(lib, bundle)); // nothing twice
+    }
 }

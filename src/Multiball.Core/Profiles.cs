@@ -629,6 +629,22 @@ public static class ProfileSync
         lib.Lists.Count(list => bundle.Get(list.Profile) is { } p && SyncPlaylists(lib, list, p, fresh: false, add: false).Changed);
 
     /// <summary>
+    /// Adds every profile's game that is installed here (<see cref="Found"/>) and that no list follows yet, each as
+    /// <see cref="Create"/> does with nothing filled in: the values found on this PC. Returns the lists made.
+    /// </summary>
+    public static List<GameList> CreateFound(LibraryData lib, ProfileBundle bundle, Func<Profile, bool>? found = null)
+    {
+        var made = new List<GameList>();
+        foreach (var p in bundle.Profiles)
+        {
+            if (lib.Lists.Any(l => p.Id.Equals(l.Profile, StringComparison.OrdinalIgnoreCase))) continue;
+            if (!(found ?? Found)(p)) continue;
+            made.Add(Create(lib, p, null));
+        }
+        return made;
+    }
+
+    /// <summary>
     /// An existing game (list) starts following a profile. Its recipe stays as it is: if it differs from the profile's,
     /// the profile's is only offered (RecipeDiffers).
     /// </summary>

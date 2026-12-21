@@ -568,6 +568,19 @@ unsafe static partial class Program
             return null;
         });
 
+        public Task<List<string>> AddFoundProfiles() => _main.Run(() =>
+        {
+            var made = ProfileSync.CreateFound(_lib.Data, ProfileUpdates.Current);
+            if (made.Count == 0) return new List<string>();
+            int added = ScanNow().Added; // games whose tables are files find them now
+            _folder.Save(_lib);
+            foreach (var list in made)
+                Log.Info($"companion: {list.Name} added from the {list.Profile} profile, with every game found ({_lib.Data.Games.Count(g => g.List == list.Id)} tables)");
+            Log.Info($"companion: {made.Count} games added as found, {added} tables found in folders");
+            Refresh();
+            return made.Select(l => l.Name).ToList();
+        });
+
         public Task<string?> AddCustom(CustomGameSpec s) => _main.Run<string?>(() =>
         {
             if (CustomGames.Problem(s) is { } problem) return problem;
