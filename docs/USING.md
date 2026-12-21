@@ -80,7 +80,8 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
   which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
   here** on a playlist to have its game's menu open with that playlist selected, in place of All games.
   Turn **On the cabinet** off to keep a playlist without showing it on the cabinet.
-- **Problems:** the health check and anything that needs a look.
+- **Problems:** the health check and anything that needs a look. When table files are missing (you took them out of
+  the tables folder), you can look at those tables or remove them from the library from there.
 - **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
 
 ## Sharing playlists

@@ -288,7 +288,8 @@ public sealed class ListPatch
     public string? NewTables { get; set; }
 }
 
-public sealed record ProblemDto(string Key, string Kind, string Title, string Detail, DateTime? At, bool Seen, string? GameId);
+/// <param name="MissingIn">the list whose game files are missing, when that is the problem: the page offers to remove them</param>
+public sealed record ProblemDto(string Key, string Kind, string Title, string Detail, DateTime? At, bool Seen, string? GameId, string? MissingIn = null);
 
 public sealed record HealthItemDto(string Area, string Status, string Message);
 

@@ -6,7 +6,8 @@ namespace Multiball.App;
 
 enum HealthStatus { Ok, Repaired, NeedsUser }
 
-sealed record HealthItem(string Area, HealthStatus Status, string Message);
+/// <param name="MissingIn">the list whose game files are missing, when that is what the item says</param>
+sealed record HealthItem(string Area, HealthStatus Status, string Message, string? MissingIn = null);
 
 sealed class HealthResult
 {
@@ -70,7 +71,7 @@ static class Health
             foreach (var src in list.Sources.Where(s => !Directory.Exists(s.Folder)))
                 r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: folder {src.Folder} is missing"));
             int missing = lib.Data.Games.Count(g => g.List == list.Id && g.Missing);
-            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} game file(s) are missing"));
+            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} game file(s) are missing", list.Id));
             foreach (var pf in recipe.ProtectedFiles.Where(p => !p.Contains('{') && !File.Exists(p)))
                 r.Items.Add(new("Files", HealthStatus.NeedsUser, $"{list.Name}: protected file {pf} is missing"));
         }

@@ -659,6 +659,24 @@ const actions = {
     const p = S.library.playlists.find(x => x.id === S.openPlaylist);
     attempt(() => api('PUT', `/api/playlists/${encodeURIComponent(p.id)}`, { ...p, games: p.games.filter(x => x !== t.dataset.id) }));
   },
+  // Games whose file is gone: look at them (the Games page's Missing files filter), or take them out of the library.
+  showMissing: t => { S.tab = 'games'; S.list = t.dataset.id; S.filter = 'missing'; S.search = ''; history.replaceState(null, '', '#games'); render(); window.scrollTo(0, 0); },
+  removeMissing: async t => {
+    if (!S.library) await attempt(() => load('library'));
+    const recheck = () => attempt(async () => { S.problems = await api('POST', '/api/health'); });
+    const gone = (S.library?.games || []).filter(g => g.list === t.dataset.id && g.missing);
+    if (!gone.length) { await recheck(); return render(); }
+    const names = gone.slice(0, 8).map(g => g.name).join(', ') + (gone.length > 8 ? ` and ${gone.length - 8} more` : '');
+    confirmDialog(`Remove ${gone.length} game${gone.length === 1 ? '' : 's'} from the library?`,
+      `Their files are not in the tables folder any more: ${names}. They leave the library. Their pictures, and any files of theirs that are still there, go to the archive (Cabinet → Archive), where they can be put back.`, 'Remove',
+      async () => {
+        let done = 0;
+        for (const g of gone) { if (!await attempt(() => api('DELETE', `/api/games/${encodeURIComponent(g.id)}`))) break; done++; }
+        if (done) toast(`${done} game${done === 1 ? '' : 's'} removed`);
+        await recheck();
+        render();
+      }, true);
+  },
   showAgain: t => attempt(() => api('POST', `/api/games/${encodeURIComponent(t.dataset.id)}/show-again`), 'Back on the wheel'),
   recheck: async t => { t.disabled = true; t.textContent = 'Checking…'; await attempt(async () => { S.problems = await api('POST', '/api/health'); }, 'Health check done'); render(); },
   closeGame: () => attempt(() => api('POST', '/api/actions/close-game'), 'Asked the game to close'),
@@ -1223,6 +1241,8 @@ function renderProblems() {
         <div class="title">${esc(x.kind === 'repaired' ? `Repaired: ${x.title}` : x.title)}</div>
         <div class="muted small">${esc(x.detail)}${x.at ? ` · ${new Date(x.at).toLocaleString()}` : ''}</div>
         ${x.gameId ? `<div style="margin-top:10px"><button class="btn small" data-action="showAgain" data-id="${esc(x.gameId)}">Show on the wheel again</button></div>` : ''}
+        ${x.missingIn ? `<div style="margin-top:10px"><button class="btn small" data-action="showMissing" data-id="${esc(x.missingIn)}">Show them</button>
+          <button class="btn small" data-action="removeMissing" data-id="${esc(x.missingIn)}">Remove them from the library</button></div>` : ''}
       </div>`).join('')}
     <h3>Health check</h3>
     <div class="card">
