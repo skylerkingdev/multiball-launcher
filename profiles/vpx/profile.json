@@ -21,7 +21,9 @@
                        "default":  "C:\\vPinball\\VisualPinball\\Tables",
                        "kind":  "folder",
                        "find":  [
+                                    { "ini":  "%Settings%", "section":  "Frontend", "key":  "TableFolders" },
                                     { "path":  "%Program%\\..\\Tables" },
+                                    { "ini":  "%Settings%", "section":  "RecentDir", "key":  "LoadDir" },
                                     { "registry":  "HKCU\\Software\\Visual Pinball\\VP10\\RecentDir", "value":  "LoadDir" }
                                 ]
                    },
@@ -29,7 +31,22 @@
                        "id":  "ExtraArguments",
                        "label":  "Extra arguments (e.g. -PrefPath \"...\")",
                        "default":  "",
-                       "kind":  "text"
+                       "kind":  "text",
+                       "find":  [
+                                    { "ifExists":  "%Program%\\..\\prefs\\VPinballX.ini", "text":  "-PrefPath \"{Folder}\"" }
+                                ]
+                   },
+                   {
+                       "id":  "Settings",
+                       "label":  "VPX settings file (VPinballX.ini)",
+                       "default":  "",
+                       "kind":  "file",
+                       "find":  [
+                                    { "path":  "%Program%\\..\\prefs\\VPinballX.ini" },
+                                    { "path":  "%APPDATA%\\VPinballX\\%Program:version%\\VPinballX.ini" },
+                                    { "path":  "%Program%\\..\\VPinballX.ini" },
+                                    { "path":  "%APPDATA%\\VPinballX\\VPinballX.ini" }
+                                ]
                    },
                    {
                        "id":  "Roms",

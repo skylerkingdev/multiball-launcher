@@ -113,9 +113,20 @@ bundle of the day with the classes of 0.9.55 (`LayoutTests.The_shipped_bundle_is
 
 What a profile can say besides how to start the game:
 
-- A field can name where to look for its value, in `"find"`, tried in order before `"default"`. There are two kinds
-  of source: a registry value (`{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit
-  view) and a path made from other fields (`{ "path": "%Program%\\..\\Tables" }`). A value counts when it is on the PC.
+- A field can name where to look for its value, in `"find"`, tried in order before `"default"`. A value counts when
+  it is on the PC. The kinds of source:
+  - a registry value: `{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit view;
+  - a path made from other fields: `{ "path": "%Program%\\..\\Tables" }`. `%Program:version%` is the version of the
+    file that field names, as `10.9`;
+  - a value in the game's own settings file: `{ "ini": "%Settings%", "section": "Frontend", "key": "TableFolders" }`.
+    Several folders separated by `;` are tried in turn. This is how a game says where its tables are, so prefer it
+    to a guess from where the program is;
+  - a text that applies when something is there: `{ "ifExists": "%Program%\\..\\prefs\\VPinballX.ini", "text":
+    "-PrefPath \"{Folder}\"" }`, for an argument the game needs when its settings are kept in a place of their own.
+    `{Path}` is the path that exists, `{Folder}` the folder it is in.
+
+  An existing game keeps the values it has. Only a file or folder field that was not found before is looked for
+  again; an empty text field is the owner's choice.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
   the rules with a condition first and make sure the first one is what older versions should do. A rule into a field

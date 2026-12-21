@@ -408,4 +408,131 @@ public class LayoutTests
         }
         finally { ProfileSync.ReadRegistry = before; }
     }
+
+    // ------------------------------------------------------------------ the game's own settings
+
+    [Fact]
+    public void A_field_is_found_in_the_games_own_settings_file()
+    {
+        using var t = new TempDir();
+        var app = Path.Combine(t.Path, "Game"); Directory.CreateDirectory(app);
+        var exe = Path.Combine(app, "game.exe"); File.WriteAllText(exe, "");
+        var beside = Path.Combine(app, "Tables"); Directory.CreateDirectory(beside);
+        var real = Path.Combine(t.Path, "My Tables"); Directory.CreateDirectory(real);
+        var second = Path.Combine(t.Path, "More"); Directory.CreateDirectory(second);
+        var settings = Path.Combine(t.Path, "Settings"); Directory.CreateDirectory(settings);
+        var ini = Path.Combine(settings, "game.ini");
+        var p = new Profile
+        {
+            Id = "game",
+            Fields =
+            {
+                new ProfileField { Id = "Program", Label = "program", Kind = "file", Default = exe },
+                new ProfileField { Id = "Settings", Label = "settings file", Kind = "file", Default = "", Find = new() { new() { Path = @"%Program%\..\prefs\game.ini" }, new() { Path = ini } } },
+                new ProfileField { Id = "Tables", Label = "tables folder", Kind = "folder", Default = @"C:\default\Tables", Find = new()
+                {
+                    new() { Ini = "%Settings%", Section = "Frontend", Key = "TableFolders" },
+                    new() { Path = @"%Program%\..\Tables" },
+                } },
+                new ProfileField { Id = "Extra", Label = "extra arguments", Kind = "text", Default = "", Find = new() { new() { IfExists = @"%Program%\..\prefs\game.ini", Text = "-PrefPath \"{Folder}\"" } } },
+            },
+        };
+        string Tables() => ProfileSync.FieldsFor(p, null)["Tables"];
+
+        // no settings file: the folder beside the program, as before
+        Assert.Equal(beside, Tables());
+        Assert.Equal("", ProfileSync.FieldsFor(p, null)["Settings"]);
+
+        // the settings name the folder the game really uses (any case, with a comment and another section's key of that name)
+        File.WriteAllText(ini, $"; settings\n[Player]\nTableFolders = Q:\\wrong\n[FRONTEND]\nSetupDone = 1\ntablefolders = {real}\\ \nLastTable = x\n");
+        Assert.Equal(real, Tables());
+        Assert.Equal("Found on this PC, in the game's own settings", ProfileSync.FieldsHere(p).Single(f => f.Id == "Tables").From);
+
+        // several folders: the first that is on this PC; one that is not a full path does not count
+        File.WriteAllText(ini, $"[Frontend]\nTableFolders = Q:\\gone ; Tables;\"{second}\";{real}\n");
+        Assert.Equal(second, Tables());
+        // names nothing that exists, or nothing at all: the folder beside the program again
+        File.WriteAllText(ini, "[Frontend]\nTableFolders = Q:\\gone\n");
+        Assert.Equal(beside, Tables());
+        File.WriteAllText(ini, "[Frontend]\nTableFolders = \n");
+        Assert.Equal(beside, Tables());
+        Assert.Null(ProfileSync.IniValue(ini, "Frontend", "TableFolders"));
+        Assert.Null(ProfileSync.IniValue(Path.Combine(settings, "none.ini"), "Frontend", "TableFolders"));
+
+        // Settings kept in a folder of their own beside the program: those are the ones read, and the game is
+        // started with that folder.
+        Assert.Equal("", ProfileSync.FieldsFor(p, null)["Extra"]);
+        File.WriteAllText(ini, $"[Frontend]\nTableFolders = {second}\n");
+        var prefs = Path.Combine(app, "prefs"); Directory.CreateDirectory(prefs);
+        File.WriteAllText(Path.Combine(prefs, "game.ini"), $"[Frontend]\nTableFolders = {real}\n");
+        var found = ProfileSync.FieldsFor(p, null);
+        Assert.Equal((Path.Combine(prefs, "game.ini"), real, $"-PrefPath \"{prefs}\""), (found["Settings"], found["Tables"], found["Extra"]));
+        // what the owner fills in counts, and the rest is found from it
+        var given = ProfileSync.FieldsFor(p, new Dictionary<string, string> { ["Settings"] = ini, ["Extra"] = "" });
+        Assert.Equal((second, ""), (given["Tables"], given["Extra"]));
+    }
+
+    [Fact]
+    public void A_path_can_use_the_version_of_a_program()
+    {
+        var program = Environment.ProcessPath!; // any program with a version: the one running the tests
+        var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(program);
+        using var t = new TempDir();
+        var folder = Path.Combine(t.Path, $"{v.FileMajorPart}.{v.FileMinorPart}"); Directory.CreateDirectory(folder);
+        var p = new Profile
+        {
+            Id = "game",
+            Fields =
+            {
+                new ProfileField { Id = "Program", Kind = "file", Default = program },
+                new ProfileField { Id = "Prefs", Kind = "folder", Default = "", Find = new() { new() { Path = Path.Combine(t.Path, "%Program:version%") } } },
+                new ProfileField { Id = "Plain", Kind = "file", Default = Path.Combine(t.Path, "none.exe") },
+                new ProfileField { Id = "None", Kind = "folder", Default = "", Find = new() { new() { Path = Path.Combine(t.Path, "%Plain:version%") } } },
+            },
+        };
+        var f = ProfileSync.FieldsFor(p, null);
+        Assert.Equal(folder, f["Prefs"]);
+        Assert.Equal("", f["None"]); // a file without a version: not found
+    }
+
+    [Fact]
+    public void An_existing_list_keeps_its_tables_folder_and_its_arguments()
+    {
+        using var t = new TempDir();
+        var app = Path.Combine(t.Path, "VisualPinball"); Directory.CreateDirectory(Path.Combine(app, "prefs"));
+        var exe = Path.Combine(app, "VPinballX64.exe"); File.WriteAllText(exe, "");
+        var mine = Path.Combine(app, "Tables"); Directory.CreateDirectory(mine);
+        var theirs = Path.Combine(t.Path, "Tables 10.9"); Directory.CreateDirectory(theirs);
+        File.WriteAllText(Path.Combine(app, "prefs", "VPinballX.ini"), $"[Frontend]\nTableFolders = {theirs}\n");
+        var before = ProfileSync.ReadRegistry;
+        try
+        {
+            ProfileSync.ReadRegistry = (_, _) => null;
+            var vpx = Vpx();
+
+            // A new game: what VPX's own settings say, and VPX started with the settings that were read.
+            var fresh = ProfileSync.FieldsFor(vpx, new Dictionary<string, string> { ["Program"] = exe });
+            Assert.Equal(theirs, fresh["Tables"]);
+            Assert.Equal($"-PrefPath \"{Path.Combine(app, "prefs")}\"", fresh["ExtraArguments"]);
+            Assert.Equal(Path.Combine(app, "prefs", "VPinballX.ini"), fresh["Settings"]);
+            var made = new LibraryData();
+            var list = ProfileSync.Create(made, vpx, new Dictionary<string, string> { ["Program"] = exe });
+            Assert.Equal(theirs, list.Sources.Single().Folder);
+            Assert.Equal($"-PrefPath \"{Path.Combine(app, "prefs")}\" -Play \"{{File}}\"", made.Recipes[list.Recipe].Arguments);
+
+            // A game the cabinet already has, set up for the folder beside the program and no extra arguments.
+            var lib = new LibraryData();
+            var old = ProfileSync.Create(lib, vpx, new Dictionary<string, string> { ["Program"] = exe, ["Tables"] = mine, ["ExtraArguments"] = "" });
+            old.ProfileFields.Remove("Settings"); // as a version before this field left it
+            var args = lib.Recipes[old.Recipe].Arguments;
+            var r = ProfileSync.Sync(lib, old, vpx, DateTime.UtcNow);
+            Assert.Equal(mine, old.ProfileFields["Tables"]);
+            Assert.Equal(mine, old.Sources.Single().Folder);
+            Assert.Equal("", old.ProfileFields["ExtraArguments"]);
+            Assert.Equal(args, lib.Recipes[old.Recipe].Arguments);
+            Assert.False(r.RecipeUpdated);
+            Assert.Equal(Path.Combine(app, "prefs", "VPinballX.ini"), old.ProfileFields["Settings"]); // the new field arrives, and changes nothing
+        }
+        finally { ProfileSync.ReadRegistry = before; }
+    }
 }

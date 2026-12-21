@@ -30,9 +30,16 @@ public sealed class ProfileField
 }
 
 /// <summary>
-/// One place a field's value can be found. Two kinds only: a registry value (Registry: the key, starting with HKCU or
-/// HKLM, read in the 64-bit and the 32-bit view; Value: its name; several paths separated by ';' are tried in turn),
-/// or a path made from other fields (Path: "%Program%\..\Tables"). A value counts when it is on this PC.
+/// One place a field's value can be found. A value counts when it is on this PC. The kinds:
+///   - a registry value (Registry: the key, starting with HKCU or HKLM, read in the 64-bit and the 32-bit view;
+///     Value: its name; several paths separated by ';' are tried in turn);
+///   - a path made from other fields (Path: "%Program%\..\Tables"; "%Program:version%" is the major.minor version
+///     of the file that field names, "10.9");
+///   - a value in the game's own settings file (Ini: the file, a path as above; Section and Key: the value; several
+///     paths separated by ';' are tried in turn; one that is not a full path does not count);
+///   - a text that applies when something is there (IfExists: a path as above; Text: the value, in which {Path} is
+///     that path and {Folder} the folder it is in), e.g. an argument a program needs when its settings are kept
+///     in a place of their own.
 /// </summary>
 public sealed class FieldSource
 {
@@ -42,6 +49,16 @@ public sealed class FieldSource
     public string? Value { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Path { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Ini { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Section { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Key { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IfExists { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Text { get; set; }
 }
 
 /// <summary>A profile's field as it stands on this PC, for the companion: Default is the value found (or the profile's
@@ -340,6 +357,29 @@ public static class ProfileSync
             catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
             return path.Length > 3 ? path.TrimEnd('\\', '/') : path;
         }
+        // A path with other fields filled in; null when one of them has no value. via: the label of the first one used.
+        string? Filled(string path, out string? via)
+        {
+            via = null;
+            foreach (var other in p.Fields)
+            {
+                bool plain = path.Contains($"%{other.Id}%", StringComparison.OrdinalIgnoreCase);
+                bool version = path.Contains($"%{other.Id}:version%", StringComparison.OrdinalIgnoreCase);
+                if (!plain && !version) continue;
+                // a field found from this one (or from itself) says nothing new
+                var v = other == f || busy.Contains(other.Id) ? "" : Resolve(p, other, known, exists, busy, from);
+                if (string.IsNullOrWhiteSpace(v)) return null;
+                if (version)
+                {
+                    if (VersionOf(v) is not { } number) return null;
+                    path = path.Replace($"%{other.Id}:version%", number, StringComparison.OrdinalIgnoreCase);
+                }
+                path = path.Replace($"%{other.Id}%", v, StringComparison.OrdinalIgnoreCase);
+                via ??= other.Label;
+            }
+            return Tidy(path);
+        }
+        bool There(string path) => path.Length > 0 && (exists != null ? exists(path) : File.Exists(path) || Directory.Exists(path));
         foreach (var s in f.Find)
         {
             if (!string.IsNullOrWhiteSpace(s.Registry))
@@ -352,22 +392,58 @@ public static class ProfileSync
             }
             else if (!string.IsNullOrWhiteSpace(s.Path))
             {
-                var path = s.Path;
-                string? via = null;
-                bool usable = true;
-                foreach (var other in p.Fields)
-                {
-                    if (!path.Contains($"%{other.Id}%", StringComparison.OrdinalIgnoreCase)) continue;
-                    // a field found from this one (or from itself) says nothing new
-                    var v = other == f || busy.Contains(other.Id) ? "" : Resolve(p, other, known, exists, busy, from);
-                    if (string.IsNullOrWhiteSpace(v)) { usable = false; break; }
-                    path = path.Replace($"%{other.Id}%", v, StringComparison.OrdinalIgnoreCase);
-                    via ??= other.Label;
-                }
-                if (usable && Tidy(path) is var there && Here(there))
+                if (Filled(s.Path, out var via) is { } there && Here(there))
                     return (there, string.IsNullOrWhiteSpace(via) ? "Found on this PC" : $"Found on this PC, from where the {via} is");
             }
+            else if (!string.IsNullOrWhiteSpace(s.Ini))
+            {
+                if (Filled(s.Ini, out _) is not { } file || IniValue(file, s.Section ?? "", s.Key ?? "") is not { } raw) continue;
+                foreach (var part in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (Tidy(part) is var path && System.IO.Path.IsPathRooted(path) && Here(path)) return (path, "Found on this PC, in the game's own settings");
+            }
+            else if (!string.IsNullOrWhiteSpace(s.IfExists) && s.Text != null)
+            {
+                if (Filled(s.IfExists, out _) is { } there && There(there))
+                    return (s.Text.Replace("{Path}", there).Replace("{Folder}", System.IO.Path.GetDirectoryName(there) ?? there), "Found on this PC");
+            }
         }
+        return null;
+    }
+
+    /// <summary>The major.minor version of a program file ("10.9"); null when it has none or cannot be read.</summary>
+    static string? VersionOf(string file)
+    {
+        try
+        {
+            var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ExpandEnvironmentVariables(file));
+            return v.FileMajorPart == 0 && v.FileMinorPart == 0 ? null : $"{v.FileMajorPart}.{v.FileMinorPart}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
+    /// A value from a settings file of the usual kind ("[Section]" lines, "Key = value" lines, ';' and '#' comments),
+    /// any letter case; null when the file, the section or the key is not there or the value is empty.
+    /// </summary>
+    public static string? IniValue(string file, string section, string key)
+    {
+        try
+        {
+            if (!File.Exists(file) || new FileInfo(file).Length > 8 * 1024 * 1024) return null;
+            bool inside = section.Length == 0;
+            foreach (var raw in File.ReadLines(file))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] is ';' or '#') continue;
+                if (line[0] == '[') { inside = line.TrimEnd().EndsWith(']') && line[1..^1].Trim().Equals(section, StringComparison.OrdinalIgnoreCase); continue; }
+                if (!inside) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0 || !line[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) continue;
+                var value = line[(eq + 1)..].Trim().Trim('"').Trim();
+                return value.Length == 0 ? null : value;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;
     }
 
@@ -442,7 +518,8 @@ public static class ProfileSync
     static List<string> FindFields(GameList list, Profile p)
     {
         var known = new Dictionary<string, string>(list.ProfileFields, StringComparer.OrdinalIgnoreCase);
-        var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 })).ToList();
+        // An empty text field is a choice (no extra arguments), not something that was not found: it is left alone.
+        var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 } && f.Kind != "text")).ToList();
         foreach (var f in open) known.Remove(f.Id);
         var found = new List<string>();
         foreach (var f in open)
@@ -784,6 +861,17 @@ public static class ProfileSync
                 if (r.Any) results.Add(r);
             }
         return results;
+    }
+
+    /// <summary>
+    /// The folders a game made from the profile now would take its tables from, with the values found on this PC
+    /// (for a profile whose tables are files; empty for one whose tables are codes).
+    /// </summary>
+    public static List<FolderSource> SourcesHere(Profile p)
+    {
+        var fields = FieldsFor(p, null);
+        return p.List.Sources.Select(s => new FolderSource { Folder = Fill(s.Folder, fields), Pattern = s.Pattern, Exclude = s.Exclude.ToList() })
+            .Where(s => !string.IsNullOrWhiteSpace(s.Folder)).ToList();
     }
 
     /// <summary>Is the game installed here: one of the profile's Detect paths (fields filled with defaults) exists.</summary>

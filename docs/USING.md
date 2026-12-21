@@ -118,6 +118,12 @@ in a folder, or a list you type).
 - **Visual Pinball X** works with tables in folders of their own (as 10.9 keeps them) or all in one folder (as 10.8
   does). Its program, tables folder and PinMAME's ROM folders are looked up for you; the form says where each was
   found, and you can point any of them somewhere else.
+- The tables folder is the one VPX itself is set to (Table folders in VPX 10.9's settings), read from VPX's own
+  settings file. Only when that names nothing is the Tables folder next to the program used. If VPX's settings names
+  several folders, the first one is taken. Before you add it, the page says how many tables that folder holds.
+- If there is a `prefs` folder with a `VPinballX.ini` next to the VPX program, Multiball Launcher reads that one and
+  starts VPX with it (`-PrefPath`), so tables start with the same settings. Clear Extra arguments if VPX should use
+  its usual settings instead.
 - **Pinball FX** versions are found in any Steam library folder. Every table is listed, including ones you do not
   own; hide those in Tables.
 - **Something else** started through a link, a shortcut or a batch file (`steam://…`, `.lnk`, `.url`, `.bat`) needs
