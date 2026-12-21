@@ -159,7 +159,17 @@ static class Updater
         try
         {
             var feed = _settings.UpdateFeed;
-            var releases = Directory.Exists(feed) ? FolderReleases(feed) : await GitHubReleases(feed);
+            List<PublishedRelease> releases;
+            if (Directory.Exists(feed)) releases = FolderReleases(feed);
+            else
+                try { releases = await GitHubReleases(feed); }
+                catch (HttpRequestException e) when (feed == GitHubFeed)
+                {
+                    // GitHub's list of releases is not answering (it allows only so many questions an hour from one
+                    // address): the newest release's own signed description is asked for instead.
+                    Log.Info($"updates: the list of releases did not answer ({e.Message}); asking for the newest release itself");
+                    releases = await NewestRelease();
+                }
             var state = UpdateState.Load(_folder);
             state.LastCheckUtc = DateTime.UtcNow;
             state.Save(_folder);
@@ -252,6 +262,23 @@ static class Updater
         }
         return result;
     }
+
+    const string GitHubDownloads = "https://github.com/skylerkingdev/multiball-launcher/releases";
+
+    /// <summary>The newest release alone, from its own manifest; published = when that file was put there.</summary>
+    static async Task<List<PublishedRelease>> NewestRelease()
+    {
+        using var req = Request($"{GitHubDownloads}/latest/download/{ManifestName}", "application/octet-stream");
+        using var resp = await Http.SendAsync(req);
+        resp.EnsureSuccessStatusCode();
+        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(await resp.Content.ReadAsStringAsync(), Json);
+        if (UpdateRing.VersionOfTag("v" + manifest?.Version) is not { } v) return new();
+        var at = resp.Content.Headers.LastModified?.UtcDateTime ?? DateTime.UtcNow;
+        return new() { new(v, at, $"{GitHubDownloads}/download/v{v.ToString(3)}/{ManifestName}", $"{GitHubDownloads}/download/v{v.ToString(3)}/multiball-{v.ToString(3)}.zip") };
+    }
+
+    /// <summary>When a check for updates last got an answer; null: never, or this copy does not update itself.</summary>
+    public static DateTime? LastCheckUtc => _appDir == null || Ring() == "off" ? null : UpdateState.Load(_folder).LastCheckUtc;
 
     /// <summary>A folder feed (for tests): one subfolder per release with the manifest and the zip; published = manifest time.</summary>
     static List<PublishedRelease> FolderReleases(string folder)

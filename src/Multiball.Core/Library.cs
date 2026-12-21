@@ -3,8 +3,7 @@ namespace Multiball.Core;
 /// <summary>What the launcher needs to start one game: the recipe with every placeholder filled in.</summary>
 public sealed record LaunchSpec(
     string GameId, string GameName, string Target, string Arguments, string WorkingDirectory,
-    string? WatchProcess, int StartTimeout, int CloseTimeout, int HangTimeout, int MinRunTime,
-    IReadOnlyList<string> ProtectedFiles)
+    string? WatchProcess, int StartTimeout, int CloseTimeout, int HangTimeout, int MinRunTime)
 {
     /// <summary>Programs to run alongside the game, placeholders filled in.</summary>
     public IReadOnlyList<HelperSpec> Helpers { get; init; } = Array.Empty<HelperSpec>();
@@ -293,8 +292,7 @@ public sealed partial class Library
             : Path.IsPathRooted(target) ? Path.GetDirectoryName(target) ?? "" : "";
         return new LaunchSpec(game.Id, game.Name, target, Placeholders.TidyArguments(Placeholders.Apply(recipe.Arguments, v)), wd,
             string.IsNullOrWhiteSpace(recipe.WatchProcess) ? null : Placeholders.Apply(recipe.WatchProcess, v),
-            recipe.StartTimeout, recipe.CloseTimeout, recipe.HangTimeout, recipe.MinRunTime,
-            recipe.ProtectedFiles.Select(f => Placeholders.Apply(f, v)).ToList())
+            recipe.StartTimeout, recipe.CloseTimeout, recipe.HangTimeout, recipe.MinRunTime)
         {
             Helpers = HelpersFor(game).Where(h => !string.IsNullOrWhiteSpace(h.Target)).Select(h =>
             {

@@ -83,7 +83,7 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 - **Problems:** the health check and anything that needs a look. Each problem says what to do next. When table files
   are missing (you took them out of the tables folder), you can look at those tables or remove them from the library
   from there.
-- **Cabinet:** what is running, pictures, controls, updates, paired devices, the archive.
+- **Cabinet:** what is running, pictures, controls, starting with Windows, updates, paired devices, the archive.
 
 ## Sharing playlists
 
@@ -172,7 +172,7 @@ You can also copy tables into a game's tables folder yourself, while Multiball L
 ## Pictures
 
 Multiball Launcher can take pictures of each table's playfield, backglass and score display while it is played, and shows them
-on the wheel. Turn this on per game in the companion's Games tab.
+on the wheel. Turn this on per game in the companion's Games tab. Pictures are taken in cabinet mode only.
 
 To take them yourself, press the **Take pictures** key during a game, at a moment the table looks right. It is the
 media *next track* key until you choose your own in Controls (on the cabinet or in the companion). Pick a key the game
@@ -206,4 +206,5 @@ and the shortcuts and says where the rest is. A new install picks it up; delete 
   is set aside and its last good copy used), a full disk.
 - System → Status and upkeep → **Health check** runs the checks again.
 - A game that fails to start 3 times in a row is hidden; Status and upkeep lists it.
-- **Make a report** saves a zip of the logs and settings to the desktop, to attach to an issue.
+- **Make a report** saves a zip of the logs and settings to the desktop. The companion has it too (Cabinet →
+  Download a report). Attach it to an issue at <https://github.com/skylerkingdev/multiball-launcher/issues>.

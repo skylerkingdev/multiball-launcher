@@ -102,6 +102,8 @@ public interface ICompanionBackend
     Task<UpdateDto> Update();
     /// <summary>"stable", "early" or "off".</summary>
     Task<string?> SetUpdateRing(string ring);
+    /// <summary>Start in cabinet mode when Windows signs in, or not (an installed copy only).</summary>
+    Task<string?> SetStartWithWindows(bool on);
     /// <summary>Starts a check now and returns the state.</summary>
     Task<UpdateDto> CheckUpdates();
     Task<string?> RestoreArchive(string id);
@@ -182,9 +184,10 @@ public sealed record GameRef(string Id, string Name);
 /// <param name="Available">the newest newer version the feed lists</param>
 /// <param name="Message">the last outcome, for people</param>
 /// <param name="Problem">the last update that failed here</param>
-public sealed record UpdateDto(string Version, string Ring, bool Installed, bool Checking, string? Ready, string? Available, DateTime? LastCheck, string? Message, string? Problem);
+/// <param name="StartsWithWindows">it starts in cabinet mode when Windows signs in</param>
+public sealed record UpdateDto(string Version, string Ring, bool Installed, bool Checking, string? Ready, string? Available, DateTime? LastCheck, string? Message, string? Problem, bool StartsWithWindows = false);
 
-public sealed class UpdateRingDto { public string? Ring { get; set; } }
+public sealed class UpdateRingDto { public string? Ring { get; set; } public bool? StartWithWindows { get; set; } }
 
 public sealed record LibraryDto(List<ListDto> Lists, List<GameDto> Games, List<PlaylistDto> Playlists, WheelLayout Wheel);
 

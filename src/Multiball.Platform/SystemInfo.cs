@@ -5,10 +5,7 @@ using Microsoft.Win32;
 
 namespace Multiball.Platform;
 
-/// <summary>A USB device as Windows sees it.</summary>
-public sealed record UsbDevice(string InstanceId, string Name, string Status);
-
-/// <summary>Read-only facts about the machine for the health check and reports, plus USB device restarts.</summary>
+/// <summary>Read-only facts about the machine for the health check and reports.</summary>
 [SupportedOSPlatform("windows")]
 public static class SystemInfo
 {
@@ -109,35 +106,6 @@ public static class SystemInfo
         }
         catch (ManagementException e) { list.Add($"(could not read: {e.Message})"); }
         return list;
-    }
-
-    /// <summary>Present USB devices whose instance id starts with "USB\VID_xxxx&amp;PID_yyyy" for any of the given ids.</summary>
-    public static List<UsbDevice> FindUsb(IEnumerable<string> vidPids)
-    {
-        var wanted = vidPids.Select(v => @"USB\" + v.ToUpperInvariant()).ToList();
-        var found = new List<UsbDevice>();
-        using var s = new ManagementObjectSearcher(@"SELECT PNPDeviceID, Name, Status FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'USB\\VID_%'");
-        foreach (var o in s.Get())
-        {
-            var id = (o["PNPDeviceID"] as string ?? "").ToUpperInvariant();
-            // The parent device (USB\VID_x&PID_y\serial), not its interfaces (…&MI_00).
-            if (wanted.Any(w => id.StartsWith(w + @"\", StringComparison.Ordinal)))
-                found.Add(new UsbDevice(id, o["Name"] as string ?? "?", o["Status"] as string ?? "?"));
-        }
-        return found;
-    }
-
-    /// <summary>Restarts a device (pnputil). Needs administrator rights; false if that or the restart failed.</summary>
-    public static bool RestartDevice(string instanceId)
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo("pnputil.exe", $"/restart-device \"{instanceId}\"")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
-            p.WaitForExit(20000);
-            return p.HasExited && p.ExitCode == 0;
-        }
-        catch (Exception) { return false; }
     }
 
     /// <summary>Free bytes on the drive holding the path; null if unknown.</summary>

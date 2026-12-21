@@ -73,7 +73,7 @@ sealed class SafeScreen : Form
             var app = Path.Combine(AppContext.BaseDirectory, "multiball.exe");
             using var p = Process.Start(new ProcessStartInfo(app, "report") { UseShellExecute = false, CreateNoWindow = true })!;
             p.WaitForExit(60000);
-            _status.Text = p.ExitCode == 0 ? "Report saved on the desktop and in the reports folder." : "The report could not be written (see the log).";
+            _status.Text = p.ExitCode == 0 ? "Report saved on the desktop. Attach it to an issue at github.com/skylerkingdev/multiball-launcher/issues" : "The report could not be written (see the log).";
         }
         catch (Exception e) { _status.Text = $"The report could not be written: {e.Message}"; }
     }

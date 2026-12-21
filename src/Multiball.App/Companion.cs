@@ -708,6 +708,16 @@ unsafe static partial class Program
             return null;
         });
 
+        public Task<string?> SetStartWithWindows(bool on) => _main.Run<string?>(() =>
+        {
+            if (!Updater.Installed) return "This copy runs from a build folder: install it first.";
+            try { Commands.StartWithWindows(_folder, on); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { return $"Could not change it: {e.Message}"; }
+            Log.Info($"companion: start with Windows {(on ? "on" : "off")}");
+            Program.RunHealth();
+            return null;
+        });
+
         public Task<UpdateDto> CheckUpdates() => _main.Run(() =>
         {
             Updater.CheckSoon(Now, asked: true);
@@ -719,7 +729,7 @@ unsafe static partial class Program
         {
             var state = UpdateState.Load(_folder);
             return new UpdateDto(Updater.Current.ToString(3), Updater.Ring(), Updater.Installed, Updater.Checking, Updater.Ready,
-                Updater.Available, state.LastCheckUtc, Updater.Message, state.LastProblem);
+                Updater.Available, state.LastCheckUtc, Updater.Message, state.LastProblem, File.Exists(Commands.StartupShortcut));
         }
 
         public Task<List<ArchiveEntryDto>> Archive() => Task.Run(() => _archive.Entries()

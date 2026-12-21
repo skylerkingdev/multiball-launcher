@@ -18,7 +18,7 @@ sealed class AppSettings
     /// <summary>The rotation was set in Screens; otherwise it is guessed when the screens are recorded.</summary>
     public bool PlayfieldRotationChosen { get; set; }
     public bool Desktop { get; set; }
-    /// <summary>The mode was set: by the first start's guess (from the screens), a shortcut or System > Mode.</summary>
+    /// <summary>The mode was set: by the first start's guess (from the screens) or a shortcut.</summary>
     public bool ModeChosen { get; set; }
     /// <summary>Key names (SDL names, e.g. "Left Shift") per button: Left, Right, PrevPage, NextPage, Start, Exit.</summary>
     public Dictionary<string, List<string>> Keys { get; set; } = Input.DefaultBindings();
@@ -69,14 +69,7 @@ sealed class AppSettings
     public List<ScreenRecord> Screens { get; set; } = new();
     /// <summary>Put a recorded screen back when Windows changed its position, size, refresh rate or rotation.</summary>
     public bool RestoreScreens { get; set; } = true;
-    /// <summary>Cabinet USB devices to check after start, recorded at the first start. Empty: record now.</summary>
-    public List<DeviceRecord> Devices { get; set; } = new();
-    /// <summary>
-    /// USB ids (VID_xxxx&amp;PID_yyyy) of cabinet controllers, used when recording devices. Data, so more can be
-    /// added: the LedWiz id range (also used by Pinscape, unit 1-16) and the FTDI chip of the UM245R.
-    /// </summary>
-    public List<string> KnownControllers { get; set; } =
-        Enumerable.Range(0xF0, 16).Select(pid => $"VID_FAFA&PID_{pid:X4}").Append("VID_0403&PID_6001").ToList();
+
 }
 
 sealed class ScreenRecord
@@ -93,12 +86,6 @@ sealed class ScreenRecord
     public int Rotation { get; set; }
 }
 
-sealed class DeviceRecord
-{
-    public string Name { get; set; } = "";
-    /// <summary>USB\VID_xxxx&amp;PID_yyyy\serial</summary>
-    public string InstanceId { get; set; } = "";
-}
 
 static class AppSettingsStore
 {
@@ -131,7 +118,6 @@ unsafe static partial class Program
     static IPlatform _platform = null!;
     static Launcher _launcher = null!;
     static HelperRunner _helpers = null!;
-    static ProtectedFiles _protected = null!;
     static Input _input = null!;
     static readonly List<Screen> _screens = new();
     static ImageLoader _images = null!;
@@ -230,12 +216,13 @@ unsafe static partial class Program
         if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
 
         _platform = PlatformFactory.Create();
-        // Screens and devices first (before any window exists), then the rest of the health check.
+        // Screens first (before any window exists), then the rest of the health check.
         var screenCheck = ScreenCheck.Check(_settings, repair: true);
         _bound = screenCheck.Bound;
-        var deviceItems = DeviceCheck.Check(_settings, repair: true);
-        AppSettingsStore.Save(_folder, _settings); // keeps screens and devices recorded at a first start
-        _protected = new ProtectedFiles(Path.Combine(_folder.Root, "protected"));
+        AppSettingsStore.Save(_folder, _settings); // keeps the screens recorded at a first start
+        // Copies of game settings files that versions up to 0.9.57 kept and put back before each launch: not done any more.
+        try { if (Directory.Exists(Path.Combine(_folder.Root, "protected"))) Directory.Delete(Path.Combine(_folder.Root, "protected"), recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         _launcher = new Launcher(_platform);
         _helpers = new HelperRunner(_platform);
         _launcher.StateChanged += OnLaunchState;
@@ -250,13 +237,13 @@ unsafe static partial class Program
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));
         _archive = new FileArchive(Path.Combine(_folder.Root, "archive"));
         StartCompanion();
-        RunHealth(screenCheck.Items, deviceItems); // after the companion, so its notes (another port) are listed
+        RunHealth(screenCheck.Items); // after the companion, so its notes (another port) are listed
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
         // First start: desktop mode (a window) unless the PC has three screens (playfield, backglass, score display). Two screens
         // are as often a desk as a cabinet, and a window on a cabinet does no harm where taking over a desk's monitors
-        // does: a two-screen cabinet uses the cabinet shortcut (or System > Mode).
+        // does: a two-screen cabinet uses the cabinet shortcut.
         // An install from before ModeChosen existed keeps the mode it runs in (a cabinet waking a screen late at boot
         // must not become a window).
         if (!_settings.ModeChosen)
@@ -272,7 +259,7 @@ unsafe static partial class Program
                 var ids = SDL_GetDisplays(&n);
                 SDL_free(ids);
                 _settings.Desktop = n < 3;
-                Log.Info($"first start on a PC with {n} screen{(n == 1 ? "" : "s")}: {(_settings.Desktop ? "desktop" : "cabinet")} mode (the other shortcut or System > Mode changes it)");
+                Log.Info($"first start on a PC with {n} screen{(n == 1 ? "" : "s")}: {(_settings.Desktop ? "desktop" : "cabinet")} mode (the other Start menu shortcut changes it)");
             }
             AppSettingsStore.Save(_folder, _settings);
         }
@@ -728,7 +715,7 @@ unsafe static partial class Program
         if (problems.Count > 0) items.Add(new($"Games hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
         items.Add(new("Make a report", () =>
         {
-            try { var zip = Report.Write(_folder); Toast($"Report saved: {Path.GetFileName(zip)} (on the desktop)", error: false); }
+            try { var zip = Report.Write(_folder); Toast($"Report saved on the desktop: {Path.GetFileName(zip)}. Attach it to an issue at {Report.SendTo}", error: false); }
             catch (Exception e) { Toast($"Could not write the report: {e.Message}", error: true); }
             _menus.Clear();
         }));
@@ -999,7 +986,6 @@ unsafe static partial class Program
         LaunchSpec spec;
         try { spec = _lib.Resolve(game, option); }
         catch (Exception e) { Toast($"{game.Name}: {e.Message}", error: true); Log.Error($"cannot resolve {game.Name}: {e.Message}"); return; }
-        foreach (var line in _protected.Check(spec.ProtectedFiles)) Log.Info(line);
         CheckScreensQuietly("before the launch");
         if (!_settings.Desktop)
         {
@@ -1242,10 +1228,9 @@ unsafe static partial class Program
         foreach (var i in r.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"screens {when}: {i.Message}");
     }
 
-    static void RunHealth(IEnumerable<HealthItem>? screens = null, IEnumerable<HealthItem>? devices = null)
+    static void RunHealth(IEnumerable<HealthItem>? screens = null)
     {
-        _health = Health.Run(_lib, _settings,
-            screens ?? ScreenCheck.Check(_settings, repair: true).Items, devices ?? DeviceCheck.Check(_settings, repair: true));
+        _health = Health.Run(_lib, _settings, screens ?? ScreenCheck.Check(_settings, repair: true).Items);
         Health.Save(_folder, _health);
         Changed("problems", "status");
         foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"health: {i.Status} {i.Area}: {i.Message}");

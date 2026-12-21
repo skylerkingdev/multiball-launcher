@@ -20,7 +20,7 @@ public class LauncherTests
     }
 
     static LaunchSpec Spec(string args, string? watch = null, int startTimeout = 10, int closeTimeout = 2, int hangTimeout = 2, string? target = null, int minRunTime = 5) =>
-        new("test:" + args, "fake " + args, target ?? FakeGame, args, Path.GetDirectoryName(FakeGame)!, watch, startTimeout, closeTimeout, hangTimeout, minRunTime, Array.Empty<string>());
+        new("test:" + args, "fake " + args, target ?? FakeGame, args, Path.GetDirectoryName(FakeGame)!, watch, startTimeout, closeTimeout, hangTimeout, minRunTime);
 
     sealed class Run
     {

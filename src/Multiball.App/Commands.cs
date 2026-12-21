@@ -33,7 +33,6 @@ static class Commands
                 "status" => Status(folder),
                 "health" => HealthCommand(folder),
                 "report" => ReportCommand(folder),
-                "grab" => Grab(args),
                 _ => Usage(),
             };
         }
@@ -44,27 +43,11 @@ static class Commands
         }
     }
 
-    /// <summary>
-    /// multiball grab X Y W H FOLDER: one capture of that screen area, the way game pictures are taken (grab.png) and
-    /// with plain GDI (grab-gdi.png), to check captures on an HDR monitor.
-    /// </summary>
-    static int Grab(string[] args)
-    {
-        if (args.Length < 6 || !int.TryParse(args[1], out var x) || !int.TryParse(args[2], out var y)
-            || !int.TryParse(args[3], out var w) || !int.TryParse(args[4], out var h)) return Usage();
-        var platform = new WindowsPlatform();
-        if (platform.CaptureScreen(x, y, w, h) is { } px) CaptureJob.Save(px, w, h, 0, Path.Combine(args[5], "grab.png"));
-        if (platform.CaptureScreenGdi(x, y, w, h) is { } gdi) CaptureJob.Save(gdi, w, h, 0, Path.Combine(args[5], "grab-gdi.png"));
-        Log.Info($"grab: saved in {args[5]}");
-        return 0;
-    }
-
     static int Usage()
     {
         Console.WriteLine("multiball [--desktop] [--no-power]       run the frontend");
         Console.WriteLine("multiball install [--mode cabinet|desktop] [--no-autostart] [--no-desktop-icon] [--no-start]");
         Console.WriteLine("multiball uninstall | status | health | report");
-        Console.WriteLine("multiball grab X Y W H FOLDER                capture a screen area (HDR check)");
         return 1;
     }
 
@@ -282,6 +265,13 @@ static class Commands
         if (autostart == true) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet"); Log.Info("Multiball Launcher starts in cabinet mode when Windows signs in (Startup folder)"); }
         else if (autostart == false && File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
         else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet");
+    }
+
+    /// <summary>Starts in cabinet mode when Windows signs in, or no longer does.</summary>
+    public static void StartWithWindows(DataFolder f, bool on)
+    {
+        if (on) CreateShortcut(StartupShortcut, Path.Combine(CurrentDir(f), "multiball-watch.exe"), "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet");
+        else if (File.Exists(StartupShortcut)) File.Delete(StartupShortcut);
     }
 
     /// <summary>

@@ -14,6 +14,9 @@ namespace Multiball.App;
 /// </summary>
 static class Report
 {
+    /// <summary>Where a report is sent: the project's issue form, which takes the zip as an attachment.</summary>
+    public const string SendTo = "github.com/skylerkingdev/multiball-launcher/issues";
+
     public static string Write(DataFolder f)
     {
         var dir = Path.Combine(f.Root, "reports");
@@ -27,6 +30,7 @@ static class Report
                 Add(zip, log, "logs/" + Path.GetFileName(log), redactor);
             foreach (var name in new[] { "settings.json", "library.json", "stats.json", "health.json", "crashes.txt" })
                 Add(zip, Path.Combine(f.Root, name), name, redactor);
+            Add(zip, Path.Combine(UpdateState.Folder(f), "state.json"), "updates/state.json", redactor);
             var e = zip.CreateEntry("system.txt");
             using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
             w.Write(redactor.Redact(SystemText(f)));

@@ -369,23 +369,3 @@ public class StoreTests
         Assert.Single(Directory.GetFiles(t.Path, "library.json.newer-*"));
     }
 }
-
-public class ProtectedFileTests
-{
-    [Fact]
-    public void Records_then_restores_and_keeps_read_only()
-    {
-        using var t = new TempDir();
-        var ini = t.File(@"game\Settings.ini", "CabinetEnabled=True");
-        File.SetAttributes(ini, FileAttributes.ReadOnly);
-        var guard = new ProtectedFiles(System.IO.Path.Combine(t.Path, "protected"));
-        Assert.Contains("recorded", guard.Check(new[] { ini }).Single());
-        Assert.Empty(guard.Check(new[] { ini }));
-        File.SetAttributes(ini, FileAttributes.Normal);
-        File.WriteAllText(ini, "CabinetEnabled=False");
-        File.SetAttributes(ini, FileAttributes.ReadOnly);
-        Assert.Contains("restored", guard.Check(new[] { ini }).Single());
-        Assert.Equal("CabinetEnabled=True", File.ReadAllText(ini));
-        Assert.True(File.GetAttributes(ini).HasFlag(FileAttributes.ReadOnly));
-    }
-}

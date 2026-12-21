@@ -177,7 +177,7 @@ public class LauncherEdgeTests
         var l = new Launcher(PlatformFactory.Create()) { PollMs = 20 };
         LaunchResult? r = null;
         l.Ended += x => r = x;
-        l.Start(new LaunchSpec("t", "t", game, "no-window 3", Path.GetDirectoryName(game)!, "multiball-never-runs.exe", 30, 2, 2, 5, Array.Empty<string>()));
+        l.Start(new LaunchSpec("t", "t", game, "no-window 3", Path.GetDirectoryName(game)!, "multiball-never-runs.exe", 30, 2, 2, 5));
         var result = RunUntilEnd(l, () => r, whileStarting: l.RequestClose);
         Assert.Equal(LaunchOutcome.Cancelled, result.Outcome);
         Assert.False(result.Success);
@@ -193,7 +193,7 @@ public class LauncherEdgeTests
         var l = new Launcher(PlatformFactory.Create()) { PollMs = 20 };
         LaunchResult? r = null;
         l.Ended += x => r = x;
-        l.Start(new LaunchSpec("t", "t", game, "no-window 0.3", Path.GetDirectoryName(game)!, null, 60, 2, 2, minRunTime, Array.Empty<string>()));
+        l.Start(new LaunchSpec("t", "t", game, "no-window 0.3", Path.GetDirectoryName(game)!, null, 60, 2, 2, minRunTime));
         return RunUntilEnd(l, () => r);
     }
 

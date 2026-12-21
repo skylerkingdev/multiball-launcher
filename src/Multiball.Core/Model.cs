@@ -23,7 +23,7 @@ public sealed class Recipe
     public List<LaunchOption> Options { get; set; } = new();
     /// <summary>Default placeholder values (e.g. Mode = "").</summary>
     public Dictionary<string, string> Defaults { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Settings files to keep as they are (known-good copy restored before each launch).</summary>
+    /// <summary>Not used any more. It stays because a recipe's hash is taken with it and installed older versions read it.</summary>
     public List<string> ProtectedFiles { get; set; } = new();
 }
 

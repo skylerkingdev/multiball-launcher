@@ -1097,6 +1097,8 @@ function updateHtml() {
   const rings = [['stable', 'Stable', 'A new version installs once it has been out for 2 days'], ['early', 'Early', 'Installs new versions as soon as they are out'], ['off', 'Off', 'Never updates by itself']];
   const state = u.checking ? 'Checking…' : u.ready ? `Version ${esc(u.ready)} is downloaded; it installs the next time the wheel sits idle for 2 minutes.` : esc(u.message || '');
   return `
+    <label class="switch" style="margin-bottom:12px"><span>Start with Windows<br><span class="muted small">In cabinet mode, when Windows signs in</span></span>
+      <input type="checkbox" id="start-with-windows" ${u.startsWithWindows ? 'checked' : ''}></label>
     <div class="actions" style="margin-top:0">${rings.map(([r, label, tip]) => `<button class="btn small${u.ring === r ? ' primary' : ''}" data-action="setRing" data-ring="${r}" title="${tip}">${label}</button>`).join('')}</div>
     <p class="muted small">${esc(rings.find(r => r[0] === u.ring)?.[2] ?? '')}. Updates are signed by the project, checked before they install, and never interrupt a game. If a new version does not start properly, the one before it comes back by itself.</p>
     ${state ? `<p class="small">${state}</p>` : ''}
@@ -1203,6 +1205,10 @@ document.addEventListener('change', e => {
     const degrees = Number(e.target.value);
     attempt(() => api('PUT', '/api/screens/rotation', { degrees }), `Wheel turned ${degrees}°`);
   }
+  if (e.target.id === 'start-with-windows') {
+    const on = e.target.checked;
+    attempt(async () => { await api('PUT', '/api/update', { startWithWindows: on }); await load('update'); render(); }, on ? 'Starts with Windows' : 'No longer starts with Windows');
+  }
   if (e.target.id === 'pad-exit') {
     const on = e.target.checked;
     attempt(() => api('PUT', '/api/controls/options', { padExitInGames: on }),
@@ -1284,7 +1290,7 @@ function renderCabinet() {
     <div class="card">${screensHtml()}</div>`}
     <h3>Controls</h3>
     <div class="card">${controlsHtml()}</div>
-    <h3>Updates</h3>
+    <h3>Starting and updates</h3>
     <div class="card">${updateHtml()}</div>
     <h3>About</h3>
     <div class="card"><dl class="kv">
@@ -1294,7 +1300,7 @@ function renderCabinet() {
       <dt>Running since</dt><dd>${new Date(s.startedAt).toLocaleString()}</dd>
       <dt>Tables</dt><dd>${s.games} on the wheel in ${s.lists} games</dd>
     </dl>
-    <p style="margin-bottom:0"><a class="btn" href="/api/report" download>Download a report</a></p></div>
+    <p style="margin-bottom:0"><a class="btn" href="/api/report" download>Download a report</a> <span class="muted small">A zip of the logs and settings. When something is wrong, attach it to <a href="https://github.com/skylerkingdev/multiball-launcher/issues/new/choose" target="_blank" rel="noopener">an issue</a>.</span></p></div>
     <h3>Paired devices</h3>
     <div class="card">
       ${(S.devices || []).map(d => `

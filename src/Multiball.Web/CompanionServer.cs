@@ -208,7 +208,10 @@ public sealed class CompanionServer : IAsyncDisposable
         // Updates: state, the ring, and a check now.
         app.MapGet("/api/update", async () => Results.Json(await _backend.Update()));
         app.MapPut("/api/update", async (HttpContext ctx) =>
-            Done(await _backend.SetUpdateRing((await Body<UpdateRingDto>(ctx))?.Ring ?? ""), "update"));
+        {
+            var o = await Body<UpdateRingDto>(ctx);
+            return Done(o?.StartWithWindows is { } start ? await _backend.SetStartWithWindows(start) : await _backend.SetUpdateRing(o?.Ring ?? ""), "update", "problems");
+        });
         app.MapPost("/api/update/check", async () => { var r = await _backend.CheckUpdates(); _hub.Changed("update"); return Results.Json(r); });
         app.MapGet("/api/problems", async () => Results.Json(await _backend.Problems()));
         app.MapPost("/api/problems/seen", async () => { await _backend.MarkProblemsSeen(); _hub.Changed("status"); return Results.Json(new { ok = true }); });
