@@ -553,9 +553,23 @@ unsafe static partial class Program
         public Task<string?> RemoveGameFile(string gameId, string path) => Program.RemoveGameFile(gameId, path);
         public Task<string?> RemoveGame(string gameId) => Program.RemoveGame(gameId);
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
-        public Task<List<ProfileDto>> Profiles() => _main.Run(() => ProfileUpdates.Current.Profiles.Select(p =>
-            new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, ProfileSync.FieldsHere(p),
-                _lib.Data.Lists.Where(l => p.Id.Equals(l.Profile, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).ToList())).ToList());
+        public Task<List<ProfileDto>> Profiles() =>
+            _main.Run(() =>
+            {
+                var all = ProfileUpdates.Current.Profiles.Select(p =>
+                    new ProfileDto(p.Id, p.Name, p.Description, ProfileSync.Found(p), p.Tables.Count, ProfileSync.FieldsHere(p),
+                        _lib.Data.Lists.Where(l => p.Id.Equals(l.Profile, StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).ToList())).ToList();
+                // Where a found game's tables are files: the folders they would come from, to count below.
+                var sources = ProfileUpdates.Current.Profiles.Where(p => p.Tables.Count == 0).ToDictionary(p => p.Id, ProfileSync.SourcesHere);
+                return (all, sources);
+            })
+            // Counted off the main thread: the folder may be large, or on a drive that has to wake up.
+            .ContinueWith(found => found.Result.all.Select(p =>
+            {
+                if (!p.Found || !found.Result.sources.TryGetValue(p.Id, out var sources) || sources.Count == 0) return p;
+                var listing = Multiball.Core.Library.Enumerate(new[] { new ScanSource(p.Id, sources) });
+                return p with { Tables = listing.Lists.Sum(l => l.Files.Count), TablesIn = string.Join(", ", sources.Select(s => s.Folder)) };
+            }).ToList(), TaskScheduler.Default);
 
         public Task<string?> AddFromProfile(ProfileUse u) => _main.Run<string?>(() =>
         {

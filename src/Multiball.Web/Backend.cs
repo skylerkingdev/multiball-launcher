@@ -197,7 +197,9 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 
 /// <param name="Found">the game looks installed here</param>
 /// <param name="UsedBy">names of the games (lists) that follow it</param>
-public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<FoundField> Fields, List<string> UsedBy);
+/// <param name="Tables">the profile's tables; where they are files, how many the folders found on this PC hold now</param>
+/// <param name="TablesIn">where the tables are files: the folders they were counted in</param>
+public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<FoundField> Fields, List<string> UsedBy, string? TablesIn = null);
 
 /// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
 /// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>

@@ -221,7 +221,7 @@ function renderNoTables() {
       ? `<p>${found.length === 1 ? 'This game was' : 'These games were'} found on this PC. Add ${found.length === 1 ? 'it' : 'them'} to see ${found.length === 1 ? 'its' : 'their'} tables on the cabinet.</p>
         ${found.map(p => `
         <div class="card"><div class="row"><div class="grow"><div class="title">${esc(p.name)}</div>
-          <div class="muted small">${p.tables ? `${p.tables} tables.` : ''}${where(p)}</div></div>
+          <div class="muted small">${p.tablesIn ? `${p.tables} table${p.tables === 1 ? '' : 's'} in ${esc(p.tablesIn)}.` : p.tables ? `${p.tables} tables.` : ''}${where(p)}</div></div>
           <button class="btn ${found.length > 1 ? '' : 'primary'}" data-action="addFound" data-id="${esc(p.id)}">Add</button></div></div>`).join('')}
         ${found.length > 1 ? `<p><button class="btn primary" data-action="addAllFound">Add all ${found.length}</button></p>` : ''}`
       : `<p class="muted">${lib.lists.length ? 'No other game was found on this PC.' : 'No pinball game was found on this PC by itself.'}</p>`}
@@ -675,7 +675,7 @@ const actions = {
     try { profiles = await api('GET', '/api/profiles'); } catch (e) { toast(e.message, true); return; }
     const pick = profiles.find(p => p.found && !p.usedBy.length) ?? profiles[0];
     const fieldsHtml = p => (p?.fields ?? []).map(f => `<label class="field"><span>${esc(f.label)}${f.from ? ` <span class="muted small">(${esc(f.from)})</span>` : ''}</span><input type="text" name="f:${esc(f.id)}" value="${esc(f.default)}"></label>`).join('');
-    const about = p => p ? `${esc(p.description)}${p.tables ? ` ${p.tables} tables.` : ''}${p.found ? ' Found on this cabinet.' : ' Not found on this cabinet (check the paths below).'}${p.usedBy.length ? ` Already used by ${p.usedBy.map(esc).join(', ')}.` : ''}` : '';
+    const about = p => p ? `${esc(p.description)}${p.tablesIn ? ` ${p.tables} table${p.tables === 1 ? '' : 's'} in ${esc(p.tablesIn)} now.` : p.tables ? ` ${p.tables} tables.` : ''}${p.found ? ' Found on this cabinet.' : ' Not found on this cabinet (check the paths below).'}${p.usedBy.length ? ` Already used by ${p.usedBy.map(esc).join(', ')}.` : ''}` : '';
     const several = profiles.filter(p => p.found && !p.usedBy.length);
     openDialog(`<h2>Add a game</h2>
       ${several.length > 1 ? `<div class="card"><div class="row"><div class="grow muted small">Found on this PC: ${several.map(p => esc(p.name)).join(', ')}.</div>
