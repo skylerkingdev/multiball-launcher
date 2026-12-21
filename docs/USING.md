@@ -90,8 +90,8 @@ copy of it) then shows the playlist, with the tables it has.
 
 - **Save to the tables folder** (Games → a playlist) writes the playlist's file there. After changing the playlist,
   save it again to update the file.
-- A playlist file found in a tables folder shows as a playlist of that game the next time a game ends, or once the
-  cabinet has not been used for two minutes. Tables the cabinet does not have are left out. When the file changes,
+- A playlist file found in a tables folder shows as a playlist of that game the next time a game ends, or within two
+  minutes while the wheel is showing and not in use. Tables the cabinet does not have are left out. When the file changes,
   the playlist follows; when the file is removed, the playlist goes.
 - Such a playlist cannot be changed in the companion, because its name and tables come from the file. You can still
   turn it off, give it a color, add it to attract mode or make it the one its game starts on. **Make a copy** gives
@@ -143,7 +143,8 @@ folder it shares, only the files named exactly like the table go.
 
 You can also copy tables into a game's tables folder yourself, while Multiball Launcher runs:
 
-- New tables show on the wheel the next time a game ends, or once the cabinet has not been used for two minutes.
+- New tables show on the wheel the next time a game ends. While the wheel is showing and nobody uses it, it also
+  looks for new tables every two minutes, so tables copied in from another PC appear by themselves.
 - A table you move to another folder keeps its plays, favorites, playlists and pictures. So does a new version you
   put in the same folder in place of the old one, when its file name starts with the same table name.
 - When it is not clear which table a file is, nothing is guessed: the old table is kept as missing, and the file

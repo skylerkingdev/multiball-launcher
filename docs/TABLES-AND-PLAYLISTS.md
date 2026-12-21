@@ -47,7 +47,11 @@ or by any other program, while the wheel runs shows only after a restart.
 
 As built:
 
-- The idle scan runs once per quiet spell, not every two minutes, so a sleeping drive is left asleep.
+- The idle scan repeats: while the wheel shows and nobody uses it, the folders are listed again every two minutes, so
+  tables another program copies in keep appearing on an untouched wheel. (It first ran once per quiet spell, to leave
+  a sleeping drive asleep; the owner chose repeating.) Not while a game runs, a menu is open or the wheel is hidden.
+  Multiball does not know whether the screens are off or asleep, so it scans then too. A scan that finds nothing
+  saves and redraws nothing.
 - A scan Multiball makes itself right after placing files (file transfer, the archive) does not skip new files.
 - While a new file is still being written, the list's tables are not marked Missing either: that file may be where
   one of them went (item 2), and the next scan decides.

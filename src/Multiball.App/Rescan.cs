@@ -3,7 +3,7 @@ using Multiball.Launch;
 
 namespace Multiball.App;
 
-// Finding tables again while the wheel runs: when a game ends and when the cabinet has not been used for two minutes,
+// Finding tables again while the wheel runs: when a game ends, and every two minutes while the wheel shows and is not used,
 // the lists' folders are listed on a worker thread and the result is applied here, on the main thread. A table that
 // was copied in shows without a restart, and one that was renamed or moved keeps its plays, playlists and pictures.
 static partial class Program
@@ -12,8 +12,11 @@ static partial class Program
     /// <summary>Counts what makes a listing in flight out of date: a scan made at once, file work from the companion.</summary>
     static int _scanEpoch;
     static int _rescanEpoch;
-    /// <summary>The last input the idle scan ran after: one scan per quiet spell, so a sleeping drive is left asleep.</summary>
-    static double _rescanIdleMark = double.NaN;
+    /// <summary>
+    /// When the folders were last listed for a scan in the background. While the wheel shows and nobody uses it, they
+    /// are listed again this long after, so a table another program copies in appears on an untouched wheel.
+    /// </summary>
+    static double _rescanAt = double.NegativeInfinity;
     const double RescanIdleSeconds = 120;
     /// <summary>Games that followed their file since the start, old id to new: what was remembered under the old id follows.</summary>
     static readonly Dictionary<string, string> _movedIds = new(StringComparer.OrdinalIgnoreCase);
@@ -48,6 +51,7 @@ static partial class Program
         var sources = _lib.ScanSources();
         if (sources.Count == 0) return;
         _rescanEpoch = _scanEpoch;
+        _rescanAt = Now;
         var now = DateTime.UtcNow;
         _rescan = Task.Run(() => Library.Enumerate(sources, now));
     }
@@ -57,11 +61,9 @@ static partial class Program
     {
         if (_rescan == null)
         {
-            if (_input.LastInput != _rescanIdleMark && IdleFor(RescanIdleSeconds))
-            {
-                _rescanIdleMark = _input.LastInput;
-                RequestRescan();
-            }
+            // Not while a game runs, the wheel is hidden or a menu is open (IdleFor). A scan that finds nothing new
+            // saves and redraws nothing.
+            if (Now - _rescanAt >= RescanIdleSeconds && IdleFor(RescanIdleSeconds)) RequestRescan();
             return;
         }
         if (!_rescan.IsCompleted) return;
