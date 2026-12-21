@@ -9,7 +9,8 @@ public sealed partial class Library
     /// <summary>
     /// Brings the playlists that come from files in line with a listing. A file with an id (a GUID) is the playlist
     /// "file:id" wherever the file is and whatever it is called; one without is known by its list and file name. A file
-    /// this cabinet saved itself (a playlist here has its id) is not shown a second time. A playlist whose file is
+    /// this cabinet saved itself (a playlist here has its id) is not shown a second time; that playlist remembers where
+    /// the file is now, and forgets it when the file is gone. A playlist whose file is
     /// gone goes, unless its folder could not be reached or the file could not be read just now. Returns how
     /// many playlists arrived, changed or went.
     /// </summary>
@@ -56,7 +57,14 @@ public sealed partial class Library
             string id;
             if (PlaylistTransfer.IdOf(content) is { } guid)
             {
-                if (mine.Contains(guid)) continue; // saved from here: the playlist it was saved from is the one shown
+                if (mine.Contains(guid))
+                {
+                    // Saved from here: the playlist it was saved from is the one shown. It follows its file when the
+                    // file (or the whole tables folder) moved.
+                    var own = Data.Playlists.First(x => !PlaylistTransfer.IsFromFile(x) && Same(x.FileId, guid));
+                    if (!Same(own.File, path) && (own.File == null || !files.ContainsKey(own.File))) { own.File = path; changed++; }
+                    continue;
+                }
                 id = PlaylistTransfer.FilePrefix + guid;
                 p = ById(id);
                 list = p != null && lists.FirstOrDefault(l => Same(l.Id, p.List)) is { } had ? had : Best();
@@ -97,6 +105,14 @@ public sealed partial class Library
             if (!applied.Any(s => Same(s.Source.ListId, p.List))) continue; // its list was not scanned this time
             if (p.File != null ? listing.Unreachable.Any(u => Under(p.File, u)) : listing.Unreachable.Count > 0) continue;
             Data.Playlists.Remove(p);
+            changed++;
+        }
+        // A playlist saved from here whose file is gone no longer names one (it is saved anew when asked to).
+        foreach (var p in Data.Playlists.Where(p => !PlaylistTransfer.IsFromFile(p) && p.File != null && p.List != null))
+        {
+            if (files.ContainsKey(p.File!) || !applied.Any(s => Same(s.Source.ListId, p.List))) continue;
+            if (listing.Unreachable.Any(u => Under(p.File!, u))) continue;
+            p.File = null;
             changed++;
         }
         return changed;

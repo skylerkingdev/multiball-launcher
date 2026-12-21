@@ -268,6 +268,38 @@ public class PlaylistFileTests
     }
 
     [Fact]
+    public void A_playlist_saved_to_the_tables_folder_knows_where_its_file_is_now()
+    {
+        using var c = WithTables();
+        c.Lib.Scan();
+        var mine = new Playlist { Id = "favourites", Name = "Favourites", List = "vpx", FileId = Guid.NewGuid().ToString("D"), Games = c.Lib.Data.Games.Take(2).Select(g => g.Id).ToList() };
+        c.Lib.Data.Playlists.Add(mine);
+        var path = PlaylistTransfer.SaveToFolder(c.Tables, null, PlaylistTransfer.Export(c.Lib.Data, mine))!;
+        mine.File = Path.Combine(c.Dir.Path, "Old tables", Path.GetFileName(path)); // where it was before the tables folder moved
+
+        c.Lib.Scan();
+        Assert.Same(mine, Assert.Single(c.Lib.Data.Playlists));
+        Assert.Equal(path, mine.File);                       // it follows its file
+
+        var moved = Path.Combine(c.Tables, "Lists", Path.GetFileName(path));
+        Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
+        File.Move(path, moved);
+        c.Lib.Scan();
+        Assert.Equal(moved, mine.File);
+
+        File.Copy(moved, path);                              // a second copy: the one it knows stays
+        c.Lib.Scan();
+        Assert.Equal(moved, mine.File);
+
+        File.Delete(moved);
+        File.Delete(path);                                   // the file is gone: the playlist stays, and names no file
+        c.Lib.Scan();
+        Assert.Same(mine, Assert.Single(c.Lib.Data.Playlists));
+        Assert.Null(mine.File);
+        Assert.NotNull(mine.FileId);                         // saved again, it is the same playlist to other cabinets
+    }
+
+    [Fact]
     public void A_playlist_file_keeps_its_folder_from_being_one_tables_own()
     {
         using var c = new Cabinet();
