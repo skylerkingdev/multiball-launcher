@@ -334,7 +334,7 @@ public sealed class CompanionServer : IAsyncDisposable
                 ? Results.File(p, "application/octet-stream", Path.GetFileName(p), enableRangeProcessing: true)
                 : Results.NotFound());
         app.MapDelete("/api/games/{id}/files", async (string id, string path) => Done(await _backend.RemoveGameFile(id, path), "library", "archive"));
-        app.MapDelete("/api/games/{id}", async (string id) => Done(await _backend.RemoveGame(id), "library", "archive"));
+        app.MapDelete("/api/games/{id}", async (string id, bool? missing) => Done(await _backend.RemoveGame(id, missing == true), "library", "archive"));
         app.MapPost("/api/games/{id}/test", async (string id) => Done(await _backend.TestLaunch(id), "status"));
 
         app.MapGet("/api/profiles", async () => Results.Json(await _backend.Profiles()));

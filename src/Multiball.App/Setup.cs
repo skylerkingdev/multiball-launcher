@@ -519,13 +519,20 @@ static partial class Program
         });
     }
 
-    static async Task<string?> RemoveGame(string gameId)
+    /// <summary>missing: the caller removes it because its file is missing; refused when the file is there again.</summary>
+    static async Task<string?> RemoveGame(string gameId, bool missing = false)
     {
         var (error, g, paths) = await _main.Run<(string?, Game?, List<string>?)>(() =>
         {
             if (_launcher.State != LaunchState.Idle) return (GameRunning, null, null);
             var game = _lib.GetGame(gameId);
             if (game == null) return ("No such game.", null, null);
+            if (missing)
+            {
+                if (Placement.RemovalOfMissing(_lib, game) is not { } only) return ($"{game.Name} is there again; it stays in the library.", null, null);
+                BeginFileWork();
+                return (null, game, only);
+            }
             var list = new List<string>();
             var folder = Placement.GameFolder(_lib, game);
             if (folder != null) list.Add(folder);

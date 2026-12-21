@@ -127,6 +127,17 @@ public static class Placement
     }
 
     /// <summary>
+    /// Taking a table whose file is missing out of the library: only its pictures go (to the archive). Files it had
+    /// elsewhere (a ROM, its saves) stay: the same table under a new name may be using them. Null: the table's file
+    /// is there (again), so nothing is to be removed this way.
+    /// </summary>
+    public static List<string>? RemovalOfMissing(Library lib, Game game, Func<string, bool>? exists = null)
+    {
+        if (!game.Missing || game.File == null || (exists ?? File.Exists)(game.File)) return null;
+        return lib.CaptureDir(game) is { } pictures ? new() { pictures } : new();
+    }
+
+    /// <summary>
     /// Does a new table of the list get a folder of its own: when most of the list's tables have one, or the list
     /// has no table yet. Otherwise it goes next to the others.
     /// </summary>

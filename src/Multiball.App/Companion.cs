@@ -551,7 +551,7 @@ unsafe static partial class Program
         public Task<GameFilesDto?> GameFiles(string gameId) => _main.Run(() => Program.GameFiles(gameId));
         public Task<string?> GameFilePath(string gameId, string path) => _main.Run(() => OwnedPath(gameId, path));
         public Task<string?> RemoveGameFile(string gameId, string path) => Program.RemoveGameFile(gameId, path);
-        public Task<string?> RemoveGame(string gameId) => Program.RemoveGame(gameId);
+        public Task<string?> RemoveGame(string gameId, bool missing = false) => Program.RemoveGame(gameId, missing);
         public Task<string?> TestLaunch(string gameId) => _main.Run(() => Program.TestLaunch(gameId));
         public Task<List<ProfileDto>> Profiles() =>
             _main.Run(() =>

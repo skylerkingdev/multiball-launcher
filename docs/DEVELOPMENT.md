@@ -117,7 +117,7 @@ What a profile can say besides how to start the game:
   it is on the PC. The kinds of source:
   - a registry value: `{ "registry": "HKCU\\...", "value": "rompath" }`, read in the 64-bit and the 32-bit view.
     For a file, the value may be a command (`"C:\...\game.exe" -play "%1"`, as Windows keeps for opening a kind of
-    file): its program is taken. `"names"` lists other names the program may have in that folder, tried first;
+    file): its program is taken. `"names"` lists other names the program may have in that folder, tried when the one named is not there;
   - a path made from other fields: `{ "path": "%PinMame%\\roms" }`. `%Program:version%` is the version of the
     file that field names, as `10.9`;
   - a value in the game's own settings file: `{ "ini": "%Settings%", "section": "Frontend", "key": "TableFolders" }`.
@@ -140,7 +140,8 @@ What a profile can say besides how to start the game:
   was found (not filled in by the owner) when that file or folder is gone: it takes what is found now, or becomes
   empty, and the placement rules that used it go with it. Two exceptions: what the game is started with keeps its
   old value when nothing is found (the health check then names it), and the tables folder is never changed. A drive
-  that is not connected does not count as gone. An empty text field is the owner's choice.
+  that is not connected does not count as gone. An empty text field is the owner's choice; a text that was found
+  (`-PrefPath` for a prefs folder next to the program) is found again when one of those values changed.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
   the rules with a condition first and make sure the first one is what older versions should do. A rule into a field

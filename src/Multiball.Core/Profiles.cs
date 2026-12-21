@@ -401,10 +401,10 @@ public static class ProfileSync
                 {
                     // A command ("C:\...\program.exe" -play "%1") names its program.
                     var path = Tidy(f.Kind == "file" && part.StartsWith('"') && part.IndexOf('"', 1) is > 1 and var end ? part[1..end] : part);
+                    if (Here(path)) return (path, "Found on this PC, in the Windows registry");
                     if (f.Kind == "file" && s.Names != null && System.IO.Path.IsPathRooted(path) && System.IO.Path.GetDirectoryName(path) is { } dir)
                         foreach (var name in s.Names)
                             if (System.IO.Path.Combine(dir, name) is var other && Here(other)) return (other, "Found on this PC, in the Windows registry");
-                    if (Here(path)) return (path, "Found on this PC, in the Windows registry");
                 }
             }
             else if (!string.IsNullOrWhiteSpace(s.Path))
@@ -583,12 +583,13 @@ public static class ProfileSync
         static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         bool Has(ProfileField f) => list.ProfileFound!.Contains(f.Id, StringComparer.OrdinalIgnoreCase);
         bool IsPath(ProfileField f) => f.Kind is "file" or "folder" && f.Find is { Count: > 0 };
+        bool IsText(ProfileField f) => f.Kind == "text" && f.Find is { Count: > 0 };
         bool There(string path) => exists != null ? exists(path) : File.Exists(path) || Directory.Exists(path);
         if (list.ProfileFound == null)
         {
             // From before this was kept: found is what would be found today.
             var today = FieldsFor(p, null, exists);
-            list.ProfileFound = p.Fields.Where(f => IsPath(f) && list.ProfileFields.TryGetValue(f.Id, out var v) && !string.IsNullOrWhiteSpace(v) && Same(v, today[f.Id]))
+            list.ProfileFound = p.Fields.Where(f => (IsPath(f) || IsText(f)) && list.ProfileFields.TryGetValue(f.Id, out var v) && !string.IsNullOrWhiteSpace(v) && Same(v, today[f.Id]))
                 .Select(f => f.Id).ToList();
             changed = true;
         }
@@ -615,6 +616,16 @@ public static class ProfileSync
             if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
             changed = true;
         }
+        // A text that was found from where those were (an argument naming a folder next to the program) goes with them.
+        if (changed && gone.Count > 0)
+            foreach (var f in p.Fields.Where(f => IsText(f) && Has(f)))
+            {
+                known.Remove(f.Id);
+                var v = Resolve(p, f, known, exists, new(), null);
+                if (v == list.ProfileFields.GetValueOrDefault(f.Id)) continue;
+                list.ProfileFields[f.Id] = v;
+                if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
+            }
         // An empty text field is a choice (no extra arguments), not something that was not found: it is left alone.
         var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 } && f.Kind != "text")).ToList();
         foreach (var f in open) known.Remove(f.Id);
@@ -635,7 +646,7 @@ public static class ProfileSync
     static void NoteFound(GameList list, Profile p)
     {
         var today = FieldsFor(p, null);
-        list.ProfileFound = p.Fields.Where(f => f.Kind is "file" or "folder" && f.Find is { Count: > 0 } && list.ProfileFields.TryGetValue(f.Id, out var v)
+        list.ProfileFound = p.Fields.Where(f => f.Find is { Count: > 0 } && list.ProfileFields.TryGetValue(f.Id, out var v)
             && !string.IsNullOrWhiteSpace(v) && string.Equals(v, today[f.Id], StringComparison.OrdinalIgnoreCase)).Select(f => f.Id).ToList();
     }
 

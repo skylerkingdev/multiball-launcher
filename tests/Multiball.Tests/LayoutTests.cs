@@ -468,9 +468,9 @@ public class LayoutTests
             ProfileSync.ReadRegistry = (key, value) => key.EndsWith(@"\command") && value == "" ? "\"D:\\Pin ball\\game.exe\" -play \"%1\"" : null;
             var here = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"D:\Pin ball\game.exe" };
             Assert.Equal(@"D:\Pin ball\game.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
-            // another build of the program in the same folder, named first: that one
+            // another build of the program in the same folder: the one the command names is the owner's choice
             here.Add(@"D:\Pin ball\game_new.exe");
-            Assert.Equal(@"D:\Pin ball\game_new.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
+            Assert.Equal(@"D:\Pin ball\game.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
             // the program the command names is gone, a build beside it is not
             here.Remove(@"D:\Pin ball\game.exe");
             Assert.Equal(@"D:\Pin ball\game_new.exe", ProfileSync.FieldsFor(p, null, here.Contains)["Program"]);
@@ -644,6 +644,83 @@ public class LayoutTests
             var f = ProfileSync.FieldsFor(Vpx(), null);
             Assert.Equal((pc.Program, "", ""), (f["Program"], f["Settings"], f["Tables"]));
         }
+    }
+
+    [Fact]
+    public void An_argument_found_from_where_the_program_was_follows_the_program()
+    {
+        using var pc = new FakePc();
+        var tables = pc.Folder("Tables");
+        pc.Settings(tables);
+        var prefs = Path.Combine(pc.Dir.Path, "VPX", "prefs");
+        pc.Settings(tables, folder: prefs);
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), null);
+        var mine = ProfileSync.Create(lib, Vpx(), new Dictionary<string, string> { ["ExtraArguments"] = "-Minimized" }, "Mine");
+        Assert.Equal($"-PrefPath \"{prefs}\"", list.ProfileFields["ExtraArguments"]);
+        Assert.Contains("ExtraArguments", list.ProfileFound!);
+        Assert.DoesNotContain("ExtraArguments", mine.ProfileFound!);
+
+        // the owner moves the VPX folder: the program is found there, and the argument names the folder that is there
+        var moved = Path.Combine(pc.Dir.Path, "Pinball", "VPX");
+        Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
+        Directory.Move(Path.Combine(pc.Dir.Path, "VPX"), moved);
+        pc.Registry[(FakePc.Opens, "")] = "\"" + Path.Combine(moved, "VPinballX_BGFX64.exe") + "\" -play \"%1\"";
+        Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).RecipeUpdated);
+        ProfileSync.Sync(lib, mine, Vpx(), DateTime.UtcNow);
+        Assert.Equal(Path.Combine(moved, "VPinballX_BGFX64.exe"), list.ProfileFields["Program"]);
+        Assert.Equal($"-PrefPath \"{Path.Combine(moved, "prefs")}\"", list.ProfileFields["ExtraArguments"]);
+        Assert.Equal($"-PrefPath \"{Path.Combine(moved, "prefs")}\" -Play \"{{File}}\"", lib.Recipes[list.Recipe].Arguments);
+        Assert.Equal("-Minimized", mine.ProfileFields["ExtraArguments"]);            // the owner's own stays
+        Assert.Equal(Path.Combine(moved, "VPinballX_BGFX64.exe"), mine.ProfileFields["Program"]);
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+
+        // the prefs folder is removed: VPX is back on its usual settings, and is no longer started with a folder that is gone
+        Directory.Delete(Path.Combine(moved, "prefs"), recursive: true);
+        ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        Assert.Equal(Path.Combine(pc.Prefs, "VPinballX.ini"), list.ProfileFields["Settings"]);
+        Assert.Equal("", list.ProfileFields["ExtraArguments"]);
+        Assert.Equal("-Play \"{File}\"", lib.Recipes[list.Recipe].Arguments);
+    }
+
+    [Fact]
+    public void The_program_windows_opens_the_games_files_with_comes_before_another_build_next_to_it()
+    {
+        using var pc = new FakePc();
+        var gl = pc.File("", "VPX", "VPinballX_GL64.exe");
+        Assert.Equal(pc.Program, ProfileSync.FieldsFor(Vpx(), null)["Program"]);     // the one named is not there: the build that is
+        pc.Registry[(FakePc.Opens, "")] = "\"" + gl + "\" -play \"%1\"";
+        Assert.Equal(gl, ProfileSync.FieldsFor(Vpx(), null)["Program"]);
+        // what VPX's own log names comes before a leftover entry for a program that is somewhere else
+        pc.Registry.Clear();
+        var old = pc.File("", "Old", "VPinballX64.exe");
+        pc.Registry[(@"HKCU\Software\Classes\Applications\VPinballX64.exe\shell\open\command", "")] = "\"" + old + "\" -play \"%1\"";
+        Assert.Equal(old, ProfileSync.FieldsFor(Vpx(), null)["Program"]);
+        pc.File("x INFO Application path: " + Path.GetDirectoryName(pc.Program) + "\\\n", pc.Prefs, "vpinball.log");
+        Assert.Equal(pc.Program, ProfileSync.FieldsFor(Vpx(), null)["Program"]);
+    }
+
+    [Fact]
+    public void Removing_a_table_whose_file_is_missing_takes_its_pictures_only_and_not_a_table_that_is_back()
+    {
+        using var c = new Cabinet();
+        c.Lib.CaptureFolder = Path.Combine(c.Dir.Path, "captures");
+        var old = c.Table("Medieval Madness 1.0.vpx", onDisk: false);
+        old.Missing = true;
+        var rom = Path.Combine(c.PinMame, "roms", "mm_109c.zip");
+        File.WriteAllText(rom, "rom");
+        old.Files.Add(rom);
+        c.Table("Medieval Madness 1.1.vpx");                                         // the same table under a new name, not paired: it uses that ROM
+
+        Assert.Equal(new[] { c.Lib.CaptureDir(old)! }, Placement.RemovalOfMissing(c.Lib, old));
+
+        // its file is there again (a drive that came back) before the scan saw it: not removed this way
+        File.WriteAllText(old.File!, "table");
+        Assert.Null(Placement.RemovalOfMissing(c.Lib, old));
+        // and a table that is not missing never is
+        old.Missing = false;
+        File.Delete(old.File!);
+        Assert.Null(Placement.RemovalOfMissing(c.Lib, old));
     }
 
     [Fact]

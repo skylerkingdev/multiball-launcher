@@ -10,11 +10,11 @@
                        "kind":  "file",
                        "find":  [
                                     { "registry":  "HKCU\\Software\\Classes\\VPX_auto_file\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
+                                    { "log":  "%APPDATA%\\VPinballX\\*\\vpinball.log", "after":  "Application path: ", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX_BGFX64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
                                     { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX_GL64.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
-                                    { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] },
-                                    { "log":  "%APPDATA%\\VPinballX\\*\\vpinball.log", "after":  "Application path: ", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] }
+                                    { "registry":  "HKCU\\Software\\Classes\\Applications\\VPinballX.exe\\shell\\open\\command", "value":  "", "names":  [ "VPinballX_BGFX64.exe", "VPinballX64.exe", "VPinballX_GL64.exe", "VPinballX.exe" ] }
                                 ]
                    },
                    {

@@ -51,7 +51,7 @@ public interface ICompanionBackend
     /// <summary>The full path of a file the game owns (for download), or null.</summary>
     Task<string?> GameFilePath(string gameId, string path);
     Task<string?> RemoveGameFile(string gameId, string path);
-    Task<string?> RemoveGame(string gameId);
+    Task<string?> RemoveGame(string gameId, bool missing = false);
     Task<string?> TestLaunch(string gameId);
     Task<List<ArchiveEntryDto>> Archive();
 
