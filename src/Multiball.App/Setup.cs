@@ -206,8 +206,7 @@ static partial class Program
         {
             var newBase = Path.GetFileNameWithoutExtension(mainDest);
             var dir = Path.GetDirectoryName(oldTable!)!;
-            // The table's own files beside it, named like it whatever their kind, go with a renamed table file.
-            foreach (var from in Placement.NamedLike(oldTable!).Where(f => !string.Equals(f, oldTable, StringComparison.OrdinalIgnoreCase)))
+            foreach (var from in Placement.RenamedWith(_lib, list, oldTable!))
             {
                 var to = Path.Combine(dir, newBase + Path.GetExtension(from));
                 if (File.Exists(from) && !File.Exists(to) && !moves.Any(m => string.Equals(m.Item2, to, StringComparison.OrdinalIgnoreCase)))
@@ -320,15 +319,19 @@ static partial class Program
         {
             var replaced = moves.Select(m => m.Destination!).Where(File.Exists).ToList();
             if (plan.OldTable != null && File.Exists(plan.OldTable)) replaced.Add(plan.OldTable);
-            // The old table's own files go with the new name (the plan listed them), before anything else moves.
+            // The old table's own files get the new name too (the plan listed them), before anything else moves. As
+            // copies: the ones with the old name go to the archive with the old table, so Put back brings back both.
             if (plan.OldTable != null && dto.Renamed is { Count: > 0 } && plan.MainDestination != null)
             {
                 var dir = Path.GetDirectoryName(plan.OldTable)!;
                 var newBase = Path.GetFileNameWithoutExtension(plan.MainDestination);
                 foreach (var name in dto.Renamed)
                 {
+                    var from = Path.Combine(dir, name);
                     var to = Path.Combine(dir, newBase + Path.GetExtension(name));
-                    if (!File.Exists(to)) File.Move(Path.Combine(dir, name), to);
+                    if (!File.Exists(from) || File.Exists(to)) continue;
+                    File.Copy(from, to);
+                    replaced.Add(from);
                 }
             }
             if (replaced.Count > 0)

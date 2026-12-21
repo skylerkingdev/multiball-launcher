@@ -903,7 +903,7 @@ function planHtml(p) {
     ${p.oldTable ? `<div class="card">
       <label class="switch"><span>Replace ${esc(p.oldTable)}<span class="muted small" style="display:block">${p.keepOldTable
         ? 'Off: the new file becomes a table of its own, and the old one stays.'
-        : `The old file goes to the archive; the table keeps its pictures, plays and playlists.${p.renamed?.length ? ` Renamed to go with the new file: ${p.renamed.map(esc).join(', ')}.` : ''}`}</span></span>
+        : `The old file goes to the archive; the table keeps its pictures, plays and playlists.${p.renamed?.length ? ` These get the new name too (the old ones go to the archive): ${p.renamed.map(esc).join(', ')}.` : ''}`}</span></span>
       <input type="checkbox" data-keepold ${p.keepOldTable ? '' : 'checked'}></label></div>` : ''}
     ${p.hasPictures ? `<div class="card">
       <label class="switch"><span>Take new pictures<span class="muted small" style="display:block">${p.newPictures

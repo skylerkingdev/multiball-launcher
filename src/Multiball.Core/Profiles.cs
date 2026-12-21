@@ -356,7 +356,11 @@ public static class ProfileSync
         return known[f.Id] = value;
     }
 
-    static (string Value, string From)? Find(Profile p, ProfileField f, Dictionary<string, string> known, Func<string, bool>? exists, HashSet<string> busy, Dictionary<string, string>? from)
+    /// <param name="fromOthersOnly">
+    /// only the sources that start from another field of this game (a file next to its program, a value in its
+    /// settings file): what Windows or a log says may be about another install of the game
+    /// </param>
+    static (string Value, string From)? Find(Profile p, ProfileField f, Dictionary<string, string> known, Func<string, bool>? exists, HashSet<string> busy, Dictionary<string, string>? from, bool fromOthersOnly = false)
     {
         if (f.Find == null) return null;
         bool Here(string path) => path.Length > 0 && (exists != null ? exists(path) : f.Kind == "folder" ? Directory.Exists(path) : f.Kind != "file" || File.Exists(path));
@@ -390,8 +394,11 @@ public static class ProfileSync
             return Tidy(path);
         }
         bool There(string path) => path.Length > 0 && (exists != null ? exists(path) : File.Exists(path) || Directory.Exists(path));
+        bool FromAnother(string? path) => path != null && p.Fields.Any(o => o != f &&
+            (path.Contains($"%{o.Id}%", StringComparison.OrdinalIgnoreCase) || path.Contains($"%{o.Id}:version%", StringComparison.OrdinalIgnoreCase)));
         foreach (var s in f.Find)
         {
+            if (fromOthersOnly && !FromAnother(s.Path) && !FromAnother(s.Ini) && !FromAnother(s.IfExists)) continue;
             if (!string.IsNullOrWhiteSpace(s.Registry))
             {
                 string? raw;
@@ -575,7 +582,8 @@ public static class ProfileSync
     /// looked for again too, and is dropped if it is nowhere: except what the game is started with, which stays so
     /// that the health check can name it, and where the tables are, which is the owner's to change. A drive that is
     /// not there now (unplugged, a share that is off) is not taken for a folder that is gone. A found value also
-    /// follows its sources when they name another place that is there.
+    /// follows the game's other values when they lead to another place that is there; it never moves to what Windows
+    /// or a log says while its own place is there.
     /// Returns the labels of the fields that got a value, and whether anything else changed.
     /// </summary>
     static (List<string> Found, bool Changed) FindFields(GameList list, Profile p, Func<string, bool>? exists = null)
@@ -628,15 +636,17 @@ public static class ProfileSync
             if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
             changed = true;
         }
-        // A found value follows its source: where the game says it is today comes before where it was (a new
-        // version's settings folder, say), also while the old place is still there.
+        // A found value follows the game it belongs to, also while the old place is still there: a new version's
+        // settings folder, say. Only by the sources that start from the game's other values. What stands on its own
+        // (the program, from what Windows opens the game's files with or from a log) stays while it is there: another
+        // install of the game on this PC, used once, must not take its place.
         bool followed = false;
         foreach (var f in p.Fields.Where(f => IsPath(f) && Has(f) && !gone.Contains(f)))
         {
             if (!list.ProfileFields.TryGetValue(f.Id, out var old) || string.IsNullOrWhiteSpace(old)) continue;
             if (p.List.Sources.Any(s => s.Folder.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase))) continue;
             known.Remove(f.Id);
-            var v = Find(p, f, known, exists, new() { f.Id }, null)?.Value;
+            var v = Find(p, f, known, exists, new() { f.Id }, null, fromOthersOnly: true)?.Value;
             if (string.IsNullOrWhiteSpace(v) || Same(v, old)) { known[f.Id] = old; continue; }
             list.ProfileFields[f.Id] = known[f.Id] = v;
             changed = followed = true;
@@ -652,7 +662,8 @@ public static class ProfileSync
                 if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
             }
         // An empty text field is a choice (no extra arguments), not something that was not found: it is left alone.
-        var open = p.Fields.Where(f => !known.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 } && f.Kind != "text")).ToList();
+        // (By the list's own values: one looked up on the way above, for another field, is not kept yet.)
+        var open = p.Fields.Where(f => !list.ProfileFields.TryGetValue(f.Id, out var v) || (string.IsNullOrWhiteSpace(v) && f.Find is { Count: > 0 } && f.Kind != "text")).ToList();
         foreach (var f in open) known.Remove(f.Id);
         var found = new List<string>();
         foreach (var f in open)

@@ -791,6 +791,105 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Another_vpx_on_the_pc_that_is_used_once_does_not_take_the_place_of_the_one_the_tables_start_with()
+    {
+        using var pc = new FakePc();
+        pc.Registry.Clear(); // Windows names no program for .vpx files: the program is found from VPX's own log
+        var tables = pc.Folder("Tables");
+        var mame = pc.Folder("PinMAME"); pc.Folder("PinMAME", "roms");
+        var ini = pc.Settings(tables, mame);
+        pc.File($"INFO  Application path: {Path.GetDirectoryName(pc.Program)}\\\n", pc.Prefs, "vpinball.log");
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), null);
+        Assert.Equal((pc.Program, ini), (list.ProfileFields["Program"], list.ProfileFields["Settings"]));
+        var before = new Dictionary<string, string>(list.ProfileFields);
+
+        // A second VPX, with its own settings next to it and its own PinMAME folder, is run once by hand: its log is the newest.
+        var other = Path.Combine(pc.Folder("VPX beta"), "VPinballX_BGFX64.exe");
+        File.Copy(pc.Program, other);
+        var otherMame = pc.Folder("VPX beta", "pinmame"); pc.Folder("VPX beta", "pinmame", "roms");
+        pc.Settings(pc.Folder("Beta tables"), otherMame, Path.Combine(pc.Dir.Path, "VPX beta", "prefs"));
+        var log = pc.File($"INFO  Application path: {Path.GetDirectoryName(other)}\\\n", "AppData", "Roaming", "VPinballX", "99.9", "vpinball.log");
+        File.SetLastWriteTimeUtc(log, DateTime.UtcNow.AddMinutes(5));
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+        // nor when Windows is told to open .vpx files with it
+        pc.Registry[(FakePc.Opens, "")] = "\"" + other + "\" -play \"%1\"";
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+        Assert.Equal(before, list.ProfileFields);
+        Assert.Equal(pc.Program, lib.Recipes[list.Recipe].Target);
+
+        // Only when the program the tables start with is gone is it looked for again, and its values go with it.
+        File.Delete(pc.Program);
+        Assert.True(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).RecipeUpdated);
+        Assert.Equal(other, list.ProfileFields["Program"]);
+        Assert.Equal(Path.Combine(pc.Dir.Path, "VPX beta", "prefs", "VPinballX.ini"), list.ProfileFields["Settings"]);
+        Assert.Equal(Path.Combine(otherMame, "roms"), list.ProfileFields["Roms"]);
+        Assert.Equal(tables, list.ProfileFields["Tables"]); // where the tables are stays the owner's
+    }
+
+    [Fact]
+    public void A_vpx_upgraded_where_it_is_takes_its_new_settings()
+    {
+        using var pc = new FakePc();
+        var tables = pc.Folder("Tables");
+        var mame = pc.Folder("PinMAME"); pc.Folder("PinMAME", "roms");
+        var newMame = pc.Folder("PinMAME new"); pc.Folder("PinMAME new", "roms");
+        var ini = pc.Settings(tables, mame);
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), null);
+        Assert.Equal((pc.Program, ini, Path.Combine(mame, "roms")), (list.ProfileFields["Program"], list.ProfileFields["Settings"], list.ProfileFields["Roms"]));
+
+        // The new version is put over the old one. VPX keeps its settings by version: the old folder stays.
+        var newer = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(newer);
+        var version = $"{v.FileMajorPart}.{v.FileMinorPart}";
+        Assert.NotEqual(Path.GetFileName(pc.Prefs), version);
+        File.Copy(newer, pc.Program, overwrite: true);
+        var newIni = pc.Settings(tables, newMame, pc.Folder("AppData", "Roaming", "VPinballX", version));
+
+        var r = ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        Assert.True(r.FieldsChanged);
+        Assert.Equal(pc.Program, list.ProfileFields["Program"]);
+        Assert.Equal((newIni, newMame, Path.Combine(newMame, "roms")), (list.ProfileFields["Settings"], list.ProfileFields["PinMame"], list.ProfileFields["Roms"]));
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+    }
+
+    [Fact]
+    public void A_field_first_looked_up_for_another_one_is_kept()
+    {
+        using var pc = new FakePc();
+        var tables = pc.Folder("Tables");
+        var mame = pc.Folder("PinMAME"); pc.Folder("PinMAME", "roms");
+        pc.Settings(tables, mame);
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), null);
+        // a game from before the profile had the PinMAME folder: the ROM folder was found another way
+        list.ProfileFields.Remove("PinMame");
+        list.ProfileFields["Roms"] = pc.Folder("Old roms");
+        ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        Assert.Equal(mame, list.ProfileFields["PinMame"]);
+        Assert.Equal(Path.Combine(mame, "roms"), list.ProfileFields["Roms"]);
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+    }
+
+    [Fact]
+    public void A_new_table_file_takes_only_the_old_tables_own_files_to_its_name()
+    {
+        using var c = new Cabinet();
+        var t = c.Table("Whirlwind.vpx");
+        foreach (var name in new[] { "Whirlwind.directb2s", "Whirlwind.ini", "Whirlwind.zip", "Whirlwind.nv", "Whirlwind.fpt", "Whirlwind.pal", "Whirlwind 2.directb2s" })
+            File.WriteAllText(Path.Combine(c.Tables, name), "x");
+        // a ROM, a save and colors of the same name are placed elsewhere by the game's rules, and a kind it has no rule for is not its own
+        Assert.Equal(new[] { "Whirlwind.directb2s", "Whirlwind.ini" },
+            Placement.RenamedWith(c.Lib, c.List, t.File!).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
+        // Another game keeps its tables in the same folder and has one of that name: whose the backglass is cannot be told.
+        c.Lib.Data.Lists.Add(new GameList { Id = "fp", Recipe = "fp", Sources = { new FolderSource { Folder = c.Tables, Pattern = "*.fpt" } } });
+        c.Lib.Data.Games.Add(new Game { Id = "fp:whirlwind", List = "fp", Name = "Whirlwind", File = Path.Combine(c.Tables, "Whirlwind.fpt") });
+        Assert.Empty(Placement.RenamedWith(c.Lib, c.List, t.File!));
+    }
+
+    [Fact]
     public void A_found_value_follows_its_source_while_the_old_place_is_still_there()
     {
         using var pc = new FakePc();

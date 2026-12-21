@@ -150,7 +150,8 @@ once where they go.
 
 To update a table, open it and use **Add files** with the new version:
 
-- The old table file goes to the archive, and the table keeps its plays, favorites and playlists.
+- The old table file goes to the archive, and the table keeps its plays, favorites and playlists. Its backglass
+  and other files with its name get the new name; the ones with the old name go to the archive too.
 - **Take new pictures** (on by default) retakes its pictures the next time it is played. The old pictures go to the
   archive.
 - **Keep the old table too** adds the new version as a separate table instead.

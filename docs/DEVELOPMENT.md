@@ -140,10 +140,12 @@ What a profile can say besides how to start the game:
   was found (not filled in by the owner) when that file or folder is gone: it takes what is found now, or becomes
   empty, and the placement rules that used it go with it. Two exceptions: what the game is started with keeps its
   old value when nothing is found (the health check then names it), and the tables folder is never changed. A drive
-  that is not connected does not count as gone. A found value also follows its `"find"` sources while the old place
-  is still there (a newer version of the game with its settings in another folder): when they name another place
-  that exists, the value moves to it. The default alone never moves a value, and the same place written another way
-  (`/` for `\`, letter case) is the same value. An empty text field is the owner's choice; a text that was found
+  that is not connected does not count as gone. A found value also follows the game while the old place is still
+  there (a newer version with its settings in another folder), but only by the sources that start from another
+  field (`%Program%\..\prefs`, a value in `%Settings%`): when they lead to another place that exists, the value
+  moves to it. A value from the registry or a log stays while its place is there, so a second install of the game
+  never takes over. The default alone never moves a value, and the same place written another way (`/` for `\`,
+  letter case) is the same value. An empty text field is the owner's choice; a text that was found
   (`-PrefPath` for a prefs folder next to the program) is found again when one of those values changed.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
