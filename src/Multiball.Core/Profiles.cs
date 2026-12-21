@@ -632,6 +632,7 @@ public static class ProfileSync
                 known[f.Id] = list.ProfileFields[f.Id]; // nothing better: the health check names what is missing
                 continue;
             }
+            if (v == list.ProfileFields[f.Id]) continue; // nowhere else either (the profile's own default): nothing changed
             list.ProfileFields[f.Id] = v;
             if (string.IsNullOrWhiteSpace(v)) list.ProfileFound.RemoveAll(x => Same(x, f.Id));
             changed = true;

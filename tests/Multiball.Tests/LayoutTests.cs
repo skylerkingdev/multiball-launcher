@@ -15,6 +15,7 @@ static class NoRealLogs
         ProfileSync.ReadLog = (_, _) => null;
         RealRegistry = ProfileSync.ReadRegistry;
         ProfileSync.ReadRegistry = (_, _) => null;
+        Steam.FindRoot = () => null; // nor a Steam that is installed here
     }
 
     public static Func<string, string, string?> RealRegistry = null!;
@@ -745,7 +746,11 @@ public class LayoutTests
     public void A_game_made_by_an_older_version_follows_a_profile_that_no_longer_protects_files()
     {
         // The Pinball FX profile as it was up to 0.9.57: its recipe named a file to keep a copy of.
+        // On a PC without Steam where the profile expects it, whatever the PC the test runs on has.
+        using var t = new TempDir();
         var now = Shipped().Get("pinball-fx")!;
+        now.Fields.Single(f => f.Id == "Steam").Default = Path.Combine(t.Path, "Steam", "steam.exe");
+        now.Fields.Single(f => f.Id == "SteamGames").Default = Path.Combine(t.Path, "Steam", "steamapps", "common");
         var was = JsonSerializer.Deserialize<Profile>(JsonSerializer.Serialize(now, ProfileBundle.Json), ProfileBundle.Json)!;
         was.Recipe.ProtectedFiles = new() { @"%SteamGames%\Pinball FX\PinballFX\Mods\Cabinet\Settings.ini" };
         var lib = new LibraryData();
