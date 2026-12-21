@@ -264,14 +264,31 @@ static class Commands
         else if (desktopIcon == false && File.Exists(DesktopShortcut)) File.Delete(DesktopShortcut);
         if (autostart == true) { CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet"); Log.Info("Multiball Launcher starts in cabinet mode when Windows signs in (Startup folder)"); }
         else if (autostart == false && File.Exists(StartupShortcut)) { File.Delete(StartupShortcut); Log.Info("start with Windows: off"); }
-        else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet");
+        // Left as it is: brought up to this install, with the mode it names (none when the companion's switch made it).
+        else if (autostart == null && File.Exists(StartupShortcut)) CreateShortcut(StartupShortcut, watch, "Multiball Launcher: starts at sign-in", ShortcutArguments(StartupShortcut) ?? "--cabinet");
+    }
+
+    /// <summary>What a shortcut passes to its program; null when it cannot be read.</summary>
+    internal static string? ShortcutArguments(string path)
+    {
+        try
+        {
+            if (Type.GetTypeFromProgID("WScript.Shell") is not { } type) return null;
+            dynamic shell = Activator.CreateInstance(type)!;
+            try { return (string?)shell.CreateShortcut(path).Arguments; }
+            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return null; }
     }
 
     /// <summary>Starts in cabinet mode when Windows signs in, or no longer does.</summary>
-    public static void StartWithWindows(DataFolder f, bool on)
+    /// <param name="shortcut">the shortcut in the Startup folder (another place in tests)</param>
+    public static void StartWithWindows(DataFolder f, bool on, string? shortcut = null)
     {
-        if (on) CreateShortcut(StartupShortcut, Path.Combine(CurrentDir(f), "multiball-watch.exe"), "Multiball Launcher: starts the cabinet frontend at sign-in", "--cabinet");
-        else if (File.Exists(StartupShortcut)) File.Delete(StartupShortcut);
+        shortcut ??= StartupShortcut;
+        // No mode is named: it starts in the mode it was last used in (the setup's own choice names cabinet mode).
+        if (on) CreateShortcut(shortcut, Path.Combine(CurrentDir(f), "multiball-watch.exe"), "Multiball Launcher: starts at sign-in", "");
+        else if (File.Exists(shortcut)) File.Delete(shortcut);
     }
 
     /// <summary>

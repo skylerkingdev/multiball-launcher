@@ -742,6 +742,55 @@ public class LayoutTests
     }
 
     [Fact]
+    public void A_game_made_by_an_older_version_follows_a_profile_that_no_longer_protects_files()
+    {
+        // The Pinball FX profile as it was up to 0.9.57: its recipe named a file to keep a copy of.
+        var now = Shipped().Get("pinball-fx")!;
+        var was = JsonSerializer.Deserialize<Profile>(JsonSerializer.Serialize(now, ProfileBundle.Json), ProfileBundle.Json)!;
+        was.Recipe.ProtectedFiles = new() { @"%SteamGames%\Pinball FX\PinballFX\Mods\Cabinet\Settings.ini" };
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, was, null);
+        var mine = ProfileSync.Create(lib, was, null, "Mine");
+        lib.Recipes[mine.Recipe].StartTimeout = 300; // the owner changed how this one starts
+        Assert.NotEmpty(lib.Recipes[list.Recipe].ProtectedFiles);
+
+        Assert.True(ProfileSync.Sync(lib, list, now, DateTime.UtcNow).RecipeUpdated);
+        Assert.Empty(lib.Recipes[list.Recipe].ProtectedFiles);
+        Assert.Equal(now.Recipe.Arguments, lib.Recipes[list.Recipe].Arguments);
+        Assert.False(ProfileSync.Sync(lib, list, now, DateTime.UtcNow).Any);      // and it keeps following
+        Assert.False(ProfileSync.Sync(lib, mine, now, DateTime.UtcNow).RecipeUpdated);
+        Assert.Equal(300, lib.Recipes[mine.Recipe].StartTimeout);                 // the owner's own stays
+    }
+
+    [Fact]
+    public void A_found_argument_of_a_game_made_by_an_older_version_follows_too()
+    {
+        using var pc = new FakePc();
+        var tables = pc.Folder("Tables");
+        var prefs = Path.Combine(pc.Dir.Path, "VPX", "prefs");
+        pc.Settings(tables, folder: prefs);
+        var lib = new LibraryData();
+        var list = ProfileSync.Create(lib, Vpx(), null);
+        var mine = ProfileSync.Create(lib, Vpx(), new Dictionary<string, string> { ["ExtraArguments"] = "-Minimized" }, "Mine");
+        // 0.9.56 and 0.9.57 kept only the found files and folders
+        list.ProfileFound!.Remove("ExtraArguments");
+        ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        ProfileSync.Sync(lib, mine, Vpx(), DateTime.UtcNow);
+        Assert.Contains("ExtraArguments", list.ProfileFound);
+        Assert.DoesNotContain("ExtraArguments", mine.ProfileFound!);
+        Assert.False(ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow).Any);
+
+        var moved = Path.Combine(pc.Dir.Path, "Pinball", "VPX");
+        Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
+        Directory.Move(Path.Combine(pc.Dir.Path, "VPX"), moved);
+        pc.Registry[(FakePc.Opens, "")] = "\"" + Path.Combine(moved, "VPinballX_BGFX64.exe") + "\" -play \"%1\"";
+        ProfileSync.Sync(lib, list, Vpx(), DateTime.UtcNow);
+        ProfileSync.Sync(lib, mine, Vpx(), DateTime.UtcNow);
+        Assert.Equal($"-PrefPath \"{Path.Combine(moved, "prefs")}\"", list.ProfileFields["ExtraArguments"]);
+        Assert.Equal("-Minimized", mine.ProfileFields["ExtraArguments"]);
+    }
+
+    [Fact]
     public void A_found_value_follows_its_source_while_the_old_place_is_still_there()
     {
         using var pc = new FakePc();

@@ -102,6 +102,44 @@ public static class UpdateRing
     /// <summary>"v0.9.1" → 0.9.1; anything else is not a Multiball release tag.</summary>
     public static Version? VersionOfTag(string? tag) =>
         tag is ['v', .. var rest] && System.Version.TryParse(rest, out var v) && rest.Count(c => c == '.') == 2 ? v : null;
+
+    /// <summary>
+    /// The list of releases; when it does not answer (GitHub allows only so many questions an hour from one address),
+    /// the newest release from its own signed description instead.
+    /// </summary>
+    public static async Task<List<PublishedRelease>> ListOrNewest(Func<Task<List<PublishedRelease>>> list, Func<Task<List<PublishedRelease>>> newest, Action<string>? say = null)
+    {
+        try { return await list(); }
+        catch (HttpRequestException e)
+        {
+            say?.Invoke($"the list of releases did not answer ({e.Message}); asking for the newest release itself");
+            return await newest();
+        }
+    }
+
+    /// <summary>
+    /// The newest release, from its manifest as "releases/latest/download" gives it. Published when that file was
+    /// last changed; without that time it counts as published now, so the stable ring waits for it.
+    /// </summary>
+    /// <param name="downloads">the address releases are under, e.g. https://github.com/owner/repo/releases</param>
+    public static List<PublishedRelease> Newest(string manifestJson, DateTime? lastModifiedUtc, DateTime nowUtc, string downloads)
+    {
+        ReleaseManifest? manifest;
+        try { manifest = System.Text.Json.JsonSerializer.Deserialize<ReleaseManifest>(manifestJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)); }
+        catch (System.Text.Json.JsonException) { return new(); }
+        if (VersionOfTag("v" + manifest?.Version) is not { } v) return new();
+        var at = v.ToString(3);
+        return new() { new(v, lastModifiedUtc ?? nowUtc, $"{downloads}/download/v{at}/multiball-release.json", $"{downloads}/download/v{at}/multiball-{at}.zip") };
+    }
+
+    public static readonly TimeSpan Overdue = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// When a check for updates last worked, if that is too long ago to be chance. Only once a check has been tried
+    /// since the start: a PC that was switched off for a month has not failed at anything yet.
+    /// </summary>
+    public static DateTime? OverdueSince(DateTime? lastCheckUtc, bool triedSinceStart, DateTime nowUtc) =>
+        triedSinceStart && lastCheckUtc is { } at && nowUtc - at > Overdue ? at : null;
 }
 
 /// <summary>

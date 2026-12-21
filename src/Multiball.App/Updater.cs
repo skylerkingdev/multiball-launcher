@@ -83,8 +83,16 @@ static class Updater
         if (!_confirmed && now > ConfirmAfterSeconds) { _confirmed = true; Confirm(); if (!Unhealthy) MoveToFixedFolder(); }
         if (Unhealthy) return false;
         if (_appDir == null || Ring() == "off") return false;
+        if (_checkRunning && !Checking)
+        {
+            _checkRunning = false;
+            _triedSinceStart = true;
+            bool overdue = UpdateRing.OverdueSince(UpdateState.Load(_folder).LastCheckUtc, true, DateTime.UtcNow) != null;
+            if (overdue != _overdueSaid) _problemsChanged = true;
+        }
         if (Ready == null && !Checking && now >= _nextCheck)
         {
+            _checkRunning = true;
             _nextCheck = now + CheckEverySeconds;
             bool early = Ring() == "early" || _asked;
             _asked = false;
@@ -161,15 +169,8 @@ static class Updater
             var feed = _settings.UpdateFeed;
             List<PublishedRelease> releases;
             if (Directory.Exists(feed)) releases = FolderReleases(feed);
-            else
-                try { releases = await GitHubReleases(feed); }
-                catch (HttpRequestException e) when (feed == GitHubFeed)
-                {
-                    // GitHub's list of releases is not answering (it allows only so many questions an hour from one
-                    // address): the newest release's own signed description is asked for instead.
-                    Log.Info($"updates: the list of releases did not answer ({e.Message}); asking for the newest release itself");
-                    releases = await NewestRelease();
-                }
+            else if (feed == GitHubFeed) releases = await UpdateRing.ListOrNewest(() => GitHubReleases(feed), NewestRelease, said => Log.Info("updates: " + said));
+            else releases = await GitHubReleases(feed);
             var state = UpdateState.Load(_folder);
             state.LastCheckUtc = DateTime.UtcNow;
             state.Save(_folder);
@@ -271,14 +272,27 @@ static class Updater
         using var req = Request($"{GitHubDownloads}/latest/download/{ManifestName}", "application/octet-stream");
         using var resp = await Http.SendAsync(req);
         resp.EnsureSuccessStatusCode();
-        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(await resp.Content.ReadAsStringAsync(), Json);
-        if (UpdateRing.VersionOfTag("v" + manifest?.Version) is not { } v) return new();
-        var at = resp.Content.Headers.LastModified?.UtcDateTime ?? DateTime.UtcNow;
-        return new() { new(v, at, $"{GitHubDownloads}/download/v{v.ToString(3)}/{ManifestName}", $"{GitHubDownloads}/download/v{v.ToString(3)}/multiball-{v.ToString(3)}.zip") };
+        return UpdateRing.Newest(await resp.Content.ReadAsStringAsync(), resp.Content.Headers.LastModified?.UtcDateTime, DateTime.UtcNow, GitHubDownloads);
     }
 
-    /// <summary>When a check for updates last got an answer; null: never, or this copy does not update itself.</summary>
-    public static DateTime? LastCheckUtc => _appDir == null || Ring() == "off" ? null : UpdateState.Load(_folder).LastCheckUtc;
+    static bool _checkRunning, _triedSinceStart, _overdueSaid, _problemsChanged;
+
+    /// <summary>For Problems: since when no check for updates has worked, when that is too long (see UpdateRing.OverdueSince).</summary>
+    public static DateTime? OverdueSince()
+    {
+        var since = _appDir == null || Ring() == "off" ? null
+            : UpdateRing.OverdueSince(UpdateState.Load(_folder).LastCheckUtc, _triedSinceStart, DateTime.UtcNow);
+        _overdueSaid = since != null;
+        return since;
+    }
+
+    /// <summary>True once after a check whose outcome Problems does not show yet: the health check is due again.</summary>
+    public static bool ProblemsChanged()
+    {
+        bool changed = _problemsChanged;
+        _problemsChanged = false;
+        return changed;
+    }
 
     /// <summary>A folder feed (for tests): one subfolder per release with the manifest and the zip; published = manifest time.</summary>
     static List<PublishedRelease> FolderReleases(string folder)

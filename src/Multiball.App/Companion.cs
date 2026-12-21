@@ -138,7 +138,7 @@ unsafe static partial class Program
         foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok))
         {
             var key = $"health:{i.Area}:{i.Message}";
-            list.Add(new(key, i.Status == HealthStatus.Repaired ? "repaired" : "health", i.Area, i.Message, _health.At, _seenProblems.Contains(key), null, i.MissingIn));
+            list.Add(new(key, i.Status == HealthStatus.Repaired ? "repaired" : "health", i.Area, i.Message, _health.At, _seenProblems.Contains(key), null, i.MissingIn, i.EmptyArchive));
         }
         return list;
     }

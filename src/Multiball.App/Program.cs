@@ -335,6 +335,7 @@ unsafe static partial class Program
             NoWheelOfOne();
             UpdateAttract();
             TickLearning();
+            if (Updater.ProblemsChanged()) RunHealth();
             if (_test == null && Updater.Tick(Now, IdleFor))
             {
                 _exitCode = ExitCodes.Restart; // the supervisor starts app\current again: the new version

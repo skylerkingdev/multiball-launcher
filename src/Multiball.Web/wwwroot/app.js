@@ -1050,12 +1050,17 @@ const setupActions = {
   },
   restoreArchive: t => confirmDialog('Put these files back?', 'Whatever is at those places now is archived first.', 'Put back',
     () => attempt(() => api('POST', `/api/archive/${encodeURIComponent(t.dataset.id)}/restore`), 'Put back')),
-  emptyArchive: () => confirmDialog(`Delete all ${S.archive.length} archive entries for good?`, `${size(S.archive.reduce((n, e) => n + e.size, 0))} of replaced and removed files are deleted from the cabinet and cannot be brought back.`, 'Delete for good',
-    async () => {
-      for (const e of [...S.archive]) if (!await attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(e.id)}`))) break;
-      await load('archive');
-      return true;
-    }, true),
+  emptyArchive: async () => {
+    if (!S.archive && !await attempt(() => load('archive'))) return;
+    if (!S.archive.length) { toast('The archive is empty'); return; }
+    confirmDialog(`Delete all ${S.archive.length} archive entries for good?`, `${size(S.archive.reduce((n, e) => n + e.size, 0))} of replaced and removed files are deleted from the cabinet and cannot be brought back.`, 'Delete for good',
+      async () => {
+        for (const e of [...S.archive]) if (!await attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(e.id)}`))) break;
+        await load('archive');
+        await attempt(async () => { S.problems = await api('POST', '/api/health'); }); // the disk has room again: Problems says so
+        return true;
+      }, true);
+  },
   deleteArchive: t => confirmDialog('Delete for good?', 'These files are deleted from the cabinet and cannot be brought back.', 'Delete for good',
     () => attempt(() => api('DELETE', `/api/archive/${encodeURIComponent(t.dataset.id)}`), 'Deleted'), true),
   deleteRule: t => attempt(() => api('DELETE', `/api/lists/${encodeURIComponent(t.dataset.list)}/rules/${t.dataset.i}`), 'Rule removed'),
@@ -1256,6 +1261,7 @@ function renderProblems() {
         ${x.gameId ? `<div style="margin-top:10px"><button class="btn small" data-action="showAgain" data-id="${esc(x.gameId)}">Show on the wheel again</button></div>` : ''}
         ${x.missingIn ? `<div style="margin-top:10px"><button class="btn small" data-action="showMissing" data-id="${esc(x.missingIn)}">Show them</button>
           <button class="btn small" data-action="removeMissing" data-id="${esc(x.missingIn)}">Remove them from the library</button></div>` : ''}
+          ${x.emptyArchive ? `<div style="margin-top:10px"><button class="btn small danger" data-action="emptyArchive">Empty the archive</button></div>` : ''}
       </div>`).join('')}
     <h3>Health check</h3>
     <div class="card">

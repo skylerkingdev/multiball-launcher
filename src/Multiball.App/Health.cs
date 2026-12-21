@@ -7,7 +7,7 @@ namespace Multiball.App;
 enum HealthStatus { Ok, Repaired, NeedsUser }
 
 /// <param name="MissingIn">the list whose game files are missing, when that is what the item says</param>
-sealed record HealthItem(string Area, HealthStatus Status, string Message, string? MissingIn = null);
+sealed record HealthItem(string Area, HealthStatus Status, string Message, string? MissingIn = null, bool EmptyArchive = false);
 
 sealed class HealthResult
 {
@@ -94,10 +94,11 @@ static class Health
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             r.Items.Add(new("Disk", HealthStatus.NeedsUser, $"{d} has only {f / (1 << 20)} MB free: make room on it, or pictures, the archive and updates can fail."
-                + (archive >= 100L << 20 ? $" The archive of replaced and removed files holds {archive / (1 << 20)} MB: look through it and empty it in the companion (Cabinet > Archive > Empty the archive)" : "")));
+                + (archive >= 100L << 20 ? $" The archive of replaced and removed files holds {archive / (1 << 20)} MB: the companion can empty it (here in Problems, or Cabinet > Archive)" : ""),
+                EmptyArchive: archive >= 100L << 20));
         }
 
-        if (Updater.LastCheckUtc is { } checkedAt && DateTime.UtcNow - checkedAt > TimeSpan.FromDays(30))
+        if (Updater.OverdueSince() is { } checkedAt)
             r.Items.Add(new("Updates", HealthStatus.NeedsUser, $"No check for updates has worked since {checkedAt.ToLocalTime():d}. Check that the cabinet is on the internet; Check now in the companion (Cabinet) says what goes wrong"));
 
         // Starting with Windows is the owner's choice (the setup asks; the companion's Cabinet tab has the switch).

@@ -594,6 +594,17 @@ public static class ProfileSync
                 .Select(f => f.Id).ToList();
             changed = true;
         }
+        // Lists from versions that kept only the found files and folders (0.9.56, 0.9.57): a text that is what would
+        // be found today was found, and follows from now on.
+        foreach (var f in p.Fields.Where(f => IsText(f) && !Has(f)))
+        {
+            if (!list.ProfileFields.TryGetValue(f.Id, out var v) || string.IsNullOrWhiteSpace(v)) continue;
+            var others = new Dictionary<string, string>(list.ProfileFields, StringComparer.OrdinalIgnoreCase);
+            others.Remove(f.Id);
+            if (v != Resolve(p, f, others, exists, new(), null)) continue;
+            list.ProfileFound.Add(f.Id);
+            changed = true;
+        }
         bool Gone(ProfileField f)
         {
             if (!IsPath(f) || !Has(f) || !list.ProfileFields.TryGetValue(f.Id, out var v) || string.IsNullOrWhiteSpace(v)) return false;

@@ -25,6 +25,58 @@ public class UpdateTests
     }
 
     [Fact]
+    public async Task The_newest_release_is_asked_for_itself_when_the_list_does_not_answer()
+    {
+        var listed = new List<PublishedRelease> { R("0.9.2", 1) };
+        var newest = new List<PublishedRelease> { R("0.9.3", 1) };
+        var said = new List<string>();
+        // the list answers: it is used, and the other address is not asked
+        Assert.Same(listed, await UpdateRing.ListOrNewest(() => Task.FromResult(listed), () => throw new InvalidOperationException("not asked"), said.Add));
+        Assert.Empty(said);
+        // the list does not answer (403 when GitHub's hourly limit is used up, or no connection to it)
+        Assert.Same(newest, await UpdateRing.ListOrNewest(() => throw new HttpRequestException("403 (rate limit exceeded)"), () => Task.FromResult(newest), said.Add));
+        Assert.Contains("403", Assert.Single(said));
+        // neither answers: the check fails as before, and is tried again later
+        await Assert.ThrowsAsync<HttpRequestException>(() => UpdateRing.ListOrNewest(() => throw new HttpRequestException("a"), () => throw new HttpRequestException("b")));
+    }
+
+    [Fact]
+    public void The_newest_release_is_read_from_its_own_manifest()
+    {
+        const string downloads = "https://example.invalid/releases";
+        var (pem, _) = UpdateSigning.NewKey();
+        var json = System.Text.Json.JsonSerializer.Serialize(UpdateSigning.Sign(pem, "0.9.3", "multiball-0.9.3.zip", 10, new string('a', 64), ["note"]),
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var r = Assert.Single(UpdateRing.Newest(json, Now.AddHours(-50), Now, downloads));
+        Assert.Equal((new Version(0, 9, 3), Now.AddHours(-50)), (r.Version, r.PublishedUtc));
+        Assert.Equal($"{downloads}/download/v0.9.3/multiball-release.json", r.ManifestUrl);
+        Assert.Equal($"{downloads}/download/v0.9.3/multiball-0.9.3.zip", r.ZipUrl);
+        // out for 50 hours: the stable ring takes it
+        Assert.Same(r, UpdateRing.Choose(new[] { r }, early: false, Now, new Version(0, 9, 2), []));
+        // no time on the file: it counts as published now, so the stable ring waits and early takes it
+        var undated = Assert.Single(UpdateRing.Newest(json, null, Now, downloads));
+        Assert.Null(UpdateRing.Choose(new[] { undated }, early: false, Now, new Version(0, 9, 2), []));
+        Assert.Same(undated, UpdateRing.Choose(new[] { undated }, early: true, Now, new Version(0, 9, 2), []));
+        // not a manifest (a sign-in page of a hotel network, say): no release, not an error
+        Assert.Empty(UpdateRing.Newest("<html>Sign in</html>", null, Now, downloads));
+        Assert.Empty(UpdateRing.Newest("{\"version\":\"latest\"}", null, Now, downloads));
+    }
+
+    [Fact]
+    public void No_check_for_a_month_is_said_only_once_a_check_has_been_tried_since_the_start()
+    {
+        var longAgo = Now.AddDays(-31);
+        // switched off for a month: nothing has failed yet when the health check runs at the start
+        Assert.Null(UpdateRing.OverdueSince(longAgo, triedSinceStart: false, Now));
+        // the check after the start did not work either
+        Assert.Equal(longAgo, UpdateRing.OverdueSince(longAgo, triedSinceStart: true, Now));
+        // it worked (the time is the new one), or it is not long ago, or there never was one (a new install)
+        Assert.Null(UpdateRing.OverdueSince(Now, true, Now));
+        Assert.Null(UpdateRing.OverdueSince(Now.AddDays(-29), true, Now));
+        Assert.Null(UpdateRing.OverdueSince(null, true, Now));
+    }
+
+    [Fact]
     public void Built_in_key_is_a_real_key()
     {
         var m = new ReleaseManifest("0.9.1", "x.zip", 1, new string('a', 64), [], Convert.ToBase64String(new byte[64]));
