@@ -81,7 +81,7 @@ function connect() {
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
-    if (msg.changed.includes('library')) S.pictures = null; // its counts are worked out again when shown
+    if (msg.changed.includes('library')) S.pictures = S.found = null; // worked out again when shown
     const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update) && (k !== 'controls' || S.controls) && (k !== 'screens' || S.screens));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
@@ -171,6 +171,7 @@ function renderGames() {
   if (!lib) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
   if (S.add) return renderAdd();
   if (S.files) return renderFiles();
+  if (!lib.games.length) return renderNoTables();
   if (S.list && !lib.lists.some(l => l.id === S.list)) S.list = '';
   const q = S.search.trim().toLowerCase();
   const games = lib.games.filter(g =>
@@ -197,6 +198,34 @@ function renderGames() {
       </li>`).join('')}</ul>`;
   const search = $('#search');
   search.oninput = () => { S.search = search.value; const pos = search.selectionStart; renderGames(); const s = $('#search'); s.focus(); s.setSelectionRange(pos, pos); };
+}
+
+// A library without tables (a new cabinet): instead of an empty list, the games found on this PC and the way to add them.
+function renderNoTables() {
+  const lib = S.library;
+  if (!S.found) {
+    main.innerHTML = '<p class="muted center">Looking for games on this PC…</p>';
+    api('GET', '/api/profiles').catch(() => []).then(p => {
+      S.found = p;
+      if (S.tab === 'games' && !S.add && !S.files && S.library && !S.library.games.length) renderGames();
+    });
+    return;
+  }
+  const found = S.found.filter(p => p.found && !p.usedBy.length);
+  const where = p => p.fields.filter(f => f.default && f.kind !== 'text').slice(0, 1).map(f => ` ${esc(f.label)}: ${esc(f.default)}`).join('');
+  main.innerHTML = `
+    <h2>No tables yet</h2>
+    ${lib.lists.length ? `<p class="muted">${lib.lists.map(l => esc(l.name)).join(', ')} ${lib.lists.length === 1 ? 'is' : 'are'} set up, but without tables so far.</p>
+      ${lib.lists.some(l => l.canAdd) ? '<p><button class="btn primary" data-action="addGame">Add a table</button></p>' : ''}` : ''}
+    ${found.length
+      ? `<p>${found.length === 1 ? 'This game was' : 'These games were'} found on this PC. Add ${found.length === 1 ? 'it' : 'them'} to see ${found.length === 1 ? 'its' : 'their'} tables on the cabinet.</p>
+        ${found.map(p => `
+        <div class="card"><div class="row"><div class="grow"><div class="title">${esc(p.name)}</div>
+          <div class="muted small">${p.tables ? `${p.tables} tables.` : ''}${where(p)}</div></div>
+          <button class="btn primary" data-action="addFound" data-id="${esc(p.id)}">Add</button></div></div>`).join('')}`
+      : `<p class="muted">${lib.lists.length ? 'No other game was found on this PC.' : 'No pinball game was found on this PC by itself.'}</p>`}
+    <p class="muted small">A game that was not found, or any other program, is added by telling where it is.</p>
+    <button class="btn" data-action="addFromProfile">${found.length || lib.lists.length ? 'Add another game' : 'Add a game'}</button>`;
 }
 
 main.addEventListener('click', async e => {
@@ -668,6 +697,11 @@ const actions = {
       $('#profile-fields').innerHTML = fieldsHtml(p);
       f.name.value = p?.name ?? '';
     };
+  },
+  // A game found on this PC, added as it was found (the same as Add a game with nothing changed).
+  addFound: async t => {
+    t.disabled = true;
+    if (!await attempt(() => api('POST', '/api/profiles/add', { profile: t.dataset.id, name: '', fields: {} }), 'Added: it is on the cabinet now')) t.disabled = false;
   },
   addCustom: name => setupDialog(null, { name: name ?? '', startTimeout: 60, pattern: '*.*' }),
   removeList: t => {

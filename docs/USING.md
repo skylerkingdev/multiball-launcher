@@ -107,6 +107,8 @@ copy of it) then shows the playlist, with the tables it has.
 
 ## Adding a game
 
+On a new cabinet, the companion's Tables page shows the games it found on this PC, each with an **Add** button.
+
 Games → **Add a game**. Pick Visual Pinball X or a Pinball FX version, and Multiball Launcher fills in the rest. For
 anything else, choose **Something else**: the program, its arguments, and its entries (just the program, every file
 in a folder, or a list you type).
