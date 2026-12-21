@@ -101,7 +101,8 @@ copy of it) then shows the playlist, with the tables it has.
   they hold the tables you have under their usual names. On a cabinet that had the game before these arrived, they
   all start turned off, and one is left out where you already have a playlist of that name. Their name and tables
   are kept up to date for you, so they cannot be changed; **Make a copy** to get one you can change. If you delete
-  one, it does not come back.
+  one, it does not come back. A playlist file of the same name in the tables folder takes the place of one of these
+  that is still turned off, so you do not see the same playlist twice.
 - **Export** and **Import a playlist** still work for everything else: games without a tables folder (the Pinball FX
   versions) and playlists across games.
 

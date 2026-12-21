@@ -208,4 +208,122 @@ public class ProfilePlaylistTests
         foreach (var playlist in bundle.Get("pinball-fx")!.Playlists!)
             Assert.Equal(playlist.Games.Count, Of(lib, $"profile:pinball-fx:{playlist.Id}")!.Games.Count);
     }
+
+    // ------------------------------------------------------------------ a playlist file of the same name
+
+    /// <summary>A VPX set up from the shipped profile, with tables and a tables folder that can hold a DMD playlist file.</summary>
+    sealed class Vpx : IDisposable
+    {
+        public readonly TempDir Dir = new();
+        public readonly ProfileBundle Bundle = Shipped();
+        public readonly Library Lib = new(new LibraryData(), new StatsData());
+        public GameList List = null!;
+        public string Tables => Path.Combine(Dir.Path, "Tables");
+        public string File => Path.Combine(Tables, "DMD.multiball-playlist.json");
+
+        public Vpx()
+        {
+            Directory.CreateDirectory(Tables);
+            foreach (var name in new[] { "Medieval Madness (Williams 1997).vpx", "Attack from Mars (Bally 1995).vpx", "My Own Table (Original 2024).vpx" })
+                System.IO.File.WriteAllText(Path.Combine(Tables, name), "table");
+        }
+
+        public void WriteFile() => System.IO.File.WriteAllText(File, PlaylistTransfer.ToJson(new PlaylistFile
+        {
+            Id = "1eba6206-0000-4000-8000-000000000001", Name = "dmd",
+            Games = { new() { Name = "Attack from Mars", Year = 1995 }, new() { Name = "My Own Table", Year = 2024 } },
+        }));
+
+        /// <summary>Adding the game as the companion does: the profile, then the scan, then the profile's playlists matched again.</summary>
+        public void Add()
+        {
+            List = ProfileSync.Create(Lib.Data, Bundle.Get("vpx")!, new Dictionary<string, string> { ["Tables"] = Tables, ["Program"] = @"C:\none\vpx.exe", ["ExtraArguments"] = "" });
+            Scan();
+        }
+
+        public void Scan() { Lib.Scan(); ProfileSync.MatchPlaylists(Lib.Data, Bundle); }
+        public void Sync() => ProfileSync.SyncAll(Lib.Data, Bundle, Now);
+        public Playlist[] Dmd => Lib.Data.Playlists.Where(p => p.Name.Equals("DMD", StringComparison.OrdinalIgnoreCase)).ToArray();
+        public Playlist? Shipped => Of(Lib.Data, "profile:vpx:dmd");
+        public void Dispose() => Dir.Dispose();
+    }
+
+    [Fact]
+    public void A_playlist_file_of_the_same_name_takes_the_shipped_ones_place_when_the_game_is_added()
+    {
+        using var c = new Vpx();
+        c.WriteFile();
+        c.Add();
+        var one = Assert.Single(c.Dmd);                       // one DMD, not two
+        Assert.True(PlaylistTransfer.IsFromFile(one));
+        Assert.Equal(2, one.Games.Count);
+        Assert.False(one.Off);
+        Assert.NotNull(Of(c.Lib.Data, "profile:vpx:em"));     // the others are as shipped
+        Assert.Equal(new[] { "em", "ss" }, c.List.ProfilePlaylists);
+        c.Sync(); c.Scan(); c.Sync();                          // and it stays one
+        Assert.Single(c.Dmd);
+    }
+
+    [Fact]
+    public void A_playlist_file_that_arrives_later_takes_the_shipped_ones_place_and_gives_it_back_when_it_goes()
+    {
+        using var c = new Vpx();
+        c.Add();
+        Assert.True(Assert.Single(c.Dmd).Off);                 // the shipped one, off
+        Assert.Same(c.Shipped, c.Dmd[0]);
+
+        c.WriteFile();                                         // a friend's folder sync brings the file
+        c.Scan();
+        Assert.True(PlaylistTransfer.IsFromFile(Assert.Single(c.Dmd)));
+        Assert.Null(c.Shipped);
+        c.Sync();
+        Assert.Single(c.Dmd);
+
+        File.Delete(c.File);                                   // the file goes: so does its playlist
+        c.Scan();
+        Assert.Empty(c.Dmd);
+        c.Sync();                                              // and the shipped one is back, off, as on a new setup
+        Assert.True(Assert.Single(c.Dmd).Off);
+        Assert.Equal(2, c.Shipped!.Games.Count);                // matched again to the tables here
+        Assert.Contains("dmd", c.List.ProfilePlaylists!);
+    }
+
+    [Fact]
+    public void A_shipped_playlist_the_owner_turned_on_stays_next_to_the_file()
+    {
+        using var c = new Vpx();
+        c.Add();
+        c.Shipped!.Off = false;                                // the owner uses it
+        c.WriteFile();
+        c.Scan(); c.Sync();
+        Assert.Equal(2, c.Dmd.Length);
+        Assert.False(c.Shipped!.Off);
+
+        // turned off again but the one the game starts on: still the owner's choice
+        c.Shipped.Off = true; c.Shipped.StartHere = true;
+        c.Scan();
+        Assert.Equal(2, c.Dmd.Length);
+    }
+
+    [Fact]
+    public void A_shipped_playlist_the_owner_deleted_does_not_come_back_with_or_without_a_file()
+    {
+        using var c = new Vpx();
+        c.Add();
+        c.Lib.Data.Playlists.Remove(c.Shipped!);               // deleted in the companion
+        c.WriteFile();
+        c.Scan(); c.Sync();
+        Assert.True(PlaylistTransfer.IsFromFile(Assert.Single(c.Dmd)));
+        File.Delete(c.File);
+        c.Scan(); c.Sync();
+        Assert.Empty(c.Dmd);
+
+        // and a playlist the owner made is never touched by a file of its name
+        var own = new Playlist { Id = "dmd", Name = "DMD", List = "vpx", Off = true };
+        c.Lib.Data.Playlists.Add(own);
+        c.WriteFile();
+        c.Scan(); c.Sync();
+        Assert.Equal(2, c.Dmd.Length);
+        Assert.Contains(own, c.Dmd);
+    }
 }

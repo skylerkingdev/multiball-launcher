@@ -662,6 +662,10 @@ public static class ProfileSync
     /// A playlist is offered to a list once: a new game (fresh) gets it on or off as the profile says; a game the
     /// cabinet already had gets it turned off, and not at all when it has a playlist of that name, so an update never
     /// changes what the menus show. One the owner removed does not come back. add: false only matches again.
+    /// A playlist file in the tables folder takes the place of the profile's playlist of the same name: while the
+    /// list has one from a file, the profile's is not added, and one that is there and still as it arrived (turned
+    /// off, not the one the game starts on) goes. It is offered again, turned off, once the file is gone. One the
+    /// owner turned on stays next to the file's.
     /// Returns the names of the playlists added, and whether anything else changed.
     /// </summary>
     static (List<string> Added, bool Changed) SyncPlaylists(LibraryData lib, GameList list, Profile p, bool fresh, bool add = true)
@@ -676,7 +680,15 @@ public static class ProfileSync
         {
             var id = $"{PlaylistTransfer.ProfilePrefix}{list.Id}:{theirOne.Id}";
             var mine = lib.Playlists.FirstOrDefault(x => Same(x.Id, id));
-            if (mine == null && (!add || list.ProfilePlaylists?.Contains(theirOne.Id, StringComparer.OrdinalIgnoreCase) == true)) continue;
+            bool fromFile = lib.Playlists.Any(x => PlaylistTransfer.IsFromFile(x) && Same(x.List, list.Id) && Same(x.Name, theirOne.Name));
+            if (fromFile && mine is { Off: true, StartHere: false })
+            {
+                lib.Playlists.Remove(mine);
+                list.ProfilePlaylists?.RemoveAll(x => Same(x, theirOne.Id)); // not removed by the owner: it may come back when the file goes
+                changed = true;
+                continue;
+            }
+            if (mine == null && (!add || fromFile || list.ProfilePlaylists?.Contains(theirOne.Id, StringComparer.OrdinalIgnoreCase) == true)) continue;
             var games = PlaylistTransfer.Match(pool, theirOne.Games, strictYear: true, codeOf).Picked;
             if (mine != null)
             {

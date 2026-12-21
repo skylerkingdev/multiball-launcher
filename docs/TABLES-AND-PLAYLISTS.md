@@ -171,6 +171,13 @@ As built:
   starts on All tables as before.
 - An entry with a code matches by its code only. A playlist the profile no longer has stays on the cabinets that
   have it.
+- A playlist file in the tables folder takes the place of the profile's playlist of the same name (same game, any
+  letter case), whenever the file arrives: when the game is added or at any later scan. While the game has a
+  playlist of that name from a file, the profile's is not added. One that is already there goes, if it is still as
+  it arrived: turned off, and not the one the game starts on. One the owner turned on stays, next to the file's.
+  When the file goes away, the profile's playlist comes back at the next profile sync (the next start or profile
+  update), turned off, as on a new setup. One the owner deleted does not come back, and a playlist the owner made is
+  never touched.
 
 ## 5. VPX without a fixed layout
 
