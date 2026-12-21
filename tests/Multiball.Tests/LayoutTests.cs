@@ -647,6 +647,65 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Layouts_of_the_owners_own_making_are_followed()
+    {
+        // Tables grouped in folders by maker, some in a folder of their own and some next to each other, in a path with
+        // spaces and letters beyond ASCII; ROMs in one shared folder though most tables have a folder of their own.
+        using (var pc = new FakePc())
+        {
+            var tables = pc.Folder("Flipper Tische (März)");
+            pc.File("table", "Flipper Tische (März)", "Williams", "Medieval Madness", "Medieval Madness.vpx");
+            pc.File("table", "Flipper Tische (März)", "Williams", "Funhouse", "Funhouse.vpx");
+            pc.File("table", "Flipper Tische (März)", "Bally", "1995", "Attack from Mars", "Attack from Mars.vpx");
+            pc.File("table", "Flipper Tische (März)", "Originals", "One.vpx");
+            pc.File("table", "Flipper Tische (März)", "Originals", "Two.vpx");
+            var mame = pc.Folder("Geräte", "pinmame");
+            pc.Folder("Geräte", "pinmame", "roms");
+            pc.Settings(tables, mame);
+            var lib = new Library(new LibraryData(), new StatsData());
+            var list = ProfileSync.Create(lib.Data, Vpx(), null);
+            Assert.Equal((tables, Path.Combine(mame, "roms")), (list.ProfileFields["Tables"], list.ProfileFields["Roms"]));
+            Assert.Equal(5, lib.Scan().Added);
+            Assert.True(Placement.NewGameGetsFolder(lib, list));                      // three of five have a folder of their own
+            var mm = lib.Data.Games.First(g => g.Name == "Medieval Madness");
+            var folder = Path.GetDirectoryName(mm.File)!;
+            // no table has a pinmame folder of its own: the ROM goes to the shared folder, the backglass next to the table
+            Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, mm, folder, true, "mm_109c.zip"));
+            Assert.Equal(folder, FakePc.PlaceFor(lib, list, mm, folder, true, "Medieval Madness.directb2s"));
+            var one = lib.Data.Games.First(g => g.Name == "One");
+            Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, one, Path.GetDirectoryName(one.File)!, false, "one.zip"));
+            // one table keeps its ROM with itself: that table does, the tables next to each other still use the shared folder
+            Directory.CreateDirectory(Path.Combine(folder, "pinmame"));
+            Assert.Equal(Path.Combine(folder, "pinmame", "roms"), FakePc.PlaceFor(lib, list, mm, folder, true, "mm_109c.zip"));
+            Assert.Equal(Path.Combine(mame, "roms"), FakePc.PlaceFor(lib, list, one, Path.GetDirectoryName(one.File)!, false, "one.zip"));
+        }
+        // A VPX that was only unpacked: Windows knows nothing of it and it keeps its settings with itself. The owner
+        // names the program; its settings, its tables and how it is started follow from that. A second VPX beside the
+        // first is added the same way and keeps its own.
+        using (var pc = new FakePc())
+        {
+            pc.Registry.Clear();
+            pc.Settings(pc.Folder("Stable tables"));
+            var lib = new LibraryData();
+            foreach (var name in new[] { "Portable Ünïcode VPX", "Beta" })
+            {
+                var exe = Path.Combine(pc.Folder("Sticks", name), "VPinballX_BGFX64.exe");
+                File.Copy(pc.Program, exe);
+                var tables = pc.Folder("Sticks", name, "My tables");
+                var ini = name == "Beta" ? pc.Settings(tables, folder: Path.Combine(pc.Dir.Path, "Sticks", name, "prefs")) : pc.Settings(tables, folder: Path.Combine(pc.Dir.Path, "Sticks", name));
+                File.Delete(Path.Combine(pc.Prefs, "VPinballX.ini"));                 // the portable one has no settings folder; put back below
+                if (name == "Beta") pc.Settings(pc.Folder("Stable tables"));
+                var list = ProfileSync.Create(lib, Vpx(), new Dictionary<string, string> { ["Program"] = exe }, name);
+                Assert.Equal((exe, ini, tables), (list.ProfileFields["Program"], list.ProfileFields["Settings"], list.ProfileFields["Tables"]));
+                Assert.Equal(name == "Beta" ? $"-PrefPath \"{Path.GetDirectoryName(ini)}\"" : "", list.ProfileFields["ExtraArguments"]);
+                Assert.Equal(exe, lib.Recipes[list.Recipe].Target);
+            }
+            Assert.Equal(2, lib.Lists.Count);
+            Assert.NotEqual(lib.Lists[0].Recipe, lib.Lists[1].Recipe);
+        }
+    }
+
+    [Fact]
     public void An_argument_found_from_where_the_program_was_follows_the_program()
     {
         using var pc = new FakePc();
