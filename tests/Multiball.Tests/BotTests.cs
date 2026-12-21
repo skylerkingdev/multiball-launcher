@@ -35,6 +35,31 @@ public class BotTests
     }
 
     [Fact]
+    public void EveryNoteOfAReleaseIsShownUpToDiscordsLimit()
+    {
+        var six = Enumerable.Range(1, 6).Select(i => $"Change number {i}").ToArray();
+        var post = Releases.Announcement(new[] { R("0.9.56", six) })["content"]!.GetValue<string>();
+        foreach (var n in six) Assert.Contains($"\n• {n}", post);      // the sixth too
+        Assert.DoesNotContain("more", post);
+
+        // Too many to fit: as many as fit, then how many are left out and where to read them.
+        var many = Enumerable.Range(1, 60).Select(i => $"Change number {i}: " + new string('x', 60)).ToArray();
+        var cut = Releases.Announcement(new[] { R("0.9.57", many) })["content"]!.GetValue<string>();
+        Assert.True(cut.Length <= Releases.MaxPost);
+        int shown = many.Count(n => cut.Contains($"\n• {n}"));
+        Assert.True(shown > 5 && shown < 60);
+        Assert.Equal(many.Take(shown), many.Where(n => cut.Contains($"\n• {n}")));
+        Assert.EndsWith($"\n• …and {60 - shown} more on the [release page](<https://example.invalid/v0.9.57>)", cut);
+        Assert.True(cut.Length + many[shown].Length + 3 > Releases.MaxPost - 80); // it stops at the limit, not before
+
+        // One note too long for a message by itself: nothing of it, only the link.
+        var huge = Releases.Announcement(new[] { R("0.9.58", "short", new string('y', 3000)) })["content"]!.GetValue<string>();
+        Assert.True(huge.Length <= Releases.MaxPost);
+        Assert.Contains("\n• short", huge);
+        Assert.EndsWith("…and 1 more on the [release page](<https://example.invalid/v0.9.58>)", huge);
+    }
+
+    [Fact]
     public void ProfileNewsNamesNewGamesAndTables()
     {
         var before = new Dictionary<string, List<string>> { ["fx"] = new() { "A1", "B2" } };

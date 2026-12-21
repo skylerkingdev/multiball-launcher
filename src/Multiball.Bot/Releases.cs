@@ -106,9 +106,14 @@ public static class Releases
         return (due, due.Count > 0 ? due[^1].Version : mark);
     }
 
+    /// <summary>Discord takes at most 2000 characters in one message.</summary>
+    public const int MaxPost = 2000;
+
     /// <summary>
     /// One short post for the releases due (several in a row are one post, under the newest): the version and when,
-    /// what changed (one change in the line, more as at most 5 bullets), that cabinets update themselves, and a link.
+    /// what changed (one change in the line, more as a bullet each), that cabinets update themselves, and a link.
+    /// Every change is shown. Only when they do not fit in one Discord message does the list stop early, with the
+    /// number left out and a link to the release page.
     /// </summary>
     public static JsonObject Announcement(IReadOnlyList<Release> due)
     {
@@ -121,8 +126,15 @@ public static class Releases
         sb.Append($"Cabinets update themselves while the wheel sits idle: nothing to do. [Details](<{r.Url}>)");
         if (changes.Count > 1)
         {
-            foreach (var n in changes.Take(5)) sb.Append($"\n• {n}");
-            if (changes.Count > 5) sb.Append($"\n• …and {changes.Count - 5} more");
+            string Rest(int left) => $"\n• …and {left} more on the [release page](<{r.Url}>)";
+            for (int i = 0; i < changes.Count; i++)
+            {
+                string line = $"\n• {changes[i]}";
+                int left = changes.Count - i - 1;
+                // It must fit, and so must the line that says what is left out if a later one does not.
+                if (sb.Length + line.Length + (left > 0 ? Rest(left).Length : 0) > MaxPost) { sb.Append(Rest(left + 1)); break; }
+                sb.Append(line);
+            }
         }
         return new JsonObject
         {
