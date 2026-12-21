@@ -296,7 +296,7 @@ public class CollectionTests
         lib.CaptureFolder = System.IO.Path.Combine(t.Path, "captures");
         Assert.Empty(lib.CaptureNeeded(game)); // capturing is off until the user turns it on for the list
         lib.Data.Lists[0].Capture = true;
-        Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+        Assert.Equal(new[] { "Playfield", "Backglass", "ScoreDisplay" }, lib.CaptureNeeded(game));
         Assert.Null(lib.FindCapture(game, MediaTypes.Playfield));
 
         var cap = lib.CapturePath(game, MediaTypes.Playfield)!;
@@ -304,12 +304,12 @@ public class CollectionTests
         File.WriteAllText(cap, "png");
         lib.ClearMediaCache();
         Assert.Equal(cap, lib.FindCapture(game, MediaTypes.Playfield));
-        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game));
+        Assert.Equal(new[] { "Backglass", "ScoreDisplay" }, lib.CaptureNeeded(game));
         // A picture run: retake asks for every screen; anyList works where the list has capture off.
-        Assert.Equal(new[] { "Playfield", "Backglass", "Dmd" }, lib.CaptureNeeded(game, retake: true));
+        Assert.Equal(new[] { "Playfield", "Backglass", "ScoreDisplay" }, lib.CaptureNeeded(game, retake: true));
         lib.Data.Lists[0].Capture = false;
         Assert.Empty(lib.CaptureNeeded(game));
-        Assert.Equal(new[] { "Backglass", "Dmd" }, lib.CaptureNeeded(game, anyList: true));
+        Assert.Equal(new[] { "Backglass", "ScoreDisplay" }, lib.CaptureNeeded(game, anyList: true));
         lib.Data.Lists[0].Capture = true;
 
         game.NoCapture = true; // the game's switch hides its captures too

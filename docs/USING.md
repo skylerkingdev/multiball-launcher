@@ -49,7 +49,7 @@ or another table to move to it. Scroll to move, right-click to go back, hold rig
 
 ## Screens
 
-In cabinet mode the biggest screen is the playfield, the next the backglass, then the DMD. Multiball Launcher
+In cabinet mode the biggest screen is the playfield, the next the backglass, then the score display. Multiball Launcher
 remembers each screen by its monitor, so the roles stay put when Windows renumbers or moves them. To change them,
 open System → Settings → **Screens** (or Cabinet → Screens in the companion):
 
@@ -164,7 +164,7 @@ You can also copy tables into a game's tables folder yourself, while Multiball L
 
 ## Pictures
 
-Multiball Launcher can take pictures of each table's playfield, backglass and DMD while it is played, and shows them
+Multiball Launcher can take pictures of each table's playfield, backglass and score display while it is played, and shows them
 on the wheel. Turn this on per game in the companion's Games tab.
 
 To take them yourself, press the **Take pictures** key during a game, at a moment the table looks right. It is the
@@ -183,7 +183,7 @@ Game profiles (new Pinball FX tables, for example) update the same way.
 
 ## Cabinet and desktop mode
 
-The Start menu has a shortcut for each. Cabinet mode fills the playfield, backglass and DMD screens and can start with
+The Start menu has a shortcut for each. Cabinet mode fills the playfield, backglass and score display screens and can start with
 Windows. Desktop mode is a window. Both can restart or shut down the PC from the Power menu.
 
 ## Where things are kept

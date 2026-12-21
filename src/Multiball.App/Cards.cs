@@ -74,12 +74,12 @@ static class Cards
     }
 
     /// <summary>A card for a whole screen: title, a details line, and a small footer (the list).</summary>
-    public static SKBitmap Screen(int w, int h, string title, string? details, string? footer, bool dmd, SKColor? kind = null)
+    public static SKBitmap Screen(int w, int h, string title, string? details, string? footer, bool scoreDisplay, SKColor? kind = null)
     {
         var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         using var c = new SKCanvas(bmp);
-        var accent = kind ?? Hue(title, dmd ? 100 : 55, dmd ? 55 : 45);
-        if (dmd)
+        var accent = kind ?? Hue(title, scoreDisplay ? 100 : 55, scoreDisplay ? 55 : 45);
+        if (scoreDisplay)
         {
             c.Clear(new SKColor(8, 4, 0));
             using var dots = new SKPaint { Color = new SKColor(40, 20, 0), IsAntialias = true };
@@ -100,12 +100,12 @@ static class Cards
             c.DrawLine(w * 0.12f, h * 0.62f, w * 0.88f, h * 0.62f, line);
         }
         float margin = Math.Min(w, h) * 0.08f;
-        var titleColor = dmd ? accent : SKColors.White;
-        float titleBottom = DrawWrapped(c, title, Bold, titleColor, margin, h * (dmd ? 0.12f : 0.22f), w - 2 * margin, h * (dmd ? 0.56f : 0.38f), 3, center: true);
+        var titleColor = scoreDisplay ? accent : SKColors.White;
+        float titleBottom = DrawWrapped(c, title, Bold, titleColor, margin, h * (scoreDisplay ? 0.12f : 0.22f), w - 2 * margin, h * (scoreDisplay ? 0.56f : 0.38f), 3, center: true);
         if (!string.IsNullOrEmpty(details))
-            DrawWrapped(c, details, Regular, dmd ? accent.WithAlpha(210) : new SKColor(215, 215, 220), margin, Math.Max(titleBottom, h * 0.66f) + h * 0.01f,
+            DrawWrapped(c, details, Regular, scoreDisplay ? accent.WithAlpha(210) : new SKColor(215, 215, 220), margin, Math.Max(titleBottom, h * 0.66f) + h * 0.01f,
                 w - 2 * margin, h * 0.12f, 1, center: true);
-        if (!string.IsNullOrEmpty(footer) && !dmd)
+        if (!string.IsNullOrEmpty(footer) && !scoreDisplay)
             DrawWrapped(c, footer, Regular, new SKColor(150, 150, 160), margin, h * 0.86f, w - 2 * margin, h * 0.06f, 1, center: true);
         return bmp;
     }

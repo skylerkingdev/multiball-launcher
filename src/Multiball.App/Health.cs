@@ -146,9 +146,9 @@ static class ScreenCheck
         bool recorded = false;
         if (settings.Screens.Count == 0)
         {
-            // First start: the biggest screen is the playfield, then the backglass, then the DMD.
+            // First start: the biggest screen is the playfield, then the backglass, then the score display.
             var ordered = current.OrderByDescending(d => (long)d.Width * d.Height).ToList();
-            var roles = new[] { Role.Playfield, Role.Backglass, Role.Dmd };
+            var roles = new[] { Role.Playfield, Role.Backglass, Role.ScoreDisplay };
             for (int i = 0; i < ordered.Count && i < roles.Length; i++)
             {
                 var d = ordered[i];
@@ -157,7 +157,7 @@ static class ScreenCheck
                     Role = roles[i].ToString(), Name = d.FriendlyName, DevicePath = d.DevicePath, Edid = d.Edid,
                     X = d.X, Y = d.Y, Width = d.Width, Height = d.Height, RefreshHz = d.RefreshHz, Rotation = d.Rotation,
                 });
-                Log.Info($"recorded {roles[i]} screen: {d}");
+                Log.Info($"recorded {roles[i].Text()} screen: {d}");
             }
             // A playfield already turned to portrait in Windows needs no turning of ours; a landscape one lying in
             // the cabinet is turned 270 degrees (the usual way). Either can be changed in Screens.
@@ -177,12 +177,12 @@ static class ScreenCheck
                       ?? (current.Count(d => d.Edid == rec.Edid) == 1 ? current.First(d => d.Edid == rec.Edid) : null);
             if (cur == null)
             {
-                items.Add(new("Screens", HealthStatus.NeedsUser, $"{role} screen {rec.Name} is not connected or is turned off"));
+                items.Add(new("Screens", HealthStatus.NeedsUser, $"{role.Text()} screen {rec.Name} is not connected or is turned off"));
                 continue;
             }
             bound[role] = cur;
             if (Differs(rec, cur)) drifted.Add((rec, cur));
-            else items.Add(new("Screens", HealthStatus.Ok, $"{role}: {cur}"));
+            else items.Add(new("Screens", HealthStatus.Ok, $"{role.Text()}: {cur}"));
         }
 
         if (drifted.Count > 0)
@@ -193,14 +193,14 @@ static class ScreenCheck
                 var want = $"{rec.Width}x{rec.Height} @ {rec.RefreshHz:0.##} Hz at {rec.X},{rec.Y} rotated {rec.Rotation}";
                 if (!repair || !settings.RestoreScreens)
                 {
-                    items.Add(new("Screens", HealthStatus.NeedsUser, $"{rec.Role} {rec.Name} is {was}, recorded {want}"));
+                    items.Add(new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was}, recorded {want}"));
                     continue;
                 }
                 var error = Displays.Apply(cur.GdiName, rec.X, rec.Y, rec.Width, rec.Height, rec.RefreshHz, rec.Rotation);
-                Log.Warn($"{rec.Role} {rec.Name} was {was}; putting back {want}: {error ?? "done"}");
+                Log.Warn($"{MediaTypes.Text(rec.Role)} {rec.Name} was {was}; putting back {want}: {error ?? "done"}");
                 items.Add(error == null
-                    ? new("Screens", HealthStatus.Repaired, $"{rec.Role} {rec.Name} was {was}, set back to {want}")
-                    : new("Screens", HealthStatus.NeedsUser, $"{rec.Role} {rec.Name} is {was} and could not be set back: {error}"));
+                    ? new("Screens", HealthStatus.Repaired, $"{MediaTypes.Text(rec.Role)} {rec.Name} was {was}, set back to {want}")
+                    : new("Screens", HealthStatus.NeedsUser, $"{MediaTypes.Text(rec.Role)} {rec.Name} is {was} and could not be set back: {error}"));
             }
             if (repair && settings.RestoreScreens)
             {

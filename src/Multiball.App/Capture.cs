@@ -41,7 +41,7 @@ sealed class CaptureJob
         Done = _targets.Count == 0;
     }
 
-    static string TypeOf(Role r) => r switch { Role.Playfield => MediaTypes.Playfield, Role.Backglass => MediaTypes.Backglass, _ => MediaTypes.Dmd };
+    static string TypeOf(Role r) => r switch { Role.Playfield => MediaTypes.Playfield, Role.Backglass => MediaTypes.Backglass, _ => MediaTypes.ScoreDisplay };
 
     /// <summary>The game window is up: start the clock.</summary>
     public void Start()
@@ -82,14 +82,14 @@ sealed class CaptureJob
             if (owner == null || owner < _launchedAt) continue;
             var px = _platform.CaptureScreen(b.x, b.y, b.w, b.h);
             if (px == null) continue;
-            double score = Score(px, needColor: type != MediaTypes.Dmd);
+            double score = Score(px, needColor: type != MediaTypes.ScoreDisplay);
             if (score <= 0)
             {
                 var (mean, sd, color) = Stats(px);
                 // A dark, muted table (Dark Chaos: color ~29) never reaches the color bar; loading screens stay under ~23.
                 // Kept as a fallback, used only if no frame of this screen passes.
-                bool fallback = type != MediaTypes.Dmd && mean >= 14 && sd >= 10 && color >= 25;
-                Log.Info($"capture {_game.Name} {type} at {_times[_next]} s: {(fallback ? "kept as a fallback" : "not used")} (brightness {mean:0}, detail {sd:0}, color {color:0})");
+                bool fallback = type != MediaTypes.ScoreDisplay && mean >= 14 && sd >= 10 && color >= 25;
+                Log.Info($"capture {_game.Name} {MediaTypes.Text(type)} at {_times[_next]} s: {(fallback ? "kept as a fallback" : "not used")} (brightness {mean:0}, detail {sd:0}, color {color:0})");
                 double fs = sd + mean * 0.2 + color * 0.5;
                 if (fallback && (!_fallback.TryGetValue(type, out var f) || fs >= f.Score)) _fallback[type] = (fs, px);
             }
@@ -107,7 +107,7 @@ sealed class CaptureJob
         if (Done) return _saving;
         Done = true;
         foreach (var (type, f) in _fallback)
-            if (!_best.ContainsKey(type)) { _best[type] = f; Log.Info($"capture {_game.Name}: {type} uses a darker frame (none passed the usual check)"); }
+            if (!_best.ContainsKey(type)) { _best[type] = f; Log.Info($"capture {_game.Name}: {MediaTypes.Text(type)} uses a darker frame (none passed the usual check)"); }
         var work = _targets.Where(t => _best.ContainsKey(t.Type)).Select(t => (t.Type, t.Screen.Bounds.w, t.Screen.Bounds.h, t.Screen.Rotation, t.Path, _best[t.Type].Pixels)).ToList();
         var missed = _targets.Where(t => !_best.ContainsKey(t.Type)).Select(t => t.Type).ToList();
         if (missed.Count > 0) Log.Info($"capture {_game.Name}: no usable frame for {string.Join(", ", missed)} (black, flat or not reached)");
@@ -121,9 +121,9 @@ sealed class CaptureJob
                 try
                 {
                     Save(pixels, w, h, rotation, path);
-                    Log.Info($"captured {type} still for {name}");
+                    Log.Info($"captured {MediaTypes.Text(type)} still for {name}");
                 }
-                catch (Exception e) { Log.Warn($"capture {name} {type} failed: {e.Message}"); }
+                catch (Exception e) { Log.Warn($"capture {name} {MediaTypes.Text(type)} failed: {e.Message}"); }
             }
             CapturesSaved = true;
         });
@@ -157,7 +157,7 @@ sealed class CaptureJob
             var px = platform.CaptureScreen(b.x, b.y, b.w, b.h);
             if (px == null) continue;
             var (mean, sd, _) = Stats(px);
-            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {type}: black or flat, not kept"); blank.Add(type); continue; }
+            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {MediaTypes.Text(type)}: black or flat, not kept"); blank.Add(type); continue; }
             work.Add((type, b.w, b.h, s.Rotation, path, px));
         }
         Log.Info($"capture key for {game.Name}: {(work.Count == 0 ? "nothing usable" : string.Join(", ", work.Select(w => w.Type)))}");
@@ -168,8 +168,8 @@ sealed class CaptureJob
         {
             foreach (var (type, w, h, rotation, path, pixels) in work)
             {
-                try { Save(pixels, w, h, rotation, path); Log.Info($"captured {type} still for {name} (capture key)"); }
-                catch (Exception e) { Log.Warn($"capture {name} {type} failed: {e.Message}"); }
+                try { Save(pixels, w, h, rotation, path); Log.Info($"captured {MediaTypes.Text(type)} still for {name} (capture key)"); }
+                catch (Exception e) { Log.Warn($"capture {name} {MediaTypes.Text(type)} failed: {e.Message}"); }
             }
             CapturesSaved = true;
         });
@@ -181,11 +181,11 @@ sealed class CaptureJob
 
     // Sampled pixels: frames that are almost black, almost flat or almost grey score 0 (black exclusive full screen, and
     // loading screens, which are grey: VPX's "Preparing" screen); otherwise more detail, color and brightness score higher.
-    // Color is the Hasler–Süsstrunk measure: about 0 for grey, ~23 for the loading screen (its logo), 50+ for a playfield, backglass or DMD.
+    // Color is the Hasler–Süsstrunk measure: about 0 for grey, ~23 for the loading screen (its logo), 50+ for a playfield, backglass or score display.
     internal static double Score(byte[] bgra, bool needColor)
     {
         var (mean, sd, color) = Stats(bgra);
-        if (mean < 14 || sd < 10 || (needColor && color < 35)) return 0; // DMDs may be plain grey or white
+        if (mean < 14 || sd < 10 || (needColor && color < 35)) return 0; // score displays may be plain grey or white
         return sd + mean * 0.2 + color * 0.5;
     }
 

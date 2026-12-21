@@ -81,7 +81,7 @@ public interface ICompanionBackend
     Task<string?> RemoveControl(string button, string input);
     Task<string?> ResetControls();
 
-    // Screens: which monitor is the playfield, backglass and DMD (cabinet mode).
+    // Screens: which monitor is the playfield, backglass and score display (cabinet mode).
     Task<ScreensDto> Screens();
     /// <summary>Gives a role a monitor (device path), or none (null); restarts Multiball Launcher.</summary>
     Task<string?> SetScreen(string role, string? devicePath);

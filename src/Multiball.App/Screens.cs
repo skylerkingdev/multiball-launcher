@@ -13,7 +13,14 @@ unsafe sealed class Tex
     public long Bytes => (long)W * H * 4;
 }
 
-enum Role { Playfield, Backglass, Dmd }
+/// <summary>The third screen shows a table's score display: a dot-matrix display on many tables, reels or digits on others.</summary>
+enum Role { Playfield, Backglass, ScoreDisplay }
+
+static class RoleText
+{
+    /// <summary>A screen's role as it is written for people: "Playfield", "Backglass", "Score display".</summary>
+    public static string Text(this Role r) => r == Role.ScoreDisplay ? "Score display" : r.ToString();
+}
 
 unsafe sealed class Screen
 {

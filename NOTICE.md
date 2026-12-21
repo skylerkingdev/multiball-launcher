@@ -21,7 +21,7 @@ Drawing and input:
 
 - SkiaSharp 4.159.0 and SkiaSharp.NativeAssets.Win32 4.159.0 - MIT License - Copyright (c) 2015-2016 Xamarin, Inc.,
   Copyright (c) 2017-2018 Microsoft Corporation - https://github.com/mono/SkiaSharp - draws the wheel, the
-  backglass and the DMD. `libSkiaSharp.dll` contains Skia and the libraries Skia uses (FreeType, libpng,
+  backglass and the score display. `libSkiaSharp.dll` contains Skia and the libraries Skia uses (FreeType, libpng,
   libjpeg-turbo, libwebp, zlib, expat and others); their notices are SkiaSharp's own notice file, which follows in
   `THIRD-PARTY-NOTICES.txt`.
 - ppy.SDL3-CS 2026.1002.1 - MIT License - Copyright (c) 2024 ppy Pty Ltd - https://github.com/ppy/SDL3-CS -

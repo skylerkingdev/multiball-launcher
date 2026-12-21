@@ -372,9 +372,9 @@ function openGame(g) {
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
     <h3>Pictures</h3>
-    <div class="pics">${['Playfield', 'Backglass', 'Dmd'].map(t => `
+    <div class="pics">${['Playfield', 'Backglass', 'ScoreDisplay'].map(t => `
       <div class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
-        <span>${t === 'Dmd' ? 'DMD' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Reset</button></div>`).join('')}</div>
+        <span>${t === 'ScoreDisplay' ? 'Score display' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Reset</button></div>`).join('')}</div>
     <p class="muted small">${autoCapture(g)
       ? 'Taken from the table when it is played, or with the capture key during play. Reset removes one; a new one is taken next play.'
       : 'Taken with the capture key during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
@@ -766,7 +766,7 @@ const actions = {
     () => attempt(() => api('POST', '/api/controls/reset'), 'Controls are back to the original ones')),
   rememberScreens: () => attempt(() => api('POST', '/api/screens/remember'), 'Remembered: these resolutions and refresh rates are kept'),
   identifyScreens: () => attempt(() => api('POST', '/api/screens/identify'), 'Each screen shows its name for a few seconds'),
-  findScreens: () => confirmDialog('Find the screens again?', 'The biggest screen becomes the playfield, then the backglass, then the DMD. Multiball Launcher restarts.', 'Find them again',
+  findScreens: () => confirmDialog('Find the screens again?', 'The biggest screen becomes the playfield, then the backglass, then the score display. Multiball Launcher restarts.', 'Find them again',
     () => attempt(() => api('POST', '/api/screens/find'), 'Restarting with the screens found again')),
   pictureStop: () => attempt(() => api('POST', '/api/pictures/stop'), 'Stopping after this table'),
   restartMultiball: () => confirmDialog('Restart Multiball Launcher?', 'The wheel goes away for a few seconds. A running game is closed first.', 'Restart Multiball Launcher',
@@ -1155,7 +1155,7 @@ function screensHtml() {
   if (!c) { load('screens').then(render).catch(() => {}); return '<p class="muted">Loading…</p>'; }
   const idle = S.status.state === 'wheel';
   const label = d => `${esc(d.name)} · ${d.width}×${d.height}`;
-  return `<p class="muted small">Which screen shows what. Changing one restarts Multiball Launcher. <b>Show which is which</b> puts each screen's name on it.</p>
+  return `<p class="muted small">Which screen shows what. Changing one restarts Multiball Launcher. <b>Show which is which</b> puts each screen's name on it. The score display is the DMD screen on many cabinets.</p>
     ${c.roles.map(r => `<label class="field"><span>${esc(r.name)}${r.devicePath && !r.connected ? ` <span class="tag bad">${esc(r.monitorName || 'its screen')} is not connected</span>` : ''}</span>
       <select data-screen="${esc(r.id)}" ${idle ? '' : 'disabled'}>
         ${r.id === 'Playfield' ? '' : `<option value="" ${r.devicePath ? '' : 'selected'}>None</option>`}

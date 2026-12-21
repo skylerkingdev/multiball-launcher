@@ -532,7 +532,7 @@ unsafe static partial class Program
         {
             var g = _lib.GetGame(id);
             if (g == null) return "No such game.";
-            if (ScreenType(type) is not { } t) return "The picture is Playfield, Backglass or Dmd.";
+            if (ScreenType(type) is not { } t) return "The picture is Playfield, Backglass or ScoreDisplay.";
             if (_lib.DeleteCapture(g, t)) Log.Info($"companion: {t} capture of {g.Name} reset");
             Refresh();
             return null;

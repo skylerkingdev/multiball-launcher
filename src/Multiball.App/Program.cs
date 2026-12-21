@@ -254,7 +254,7 @@ unsafe static partial class Program
 
         SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Log.Error("SDL_Init: " + SDL_GetError()); return ExitCodes.Setup; }
-        // First start: desktop mode (a window) unless the PC has three screens (playfield, backglass, DMD). Two screens
+        // First start: desktop mode (a window) unless the PC has three screens (playfield, backglass, score display). Two screens
         // are as often a desk as a cabinet, and a window on a cabinet does no harm where taking over a desk's monitors
         // does: a two-screen cabinet uses the cabinet shortcut (or System > Mode).
         // An install from before ModeChosen existed keeps the mode it runs in (a cabinet waking a screen late at boot
@@ -431,7 +431,7 @@ unsafe static partial class Program
         // Roles come from the recorded monitors (by identity); a missing playfield monitor falls back to the biggest
         // screen left, so the wheel keeps working on what is there.
         var used = new HashSet<int>();
-        foreach (var role in new[] { Role.Playfield, Role.Backglass, Role.Dmd })
+        foreach (var role in new[] { Role.Playfield, Role.Backglass, Role.ScoreDisplay })
         {
             int idx = -1;
             if (_bound.TryGetValue(role, out var info))
@@ -442,10 +442,10 @@ unsafe static partial class Program
             }
             if (idx < 0 && role == Role.Playfield)
                 idx = displays.Select((d, i) => (d, i)).Where(x => !used.Contains(x.i)).OrderByDescending(x => (long)x.d.r.w * x.d.r.h).Select(x => x.i).DefaultIfEmpty(-1).First();
-            if (idx < 0) { Log.Warn($"no screen for the {role}"); continue; }
+            if (idx < 0) { Log.Warn($"no screen for the {role.Text().ToLowerInvariant()}"); continue; }
             used.Add(idx);
             var s = Screen.Create(role, displays[idx].r, displays[idx].name, role == Role.Playfield ? _settings.PlayfieldRotation : 0, false);
-            Log.Info($"{role} on {displays[idx].name} ({s.OutW}x{s.OutH})");
+            Log.Info($"{role.Text()} on {displays[idx].name} ({s.OutW}x{s.OutH})");
             _screens.Add(s);
         }
         // Which recorded screens were off at the start (WatchScreens restarts when one turns on) and which are on now.
@@ -1114,11 +1114,11 @@ unsafe static partial class Program
     static (string Game, List<string> Kept, List<string> Blank)? _captureKeyNote;
     static int _captureKeyPresses;
 
-    /// <summary>"X-Men: pictures taken (playfield, backglass, DMD)", or why nothing was kept.</summary>
+    /// <summary>"X-Men: pictures taken (playfield, backglass, score display)", or why nothing was kept.</summary>
     static (string Text, bool Error)? CaptureKeyToast()
     {
         if (_captureKeyNote is not { } n) return null;
-        static string Names(IEnumerable<string> types) => string.Join(", ", types.Select(t => t == "Dmd" ? "DMD" : t.ToLowerInvariant()));
+        static string Names(IEnumerable<string> types) => string.Join(", ", types.Select(t => MediaTypes.Text(t).ToLowerInvariant()));
         if (n.Kept.Count == 0)
             return ($"{n.Game}: no pictures taken{(n.Blank.Count > 0 ? $" ({Names(n.Blank)} showed black)" : "")}", true);
         var text = $"{n.Game}: pictures taken ({Names(n.Kept)})";

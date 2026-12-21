@@ -132,8 +132,11 @@ public sealed class PlacementRule
 /// <summary>Captured still types, one per screen role.</summary>
 public static class MediaTypes
 {
-    public const string Playfield = "Playfield", Backglass = "Backglass", Dmd = "Dmd";
-    public static readonly string[] Screens = { Playfield, Backglass, Dmd };
+    public const string Playfield = "Playfield", Backglass = "Backglass", ScoreDisplay = "ScoreDisplay";
+    public static readonly string[] Screens = { Playfield, Backglass, ScoreDisplay };
+
+    /// <summary>A screen or picture type as it is written for people ("Score display").</summary>
+    public static string Text(string type) => type.Equals(ScoreDisplay, StringComparison.OrdinalIgnoreCase) ? "Score display" : type;
 }
 
 public sealed class Game

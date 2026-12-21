@@ -51,7 +51,7 @@ static partial class Program
         if (type == MediaTypes.Playfield)
             return _images.Make(s, $"backdrop|{color}|{w}x{h}", () => Cards.Backdrop(w, h, color));
         return _images.Make(s, $"card|{type}|{g.Id}|{w}x{h}|{g.Name}", () =>
-            Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.Dmd, color));
+            Cards.Screen(w, h, g.Name, Details(g), _lib.GetList(g.List)?.Name, type == MediaTypes.ScoreDisplay, color));
     }
 
     /// <summary>One line of text in a box: native size, shrunk to fit; align 0 = left, 0.5 = center, 1 = right.</summary>
@@ -283,7 +283,7 @@ static partial class Program
 
     static void DrawSide(Screen s)
     {
-        string type = s.Role == Role.Backglass ? MediaTypes.Backglass : MediaTypes.Dmd;
+        string type = s.Role == Role.Backglass ? MediaTypes.Backglass : MediaTypes.ScoreDisplay;
         Game? game = _view switch { View.Attract => _attractGame, View.Collections or View.Kinds => null, _ => Current };
         Tex? t;
         if (game != null) t = MediaOrCard(s, game, type, s.CanvasW, s.CanvasH);
@@ -293,7 +293,7 @@ static partial class Program
             var c = _collections[Math.Clamp(_colSel, 0, _collections.Count - 1)];
             int count = _lib.GamesIn(c).Count;
             int cw = s.CanvasW, ch = s.CanvasH;
-            t = _images.Make(s, $"colcard|{type}|{c.Id}|{count}", () => Cards.Screen(cw, ch, c.Name, $"{count} games", null, type == MediaTypes.Dmd));
+            t = _images.Make(s, $"colcard|{type}|{c.Id}|{count}", () => Cards.Screen(cw, ch, c.Name, $"{count} games", null, type == MediaTypes.ScoreDisplay));
         }
         if (t != null) s.Draw(t, 0, 0, s.CanvasW, s.CanvasH);
     }

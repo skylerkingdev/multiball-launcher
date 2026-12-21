@@ -7,9 +7,9 @@ PC.
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
 
-![The three screens of a cabinet: the wheel over the selected table's playfield picture, and that table's backglass and DMD pictures](docs/images/cabinet.jpg)
+![The three screens of a cabinet: the wheel over the selected table's playfield picture, and that table's backglass and score display pictures](docs/images/cabinet.jpg)
 
-*A cabinet's three screens: the wheel on the playfield, the selected table's backglass and DMD on the other two.
+*A cabinet's three screens: the wheel on the playfield, the selected table's backglass and score display on the other two.
 Shown: Attack from Mars (Bally, 1995) in Visual Pinball X.*
 
 ## Why
@@ -20,7 +20,7 @@ reliably.
 
 - **Fast.** The wheel is up seconds after Windows signs in, and the game starts the moment you pick a table.
 - **Out of the way.** While you play, it frees its graphics memory and sleeps. Games in exclusive full screen get
-  their screens to themselves; when the game closes, the wheel, backglass and DMD come back where they were.
+  their screens to themselves; when the game closes, the wheel, backglass and score display come back where they were.
 - **Cabinet controls.** Flippers, magna saves, Start and Exit run everything, from a keyboard encoder or a gamepad.
   Restart or shut down the cabinet from the wheel.
 - **Any game.** Visual Pinball X, Pinball FX, Pinball FX Classic and Pinball FX Midnight are built in. Anything else
@@ -32,7 +32,7 @@ reliably.
 - **File transfer built in.** Send a table, its ROM and backglass, or a zip of all of them, from your phone or
   computer. Each file goes where its game expects it; updating a table keeps its plays and playlists, and replaced
   files go to an archive you can restore from.
-- **Pictures taken for you.** It takes each table's playfield, backglass and DMD pictures while you play.
+- **Pictures taken for you.** It takes each table's playfield, backglass and score display pictures while you play.
 - **Looks after itself.** It updates while the wheel is idle and goes back if an update fails, puts the screens back
   when Windows moves them, and restarts after a crash. Anything it cannot fix is listed under Problems.
 
@@ -46,7 +46,7 @@ reliably.
    Security → App & browser control → Smart App Control settings**). On some versions of Windows 11 it cannot be
    turned back on without reinstalling Windows, so decide before you switch it off.
 2. Open **Multiball Launcher (cabinet)** or **Multiball Launcher (desktop)** from the Start menu. Cabinet fills the
-   playfield, backglass and DMD screens and can start with Windows; desktop is a window.
+   playfield, backglass and score display screens and can start with Windows; desktop is a window.
 3. The wheel shows an address. Open it on a phone or computer on the same network (in desktop mode, click it), pair
    with the code from **System → Pair a phone or computer**, and add your games.
 
