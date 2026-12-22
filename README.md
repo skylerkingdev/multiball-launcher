@@ -1,9 +1,9 @@
 # Multiball Launcher
 
-A frontend for virtual pinball games.
+A virtual pinball frontend for Windows. It starts Visual Pinball X (VPX), Pinball FX and any other game, on a cabinet
+or a desktop PC.
 
-Pick a table and play. Quit the game and you are back on the wheel. Made for cabinets, and just as easy on a desktop
-PC.
+Pick a table and play. Quit the game and you are back on the wheel.
 
 ### [Download Multiball Launcher for Windows](https://github.com/skylerkingdev/multiball-launcher/releases/latest/download/MultiballLauncherSetup.exe)
 
@@ -64,6 +64,9 @@ To uninstall, use **Settings → Apps** in Windows. Your tables, pictures and se
 Hold Exit for a second to close a game. Change any button in System → Settings → Controls, or in the companion.
 
 More: [Using Multiball Launcher](docs/USING.md).
+
+Want high-score competitions with friends on Discord? See [PinBot](https://github.com/skylerkingdev/PinBot), a separate
+project. Neither one needs the other.
 
 ## Requirements
 
