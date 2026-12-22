@@ -21,7 +21,7 @@ static partial class Program
                 () => SetExitTap(!_settings.ExitTapClosesGames)),
             new(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
                 () => SetPadExitInGames(!_settings.PadExitInGames)),
-            new(() => $"Take pictures during a game:  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey),
+            new(() => $"Take pictures during a game:  hold {KeyNames.Name(_settings.CaptureVirtualKey)} 3 s", StartLearningCaptureKey),
             new("Back", null),
         });
         m.LiveLines = () =>
@@ -93,8 +93,8 @@ static partial class Program
         var m = new Menu("Press the Take pictures key", Array.Empty<MenuItem>());
         m.LiveLines = () => new[]
         {
-            "Press the key that takes a table's pictures during a game.",
-            "Pick one the game does not use. Esc cancels.",
+            "Press the button that takes a table's pictures when held 3 s in a game.",
+            "The coin button works well; Start does not (holding it restarts many games). Esc cancels.",
             $"Waiting {Math.Max(0, Math.Ceiling(_learnUntil - Now)):0} s (nothing changes if you wait)",
         };
         _menus.Add(m);
@@ -117,7 +117,7 @@ static partial class Program
         if (_menus.Count > 0 && _menus[^1].Items.Count == 0) _menus.RemoveAt(_menus.Count - 1);
         if (pressed == 0 || pressed == 0x1B) Toast("Nothing changed", error: false);
         else if (SetCaptureKey(pressed) is { } why) Toast(why, error: true);
-        else Toast($"{KeyNames.Name(pressed)} now takes a table's pictures during a game", error: false);
+        else Toast($"{KeyNames.Name(pressed)} held 3 s in a game now takes the table's pictures", error: false);
         Changed("controls");
     }
 

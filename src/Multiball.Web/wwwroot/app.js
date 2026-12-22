@@ -376,8 +376,8 @@ function openGame(g) {
       <div class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
         <span>${t === 'ScoreDisplay' ? 'Score display' : t}</span><button class="btn small" value="retake:${t}" formnovalidate>Reset</button></div>`).join('')}</div>
     <p class="muted small">${autoCapture(g)
-      ? 'Taken from the table when it is played, or with the capture key during play. Reset removes one; a new one is taken next play.'
-      : 'Taken with the capture key during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
+      ? 'Taken from the table when it is played, or by holding the Take pictures button during play. Reset removes one; a new one is taken next play.'
+      : 'Taken by holding the Take pictures button during play (automatic pictures are off for this table or its game). Reset removes one; the table shows its plain look until you take a new one.'}</p>
     ${g.autoHidden ? `<p class="tag bad">Hidden after failing: see Problems</p>` : ''}
     ${playlists.length ? `<h3>Playlists</h3><div class="card">${playlists.map(p => `
       <label class="switch"><span>${esc(p.name)}${p.readOnly ? ` <span class="muted small">(${p.source === 'profile' ? 'comes with the game' : 'from a file in the tables folder'})</span>` : ''}</span><input type="checkbox" name="pl" value="${esc(p.id)}" ${p.games.includes(g.id) ? 'checked' : ''} ${p.readOnly ? 'disabled' : ''}></label>`).join('')}</div>` : ''}
@@ -399,7 +399,7 @@ function openGame(g) {
       if (how === 'remove') { removeGame(g); return false; }
       if (how.startsWith('retake:')) {
         const type = how.slice(7);
-        if (await attempt(() => api('DELETE', `/api/media/${encodeURIComponent(g.id)}/${type}`), autoCapture(g) ? 'Reset; a new one is taken next play' : 'Reset; take a new one with the capture key'))
+        if (await attempt(() => api('DELETE', `/api/media/${encodeURIComponent(g.id)}/${type}`), autoCapture(g) ? 'Reset; a new one is taken next play' : 'Reset; take a new one with the Take pictures button'))
           $('#dialog-body').querySelector(`button[value="retake:${type}"]`).parentElement.querySelector('img').style.visibility = 'hidden';
         return false;
       }
@@ -1174,7 +1174,7 @@ function controlsHtml() {
     <label class="switch" style="margin-top:12px"><span>Gamepad closes games<span class="muted small" style="display:block">Hold ${esc(c.padExitName)} for 1.5 seconds during a game to close it. Off: controllers are not read while a game runs.</span></span>
       <input type="checkbox" id="pad-exit" ${c.padExitInGames ? 'checked' : ''}></label>
     <div class="control-row" style="margin-top:12px">
-      <div class="title small">Take pictures during a game<span class="muted small" style="display:block">Takes the table's pictures at that moment. Pick a key the game does not use.</span></div>
+      <div class="title small">Take pictures during a game<span class="muted small" style="display:block">Hold it 3 seconds in a game. The coin button works well; Start does not, as holding it restarts many games.</span></div>
       <div class="chips"><span class="chip">${esc(c.captureKey)}</span>
         <button class="btn small" data-action="learnControl" data-button="Capture" ${idle ? '' : 'disabled'}>${c.learning === 'Capture' ? 'Press it on the cabinet…' : 'Change'}</button></div>
     </div>

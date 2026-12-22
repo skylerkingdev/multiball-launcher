@@ -40,6 +40,8 @@ Other:
 
 - QRCoder 1.9.0 - MIT License - Copyright (c) 2013-2025 Raffael Herrmann, Copyright (c) 2024-2025 Shane Krueger -
   https://github.com/Shane32/QRCoder - the QR code of the companion's address.
+- "Camera Shutter Click" by Kodack - Creative Commons 0 (public domain) - https://freesound.org/s/271010 - the sound
+  when you take pictures.
 
 
 ## The setup program

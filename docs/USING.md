@@ -177,9 +177,10 @@ You can also copy tables into a game's tables folder yourself, while Multiball L
 Multiball Launcher can take pictures of each table's playfield, backglass and score display while it is played, and shows them
 on the wheel. Turn this on per game in the companion's Games tab. Pictures are taken in cabinet mode only.
 
-To take them yourself, press the **Take pictures** key during a game, at a moment the table looks right. It is the
-media *next track* key until you choose your own in Controls (on the cabinet or in the companion). Pick a key the game
-does not use: F12, for example, opens VPX's in-game menu.
+To take them yourself, hold the **Take pictures** button for 3 seconds during a game, at a moment the table looks right.
+You hear a camera shutter when the pictures are taken, or two low tones when the screens had nothing to keep. It is the
+media *next track* key until you choose your own in Controls (on the cabinet or in the companion). The coin button works
+well: a short press is still a coin, and a long one may add a credit. Do not pick Start: holding it restarts many games.
 
 Tables without pictures show a plain card with their name.
 

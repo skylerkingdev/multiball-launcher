@@ -3,6 +3,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="shutter.wav" LogicalName="shutter.wav" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Multiball.Core\Multiball.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

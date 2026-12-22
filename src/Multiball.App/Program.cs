@@ -678,7 +678,7 @@ unsafe static partial class Program
                 bool auto = _lib.GetList(game.List)?.Capture == true && !game.NoCapture;
                 Log.Info($"{game.Name}: media reset from the menu{(auto ? ", taken again next play" : "")}");
                 Toast(auto ? $"{game.Name}: media reset; new pictures are taken next play"
-                           : $"{game.Name}: media reset; press the capture key during play for new pictures", error: false);
+                           : $"{game.Name}: media reset; hold the Take pictures button during play for new ones", error: false);
                 _menus.Clear();
                 Refresh();
             }))));
@@ -1124,7 +1124,9 @@ unsafe static partial class Program
 
     // Exit during a game: held ExitHoldSeconds (or tapped, if set so) it asks the game to close (WM_CLOSE, forced
     // after the recipe's CloseTimeout); held ForceCloseSeconds more, it ends the game at once.
-    static bool _captureKeyWasDown;
+    const double CaptureHoldSeconds = 3;
+    static readonly Stopwatch _captureHeld = new();
+    static bool _captureFired;
     static DateTime _launchedAt;
     // What the capture key did during this play (the last press), told back on the wheel: nothing can be shown over a
     // running game without risking its focus.
@@ -1140,7 +1142,7 @@ unsafe static partial class Program
             return ($"{n.Game}: no pictures taken{(n.Blank.Count > 0 ? $" ({Names(n.Blank)} showed black)" : "")}", true);
         var text = $"{n.Game}: pictures taken ({Names(n.Kept)})";
         if (n.Blank.Count > 0) text += $"; {Names(n.Blank)} showed black, kept the old one";
-        if (_captureKeyPresses > 1) text += $"; last of {_captureKeyPresses} presses";
+        if (_captureKeyPresses > 1) text += $"; last of {_captureKeyPresses} times";
         return (text, false);
     }
 
@@ -1197,17 +1199,21 @@ unsafe static partial class Program
             if (_batch != null) StopBatch("Exit pressed during a table");
         }
         if (!down) { _gameExitHeld.Reset(); _exitFired = false; }
-        // The capture key: this game's pictures, taken now (the user picks a moment with the lights on and no ball in
-        // a strange place). It replaces the game's pictures and any capture still planned for this play.
+        // The capture key, held: this game's pictures, taken now (the user picks a moment with the lights on and no ball
+        // in a strange place). It replaces the game's pictures and any capture still planned for this play. A hold, so
+        // that a button the game has too can do it: a coin button's tap stays a coin.
         bool cap = _settings.CaptureVirtualKey != 0 && _platform.IsKeyDown(_settings.CaptureVirtualKey);
-        if (cap && !_captureKeyWasDown && _hidden && _lastGameId != null && _lib.GetGame(_lastGameId) is { } playing)
+        if (!cap || !_hidden) { _captureHeld.Reset(); _captureFired = false; }
+        else if (!_captureHeld.IsRunning) _captureHeld.Restart();
+        else if (!_captureFired && _captureHeld.Elapsed.TotalSeconds >= CaptureHoldSeconds && _lastGameId != null && _lib.GetGame(_lastGameId) is { } playing)
         {
-            _capture?.Cancel();
+            _captureFired = true;
             var (kept, blank) = CaptureJob.TakeNow(_platform, _lib, playing, _screens, _launchedAt);
+            if (kept.Count > 0) _capture?.Cancel(); // nothing usable now: the planned one still gets its chance
             _captureKeyPresses++;
             _captureKeyNote = (playing.Name, kept, blank);
+            if (kept.Count > 0) Sounds.Shutter(); else Sounds.Nothing();
         }
-        _captureKeyWasDown = cap;
         _gameExitWasDown = down;
         if (active && _exitFired && _gameExitHeld.IsRunning && _gameExitHeld.Elapsed.TotalSeconds > needed + Fixed.ForceCloseSeconds)
         {
