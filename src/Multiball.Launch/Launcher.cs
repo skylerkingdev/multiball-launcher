@@ -28,6 +28,8 @@ public sealed class Launcher
     public LaunchState State { get; private set; } = LaunchState.Idle;
     public LaunchSpec? Current => _spec;
     public IntPtr GameWindow { get; private set; }
+    /// <summary>The running game's process, or 0.</summary>
+    public int GamePid => _watched?.Id ?? 0;
     public double Elapsed => _clock.Elapsed.TotalSeconds;
     /// <summary>Poll interval; tests use a shorter one.</summary>
     public int PollMs { get; set; } = 100;

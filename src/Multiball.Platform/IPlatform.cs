@@ -16,6 +16,11 @@ public interface IPlatform
     /// <summary>Brings our window to the foreground; true if it is now the foreground window.</summary>
     bool TakeForeground(IntPtr window);
     IntPtr ForegroundWindow();
+    /// <summary>The window with which the process covers the whole area, or zero: also while the process is not in front.</summary>
+    IntPtr CoveringWindow(int pid, int x, int y, int w, int h);
+    /// <summary>Shows our window right behind another one, at this place, without taking the foreground.</summary>
+    void ShowBehind(IntPtr window, IntPtr other, int x, int y, int w, int h);
+    void Hide(IntPtr window);
     /// <summary>Physical key state, also while our windows are hidden (virtual-key code on Windows).</summary>
     bool IsKeyDown(int key);
     /// <summary>"0x1234 (name pid)" for logs.</summary>

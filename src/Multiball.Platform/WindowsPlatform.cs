@@ -93,6 +93,39 @@ public sealed class WindowsPlatform : IPlatform
 
     public IntPtr ForegroundWindow() => GetForegroundWindow();
 
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+    const uint SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hWnd, int index);
+    const int SW_HIDE = 0, GWL_EXSTYLE = -20, WS_EX_TOPMOST = 8;
+
+    public IntPtr CoveringWindow(int pid, int x, int y, int w, int h)
+    {
+        var found = IntPtr.Zero;
+        GetWindowThreadProcessId(GetForegroundWindow(), out var front);
+        if (pid == 0 || front != pid) return found;
+        EnumWindows((hwnd, _) =>
+        {
+            GetWindowThreadProcessId(hwnd, out var p);
+            if (p != pid || !IsWindowVisible(hwnd) || !GetWindowRect(hwnd, out var r)) return true;
+            if (r.Left > x || r.Top > y || r.Right < x + w || r.Bottom < y + h) return true;
+            found = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    // Behind an always-on-top window ours would become always-on-top too: the top of the ordinary windows is behind it.
+    public void ShowBehind(IntPtr window, IntPtr other, int x, int y, int w, int h)
+    {
+        bool onTop = (GetWindowLong(other, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        SetWindowPos(window, onTop ? IntPtr.Zero /* HWND_TOP */ : other, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    public void Hide(IntPtr window) => ShowWindow(window, SW_HIDE);
+
     public bool IsKeyDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
     public string Describe(IntPtr window)

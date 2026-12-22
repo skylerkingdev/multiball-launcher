@@ -320,7 +320,7 @@ unsafe static partial class Program
             if (_test != null && _test.Step()) { _exitCode = _test.Passed ? 0 : 2; _quit = true; }
             // A game is running: stay out of its way (below-normal priority, set when hiding), waking only often enough
             // to catch a tap of Exit and the game's end.
-            if (_hidden) { _input.Events.Clear(); SDL_Delay(50); continue; }
+            if (_hidden) { TickStandby(); _input.Events.Clear(); SDL_Delay(50); continue; }
 
             if (CaptureJob.CapturesSaved)
             {
@@ -1021,15 +1021,36 @@ unsafe static partial class Program
     {
         Changed("status");
         OnTestState(state);
-        // Hide once the game shows a window, while the game is taking the foreground: our hidden windows must
-        // never be what Windows returns focus to, and a game switching to exclusive full screen must own its screen.
+        // Hide once the game shows a window, while the game is taking the foreground: while it starts, our windows
+        // must never be what Windows returns focus to, and a game switching to exclusive full screen must own its
+        // screen. Once it has settled, the playfield window waits behind it (TickStandby).
         if (state == LaunchState.Playing && !_hidden)
         {
             Log.Info($"hiding wheel; foreground {_platform.Describe(_platform.ForegroundWindow())}");
             foreach (var s in _screens) s.Hide();
             _hidden = true;
+            _standby.Reset();
             _capture?.Start();
             StayInBackground(true);
+        }
+    }
+
+    static readonly Standby _standby = new();
+
+    /// <summary>The black playfield window behind a settled game, so its end doesn't show the desktop and taskbar.</summary>
+    static void TickStandby()
+    {
+        if (_settings.Desktop || _launcher.State != LaunchState.Playing) return;
+        var s = _screens[0];
+        int pid = _launcher.GamePid;
+        var game = _standby.Behind ? IntPtr.Zero : _platform.CoveringWindow(pid, s.Bounds.x, s.Bounds.y, s.Bounds.w, s.Bounds.h);
+        var step = _standby.Step(Now, game != IntPtr.Zero,
+            _platform.ForegroundWindow() == s.Hwnd, _platform.FindVisibleWindow(pid) != IntPtr.Zero);
+        if (step == StandbyStep.PutBehind) _platform.ShowBehind(s.Hwnd, game, s.Bounds.x, s.Bounds.y, s.Bounds.w, s.Bounds.h);
+        else if (step == StandbyStep.TakeAway)
+        {
+            Log.Info("the wheel came in front of a running game: hidden again");
+            _platform.Hide(s.Hwnd);
         }
     }
 
