@@ -157,7 +157,7 @@ sealed class CaptureJob
             var px = platform.CaptureScreen(b.x, b.y, b.w, b.h);
             if (px == null) continue;
             var (mean, sd, _) = Stats(px);
-            if (mean < 14 || sd < 10) { Log.Info($"capture key {game.Name} {MediaTypes.Text(type)}: black or flat, not kept"); blank.Add(type); continue; }
+            if (sd < 10 || (mean < 14 && type != MediaTypes.ScoreDisplay)) { Log.Info($"capture key {game.Name} {MediaTypes.Text(type)}: black or flat, not kept"); blank.Add(type); continue; }
             work.Add((type, b.w, b.h, s.Rotation, path, px));
         }
         Log.Info($"capture key for {game.Name}: {(work.Count == 0 ? "nothing usable" : string.Join(", ", work.Select(w => w.Type)))}");
@@ -185,7 +185,8 @@ sealed class CaptureJob
     internal static double Score(byte[] bgra, bool needColor)
     {
         var (mean, sd, color) = Stats(bgra);
-        if (mean < 14 || sd < 10 || (needColor && color < 35)) return 0; // score displays may be plain grey or white
+        // score displays may be plain grey or white, and mostly black around their digits (Vector: brightness 10, detail 25)
+        if (sd < 10 || (needColor && (mean < 14 || color < 35))) return 0;
         return sd + mean * 0.2 + color * 0.5;
     }
 
