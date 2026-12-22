@@ -674,13 +674,13 @@ unsafe static partial class Program
         // Captured stills can catch a flipper up or a ball in play: remove them (back to the plain look). Whether new ones
         // come by themselves depends on the game's capture setting, so the note says which.
         if (MediaTypes.Screens.Any(t => _lib.FindCapture(game, t) != null))
-            items.Add(new("Reset media", () => _menus.Add(Menu.Confirm("Remove this table's pictures? It shows its plain look until new ones are taken.", "Yes, reset", () =>
+            items.Add(new("Reset pictures", () => _menus.Add(Menu.Confirm("Remove this table's pictures? It shows its plain look until new ones are taken.", "Yes, reset", () =>
             {
                 foreach (var t in MediaTypes.Screens) _lib.DeleteCapture(game, t);
                 bool auto = _lib.GetList(game.List)?.Capture == true && !game.NoCapture;
                 Log.Info($"{game.Name}: media reset from the menu{(auto ? ", taken again next play" : "")}");
-                Toast(auto ? $"{game.Name}: media reset; new pictures are taken next play"
-                           : $"{game.Name}: media reset; hold the Take pictures button during play for new ones", error: false);
+                Toast(auto ? $"{game.Name}: pictures reset; new ones are taken next play"
+                           : $"{game.Name}: pictures reset; hold the Take pictures button during play for new ones", error: false);
                 _menus.Clear();
                 Refresh();
             }))));
@@ -861,6 +861,7 @@ unsafe static partial class Program
                     try { Process.Start(new ProcessStartInfo(exe, _settings.Desktop ? "install --mode desktop --no-autostart" : "install --mode cabinet") { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }
                     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Toast($"Could not start the install: {e.Message}", error: true); }
                 }))));
+        if (!Updater.Installed) m.Selected = 0; // the choice was made before this one was put on top
         var problem = Updater.LastProblem();
         m.LiveLines = () =>
         {

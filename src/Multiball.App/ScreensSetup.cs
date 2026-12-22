@@ -57,7 +57,7 @@ static partial class Program
         items.Add(new(() => $"Turn the wheel:  {_settings.PlayfieldRotation}°", () => SetRotation((_settings.PlayfieldRotation + 90) % 360)));
         items.Add(new("Show which screen is which", () => Identify()));
         items.Add(new(() => $"Put back resolution and refresh rate:  {(_settings.RestoreScreens ? "on" : "off")}", () => SetRestoreScreens(!_settings.RestoreScreens)));
-        items.Add(new("Remember the screens' settings as they are now", () => Toast(RememberScreenSettings() ?? "Remembered: these resolutions and refresh rates are kept from now on", error: false)));
+        items.Add(new("Remember the screens' settings as they are now", () => Toast(RememberScreenSettings() ?? "Remembered: these resolutions and refresh rates are kept", error: false)));
         items.Add(new("Find the screens again", () => _menus.Add(Menu.Confirm(
             "Forget the screens and guess again? The biggest screen becomes the playfield, then the backglass, then the score display. Multiball Launcher restarts.",
             "Yes, find them again", () => Toast(FindScreensAgain() ?? "", error: true)))));

@@ -44,7 +44,7 @@ static partial class Program
             }))));
         items.Add(new MenuItem("Back", null));
         var m = new Menu("Buttons", items);
-        m.Lines.Add("Choose a button, then press the key or controller button to add to it.");
+        m.Lines.Add("Choose a button, then press the key or button to add.");
         return m;
     }
 

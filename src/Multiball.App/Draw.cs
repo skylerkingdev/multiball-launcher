@@ -66,6 +66,20 @@ static partial class Program
         return SKRect.Create(left, top, dw, dh);
     }
 
+    static readonly Dictionary<(string, float, float), IReadOnlyList<string>> _wrapped = new();
+
+    /// <summary>Text broken into lines that fit w at this size, so that long text stays readable (Text alone shrinks it).</summary>
+    static IReadOnlyList<string> Wrapped(string text, float size, float w)
+    {
+        size = MathF.Round(size);
+        if (_wrapped.TryGetValue((text, size, w), out var known)) return known;
+        using var font = new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), size);
+        w -= 8; // the margin a drawn text has
+        IReadOnlyList<string> lines = font.MeasureText(text) <= w ? new[] { text } : Cards.Wrap(font, text, w);
+        if (_wrapped.Count > 200) _wrapped.Clear();
+        return _wrapped[(text, size, w + 8)] = lines;
+    }
+
     static void DrawPlayfield(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;
@@ -81,8 +95,11 @@ static partial class Program
         if (_toast != null && Now - _toastAt < 6)
         {
             bool error = _toast.StartsWith('!');
-            s.Fill(0, h * 0.905f, w, h * 0.045f, 0, 0, 0, 215);
-            Text(s, error ? _toast[1..] : _toast, h * 0.016f, error ? AccentText : SKColors.White, w * 0.03f, h * 0.91f, w * 0.94f, h * 0.035f);
+            var lines = Wrapped(error ? _toast[1..] : _toast, h * 0.016f, w * 0.94f);
+            float lineH = h * 0.025f, barH = h * 0.02f + lines.Count * lineH, y = h * 0.95f - barH; // grows upward
+            s.Fill(0, y, w, barH, 0, 0, 0, 215);
+            for (int i = 0; i < lines.Count; i++)
+                Text(s, lines[i], h * 0.016f, error ? AccentText : SKColors.White, w * 0.03f, y + h * 0.01f + i * lineH, w * 0.94f, lineH);
         }
         if (_problemCount > 0)
         {
@@ -226,13 +243,21 @@ static partial class Program
         float pad = w * 0.05f, oneRow = h * 0.045f, twoRow = h * 0.064f, lineH = h * 0.026f, titleH = h * 0.06f;
         float qrSize = m.Qr == null ? 0 : w * 0.42f, qrGap = m.Qr == null ? 0 : pad * 0.5f;
         _targets.Clear(); // a menu covers what is under it
-        var lines = m.CurrentLines;
-        float pw = w * 0.84f, ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Sum(i => i.Detail == null ? oneRow : twoRow) + pad * 1.6f;
+        float pw = w * 0.84f, titleSize = h * 0.024f;
+        // Long text takes more lines; a question (the title of a yes/no menu) is also set a little smaller. Only a menu
+        // that would not fit on the screen that way has its lines shrunk instead.
+        var title = Wrapped(m.Title, titleSize, pw - 2 * pad);
+        if (title.Count > 1) title = Wrapped(m.Title, titleSize = h * 0.019f, pw - 2 * pad);
+        titleH += (title.Count - 1) * titleSize * 1.4f;
+        var lines = m.CurrentLines.SelectMany(l => Wrapped(l, h * 0.0145f, pw - 2 * pad)).ToList();
+        if (titleH + lines.Count * lineH + qrSize + m.Items.Count * twoRow > h * 0.9f) lines = m.CurrentLines.ToList();
+        float ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Sum(i => i.Detail == null ? oneRow : twoRow) + pad * 1.6f;
         float px = (w - pw) / 2, py = (h - ph) / 2;
         s.Fill(0, 0, w, h, 0, 0, 0, 150);
         s.Fill(px, py, pw, ph, 20, 20, 28, 245);
         s.Fill(px, py, pw, h * 0.004f, Accent.Red, Accent.Green, Accent.Blue, 255);
-        Text(s, m.Title, h * 0.024f, SKColors.White, px + pad, py + pad * 0.5f, pw - 2 * pad, titleH * 0.8f);
+        for (int i = 0; i < title.Count; i++)
+            Text(s, title[i], titleSize, SKColors.White, px + pad, py + pad * 0.5f + i * titleSize * 1.4f, pw - 2 * pad, title.Count == 1 ? titleH * 0.8f : titleSize * 1.4f);
         float y = py + pad * 0.5f + titleH;
         foreach (var line in lines)
         {

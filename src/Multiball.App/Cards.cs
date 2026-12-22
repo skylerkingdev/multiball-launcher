@@ -149,7 +149,7 @@ static class Cards
         return top + lines.Count * lineH;
     }
 
-    static List<string> Wrap(SKFont font, string text, float width)
+    public static List<string> Wrap(SKFont font, string text, float width)
     {
         var lines = new List<string>();
         var current = "";
