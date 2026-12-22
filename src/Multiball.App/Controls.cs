@@ -33,8 +33,8 @@ static partial class Program
 
     static Menu ButtonsMenu()
     {
-        var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
-        items.Add(new MenuItem(() => $"Take pictures (hold 3 seconds):  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey));
+        var items = Enum.GetValues<Act>().Select(a => new MenuItem(Input.ActName(a), () => StartLearning(a)) { Detail = () => BindingSummary(a) }).ToList();
+        items.Add(new MenuItem("Take pictures (hold 3 seconds in a game)", StartLearningCaptureKey) { Detail = () => KeyNames.Name(_settings.CaptureVirtualKey) });
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {

@@ -3,6 +3,8 @@ namespace Multiball.App;
 sealed record MenuItem(Func<string> Label, Action? Run, bool Enabled = true)
 {
     public MenuItem(string label, Action? run, bool enabled = true) : this(() => label, run, enabled) { }
+    /// <summary>Optional second line under the label, smaller (a button's keys).</summary>
+    public Func<string>? Detail { get; init; }
 }
 
 /// <summary>A list of choices on the playfield: flippers move, Start chooses, Exit goes back one menu.</summary>

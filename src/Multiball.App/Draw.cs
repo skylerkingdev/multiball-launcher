@@ -223,11 +223,11 @@ static partial class Program
     static void DrawMenu(Screen s, Menu m)
     {
         float w = s.CanvasW, h = s.CanvasH;
-        float pad = w * 0.05f, rowH = h * 0.045f, lineH = h * 0.026f, titleH = h * 0.06f;
+        float pad = w * 0.05f, oneRow = h * 0.045f, twoRow = h * 0.064f, lineH = h * 0.026f, titleH = h * 0.06f;
         float qrSize = m.Qr == null ? 0 : w * 0.42f, qrGap = m.Qr == null ? 0 : pad * 0.5f;
         _targets.Clear(); // a menu covers what is under it
         var lines = m.CurrentLines;
-        float pw = w * 0.84f, ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Count * rowH + pad * 1.6f;
+        float pw = w * 0.84f, ph = titleH + lines.Count * lineH + qrSize + qrGap * 2 + m.Items.Sum(i => i.Detail == null ? oneRow : twoRow) + pad * 1.6f;
         float px = (w - pw) / 2, py = (h - ph) / 2;
         s.Fill(0, 0, w, h, 0, 0, 0, 150);
         s.Fill(px, py, pw, ph, 20, 20, 28, 245);
@@ -261,10 +261,12 @@ static partial class Program
         {
             var item = m.Items[i];
             bool sel = i == m.Selected;
+            float rowH = item.Detail == null ? oneRow : twoRow;
             if (sel) s.Fill(px + pad * 0.5f, y, pw - pad, rowH * 0.92f, Accent.Red, Accent.Green, Accent.Blue, 220);
             MenuRowTarget(s, m, i, SKRect.Create(px + pad * 0.5f, y, pw - pad, rowH * 0.92f));
             var color = !item.Enabled ? new SKColor(90, 90, 95) : sel ? SKColors.White : new SKColor(220, 220, 225);
-            Text(s, item.Label(), h * 0.019f, color, px + pad, y + rowH * 0.1f, pw - 2 * pad, rowH * 0.72f, align: 0);
+            Text(s, item.Label(), h * 0.019f, color, px + pad, y + oneRow * (item.Detail == null ? 0.1f : 0.02f), pw - 2 * pad, oneRow * 0.72f, align: 0);
+            if (item.Detail != null) Text(s, item.Detail(), h * 0.0155f, sel ? SKColors.White : Dim, px + pad, y + oneRow * 0.7f, pw - 2 * pad, oneRow * 0.55f, align: 0);
             y += rowH;
         }
     }
