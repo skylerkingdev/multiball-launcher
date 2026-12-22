@@ -21,7 +21,6 @@ static partial class Program
                 () => SetExitTap(!_settings.ExitTapClosesGames)),
             new(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
                 () => SetPadExitInGames(!_settings.PadExitInGames)),
-            new(() => $"Take pictures (hold 3 seconds):  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey),
             new("Back", null),
         });
         m.LiveLines = () =>
@@ -35,6 +34,7 @@ static partial class Program
     static Menu ButtonsMenu()
     {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(() => $"{Input.ActName(a)}:  {BindingSummary(a)}", () => StartLearning(a))).ToList();
+        items.Add(new MenuItem(() => $"Take pictures (hold 3 seconds):  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey));
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {
@@ -93,8 +93,9 @@ static partial class Program
         var m = new Menu("Press the Take pictures key", Array.Empty<MenuItem>());
         m.LiveLines = () => new[]
         {
-            "Press the button that takes a table's pictures when held 3 s in a game.",
-            "The coin button works well; Start does not (holding it restarts many games). Esc cancels.",
+            "Press the button to hold for 3 seconds during a game.",
+            "It replaces the one set now. The coin button works well.",
+            "Not Start: holding it restarts many games. Esc cancels.",
             $"Waiting {Math.Max(0, Math.Ceiling(_learnUntil - Now)):0} s (nothing changes if you wait)",
         };
         _menus.Add(m);

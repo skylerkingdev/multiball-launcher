@@ -1169,15 +1169,15 @@ function controlsHtml() {
       <div class="chips">${b.inputs.map(i => `<span class="chip">${esc(i.label)}<button class="chip-x" data-action="removeControl" data-button="${esc(b.id)}" data-input="${esc(i.name)}" ${b.inputs.length < 2 ? 'disabled title="Each button needs one"' : ''} aria-label="Remove ${esc(i.label)}">×</button></span>`).join('')}
         <button class="btn small" data-action="learnControl" data-button="${esc(b.id)}" ${idle ? '' : 'disabled'}>${c.learning === b.id ? 'Press it on the cabinet…' : 'Add'}</button></div>
     </div>`).join('')}
-    <label class="switch" style="margin-top:12px"><span>A tap of Exit closes games<span class="muted small" style="display:block">Off: hold Exit for a second to close a game; a tap goes to the game (Esc is often its menu).</span></span>
-      <input type="checkbox" id="exit-tap" ${c.exitTap ? 'checked' : ''}></label>
-    <label class="switch" style="margin-top:12px"><span>Gamepad closes games<span class="muted small" style="display:block">Hold ${esc(c.padExitName)} for 1.5 seconds during a game to close it. Off: controllers are not read while a game runs.</span></span>
-      <input type="checkbox" id="pad-exit" ${c.padExitInGames ? 'checked' : ''}></label>
-    <div class="control-row" style="margin-top:12px">
+    <div class="control-row">
       <div class="title small">Take pictures during a game<span class="muted small" style="display:block">5 is the usual coin button: a short press is still just a coin. Do not pick Start: holding it restarts many games.</span></div>
       <div class="chips"><span class="chip">${esc(c.captureKey)} (hold 3 seconds)</span>
         <button class="btn small" data-action="learnControl" data-button="Capture" ${idle ? '' : 'disabled'}>${c.learning === 'Capture' ? 'Press it on the cabinet…' : 'Change'}</button></div>
     </div>
+    <label class="switch" style="margin-top:12px"><span>A tap of Exit closes games<span class="muted small" style="display:block">Off: hold Exit for a second to close a game; a tap goes to the game (Esc is often its menu).</span></span>
+      <input type="checkbox" id="exit-tap" ${c.exitTap ? 'checked' : ''}></label>
+    <label class="switch" style="margin-top:12px"><span>Gamepad closes games<span class="muted small" style="display:block">Hold ${esc(c.padExitName)} for 1.5 seconds during a game to close it. Off: controllers are not read while a game runs.</span></span>
+      <input type="checkbox" id="pad-exit" ${c.padExitInGames ? 'checked' : ''}></label>
     <p style="margin-bottom:0"><button class="btn small" data-action="resetControls">Back to the original controls</button></p>`;
 }
 
