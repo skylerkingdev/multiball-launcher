@@ -59,10 +59,10 @@ sealed class AppSettings
     /// <summary>Windows virtual-key code of the Exit button, watched while a game runs (27 = Esc).</summary>
     public int ExitVirtualKey { get; set; } = 0x1B;
     /// <summary>
-    /// Virtual-key code that takes the running game's pictures now; 0 = none. Default 176, the media "next track" key:
-    /// pinball games do not read media keys and compact keyboards without Scroll Lock still have it (often F12).
+    /// Virtual-key code that takes the running game's pictures when held; 0 = none. Default "5", the usual coin key: every
+    /// cabinet has a button for it, and a tap stays a coin.
     /// </summary>
-    public int CaptureVirtualKey { get; set; } = 0xB0;
+    public int CaptureVirtualKey { get; set; } = 0x35;
     /// <summary>Restart and shut down in the System menu really do it.</summary>
     public bool PowerActions { get; set; } = true;
     /// <summary>"stable" (a release installs once it has been out 48 hours), "early" (at once) or "off".</summary>
@@ -238,9 +238,11 @@ unsafe static partial class Program
         _launcher.Ended += OnLaunchEnded;
         if (Input.Migrate(_settings.Keys, _settings.Pad, _settings.ControlsVersion))
         {
+            // Version 3 (0.9.63): the Take pictures key was the media "next track" key when a press was enough; it is held now.
+            if (_settings.ControlsVersion < 3 && _settings.CaptureVirtualKey == 0xB0) _settings.CaptureVirtualKey = new AppSettings().CaptureVirtualKey;
+            Log.Info($"controls: brought up to date (from version {_settings.ControlsVersion} to {Input.ControlsVersion}); take pictures key: {KeyNames.Name(_settings.CaptureVirtualKey)}");
             _settings.ControlsVersion = Input.ControlsVersion;
             AppSettingsStore.Save(_folder, _settings);
-            Log.Info("controls: brought up to date (arrows and d-pad up/down move in menus, Menu button, bumpers are the magna saves)");
         }
         _input = new Input(_settings.Keys, _settings.Pad) { HoldSeconds = Fixed.HoldSeconds };
         _uploads = new Multiball.Web.Uploads(Path.Combine(_folder.Root, "uploads"));

@@ -112,8 +112,9 @@ sealed class Input
     /// Settings from before Up, Down and Menu existed (0.9.20 and older) had the arrow keys and d-pad on the page
     /// buttons and the gamepad's Start/Menu on Start: move them. True if anything changed.
     /// </summary>
-    /// <remarks>Version 2 (0.9.22): the gamepad's bumpers moved from the flippers to the magna saves.</remarks>
-    public const int ControlsVersion = 2;
+    /// <remarks>Version 2 (0.9.22): the gamepad's bumpers moved from the flippers to the magna saves. Version 3 (0.9.63): the Take
+    /// pictures key became the coin key (see Program; nothing to do here).</remarks>
+    public const int ControlsVersion = 3;
 
     public static bool Migrate(Dictionary<string, List<string>> keys, Dictionary<string, List<string>> pad, int from)
     {

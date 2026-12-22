@@ -21,7 +21,7 @@ static partial class Program
                 () => SetExitTap(!_settings.ExitTapClosesGames)),
             new(() => $"Gamepad closes games (hold {PadExitName()}):  {(_settings.PadExitInGames ? "on" : "off")}",
                 () => SetPadExitInGames(!_settings.PadExitInGames)),
-            new(() => $"Take pictures during a game:  hold {KeyNames.Name(_settings.CaptureVirtualKey)} 3 s", StartLearningCaptureKey),
+            new(() => $"Take pictures (hold 3 seconds):  {KeyNames.Name(_settings.CaptureVirtualKey)}", StartLearningCaptureKey),
             new("Back", null),
         });
         m.LiveLines = () =>
@@ -117,7 +117,7 @@ static partial class Program
         if (_menus.Count > 0 && _menus[^1].Items.Count == 0) _menus.RemoveAt(_menus.Count - 1);
         if (pressed == 0 || pressed == 0x1B) Toast("Nothing changed", error: false);
         else if (SetCaptureKey(pressed) is { } why) Toast(why, error: true);
-        else Toast($"{KeyNames.Name(pressed)} held 3 s in a game now takes the table's pictures", error: false);
+        else Toast($"Holding {KeyNames.Name(pressed)} for 3 s in a game now takes the table's pictures", error: false);
         Changed("controls");
     }
 
