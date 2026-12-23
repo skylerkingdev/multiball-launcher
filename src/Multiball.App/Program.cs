@@ -546,7 +546,7 @@ unsafe static partial class Program
     static void Refresh()
     {
         var (colId, listId) = _collections.Count > 0 ? (_collections[_col].Id, _collections[_col].ListId) : (null, null);
-        var menuId = _view is View.Collections or View.Kinds && _colSel < _collections.Count ? _collections[_colSel].Id : null;
+        var menu = _view is View.Collections or View.Kinds && _colSel < _collections.Count ? _collections[_colSel] : null;
         var gameId = Current?.Id;
         _collections = _lib.Collections();
         _problemCount = UnseenProblems();
@@ -557,7 +557,11 @@ unsafe static partial class Program
         float keepPos = _pos - _sel;
         OpenCollection(idx, gameId);
         _pos = _sel + keepPos;
-        if (menuId != null) _colSel = Math.Max(0, _collections.FindIndex(c => c.Id == menuId));
+        if (menu != null)
+        {
+            _colSel = _collections.FindIndex(c => c.Id == menu.Id);
+            if (_colSel < 0) _colSel = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List && c.ListId == menu.ListId)); // gone: its list, all games
+        }
     }
 
     static void Move(int d)

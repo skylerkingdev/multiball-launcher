@@ -42,7 +42,9 @@ static partial class Program
     /// <summary>Every frame of the wheel: looks every two seconds, so a score just played shows once PinBot has its new place.</summary>
     static void TickCompetitions()
     {
-        if (_hidden || _launcher.State != LaunchState.Idle || Now - _competitionsAt < 2) return;
+        if (_hidden || _launcher.State != LaunchState.Idle) return;
+        if (_pinBotSays is { } say) { _pinBotSays = null; say(); }
+        if (Now - _competitionsAt < 2) return;
         _competitionsAt = Now;
         if (ReadCompetitions()) Refresh();
     }
@@ -83,6 +85,9 @@ static partial class Program
                     () => AskPinBot(["start", game.File!, $"{h}"]))))).Append(new("Back", null))))));
     }
 
+    /// <summary>PinBot's answer, shown once the wheel is there: a game may have been started before it came.</summary>
+    static Action? _pinBotSays;
+
     sealed record PinBotAnswer(bool Ok, string? Message, bool Ask);
 
     /// <summary>Runs PinBot's challenge command in the background and shows its answer; a question gets a yes/no menu.</summary>
@@ -108,12 +113,9 @@ static partial class Program
             await _main.Run(() =>
             {
                 Log.Info($"PinBot challenge {args[0]}: {(answer == null ? "no answer" : answer.Message)}");
-                if (answer is { Ask: true, Message: { } question } && !_hidden && _launcher.State == LaunchState.Idle)
-                {
-                    _toast = null;
-                    _menus.Add(Menu.Confirm(question, "Yes, start it", () => AskPinBot([.. args, "--anyway"])));
-                }
-                else Toast(answer?.Message ?? "PinBot did not answer. Try again in a moment.", error: answer is not { Ok: true });
+                _pinBotSays = answer is { Ask: true, Message: { } question }
+                    ? () => { _toast = null; _menus.Add(Menu.Confirm(question, "Yes, start it", () => AskPinBot([.. args, "--anyway"]))); }
+                    : () => Toast(answer?.Message ?? "PinBot did not answer. Try again in a moment.", error: answer is not { Ok: true });
             });
         });
     }

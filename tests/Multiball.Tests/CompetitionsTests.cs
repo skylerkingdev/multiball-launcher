@@ -77,7 +77,8 @@ public class CompetitionsTests
     public void Lengths_are_said_in_words(int hours, string expected) => Assert.Equal(expected, Competitions.Length(hours));
 
     [Theory]
-    [InlineData(""), InlineData("[]"), InlineData("null"), InlineData("{"), InlineData("{}"), InlineData("""{"format":2,"hours":[1]}"""), InlineData("""{"format":1,"competitions":[null,{"id":1}],"tables":null}""")]
+    [InlineData(""), InlineData("[]"), InlineData("null"), InlineData("{"), InlineData("{}"), InlineData("""{"format":2,"hours":[1]}"""), InlineData("""{"format":1,"competitions":[null,{"id":1}],"tables":null}"""),
+     InlineData("""{"format":1,"competitions":[{"title":"x","startsUtc":"2026-12-22T00:00:00Z","endsUtc":"2027-01-01T00:00:00Z","top":[null],"tables":["C:\\T\\TZ.vpx"]}]}""")]
     public void A_file_it_cannot_use_shows_nothing(string text)
     {
         var c = Competitions.Parse(text);

@@ -36,7 +36,7 @@ public sealed class Competitions
         {
             if (JsonSerializer.Deserialize<Written>(text, JsonSerializerOptions.Web) is not { Format: 1 } w) return None;
             var c = new Competitions { Hours = w.Hours ?? [] };
-            c._all.AddRange((w.Competitions ?? []).Where(x => x is { Top: not null, Tables: not null, Title: not null }));
+            c._all.AddRange((w.Competitions ?? []).Where(x => x is { Top: not null, Tables: not null, Title: not null } && x.Top.All(s => s != null)));
             c._usable.UnionWith((w.Tables ?? []).Keys);
             return c;
         }
