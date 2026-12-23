@@ -30,7 +30,8 @@ the same PC, the wheel shows them. Without it, none of this appears. There is no
   none is running.
 - Those tables have PinBot's face on their wheel. Their picture shows how long is left, the best scores and your place.
   After a game it shows your new place, a few seconds after the wheel is back.
-- Hold **Start** on a table and choose **Start a challenge** to start one, for an hour up to a week. PinBot posts it in
+- Tables you can start a challenge on say **Challenge ready** under their wheel. Hold **Start** on one and choose
+  **Start a challenge**, for an hour up to a week. PinBot posts it in
   Discord, and everyone can play. **End your challenge** ends one you started.
 - If PinBot is not running when the wheel opens, it is started. So you can keep it from starting with Windows (Task
   Manager → Startup apps) and still have your scores count.

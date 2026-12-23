@@ -166,7 +166,8 @@ static partial class Program
         byte textAlpha = Faded(shown, 255);
         Text(s, header, h * 0.022f, SKColors.White, w * 0.04f, h * 0.815f, w * 0.92f, h * 0.042f, alpha: textAlpha);
         Text(s, $"{_sel + 1} / {_games.Count}", h * 0.015f, Dim, 0, h * 0.862f, w, h * 0.028f, alpha: textAlpha);
-        if (game.Favorite) Text(s, "★ Favorite", h * 0.013f, AccentText, 0, h * 0.89f, w, h * 0.022f, alpha: textAlpha);
+        var notes = string.Join("   ·   ", new[] { game.Favorite ? "★ Favorite" : null, ChallengeNote(game) }.Where(n => n != null));
+        Text(s, notes, h * 0.013f, AccentText, 0, h * 0.89f, w, h * 0.022f, alpha: textAlpha);
         // The button hints show for a while when the wheel comes up (start, back from a game), then fade away.
         double hint = Now - _hintsAt;
         if (hint < HintSeconds)

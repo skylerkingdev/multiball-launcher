@@ -88,6 +88,10 @@ static partial class Program
     /// <summary>PinBot's answer, shown once the wheel is there: a game may have been started before it came.</summary>
     static Action? _pinBotSays;
 
+    /// <summary>Under the selected table: a challenge can be started on it, and how. Null: it can't (or one runs: the mark says so).</summary>
+    static string? ChallengeNote(Game game) => !_competitions.CanStart(game, DateTime.UtcNow) ? null
+        : $"Challenge ready: hold {(_input.LastDevice == Device.Mouse ? "it" : HintName(Act.Start))}";
+
     sealed record PinBotAnswer(bool Ok, string? Message, bool Ask);
 
     /// <summary>Runs PinBot's challenge command in the background and shows its answer; a question gets a yes/no menu.</summary>
