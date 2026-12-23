@@ -66,8 +66,21 @@ System → Settings → Controls, or in the companion.
 
 More: [Using Multiball Launcher](docs/USING.md).
 
-Want high-score competitions with friends on Discord? See [PinBot](https://github.com/skylerkingdev/PinBot), a separate
-project. Neither one needs the other.
+## Competitions with friends
+
+[PinBot](https://github.com/skylerkingdev/PinBot) runs high-score competitions in your Discord server and reads the
+scores from your Visual Pinball X tables by itself. When it is set up on the same PC, the wheel shows it:
+
+![The wheel with PinBot, three times: a weekly competition's standings over the table's picture, starting a challenge from a table's options, and the final standings after a challenge has ended](docs/images/competitions.jpg)
+
+- **See how you stand.** Tables with a competition have PinBot's face on their wheel and their own playlist. The
+  picture shows the best scores, your place and the time left, and your new place after each game.
+- **Start a challenge from the wheel.** Hold Start on a table and pick how long it runs. PinBot posts it in Discord, and
+  everyone can play.
+- **See who won.** The final standings stay on the table for a day.
+
+There is nothing to turn on. PinBot is a separate project, and neither one needs the other: without it, none of this
+appears. More: [Competitions](docs/USING.md#competitions-pinbot).
 
 ## Requirements
 
