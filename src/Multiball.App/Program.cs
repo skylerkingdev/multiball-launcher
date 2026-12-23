@@ -64,6 +64,8 @@ sealed class AppSettings
     /// cabinet has a button for it, and a tap stays a coin.
     /// </summary>
     public int CaptureVirtualKey { get; set; } = 0x35;
+    /// <summary>A controller button that takes the pictures instead of the key ("Joy button 3", "Pad y"); null = the key.</summary>
+    public string? CapturePad { get; set; }
     /// <summary>Restart and shut down in the System menu really do it.</summary>
     public bool PowerActions { get; set; } = true;
     /// <summary>"stable" (a release installs once it has been out 48 hours), "early" (at once) or "off".</summary>
@@ -277,7 +279,7 @@ unsafe static partial class Program
             }
             AppSettingsStore.Save(_folder, _settings);
         }
-        Controllers.Start(_settings.PadExitInGames); // stopped while games run, unless pads may close games
+        Controllers.Start(PadsInGames); // stopped while games run, unless pads may close games or take pictures
         _input.DeviceChanged += () => _hintsAt = Now; // the hints come back in the new device's words
         CreateScreens();
         _images = new ImageLoader();
@@ -1011,8 +1013,9 @@ unsafe static partial class Program
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
         _input.Learner = null;
-        // The game has the controllers to itself (and nothing of ours polls them), unless one of them can close it.
-        if (!_settings.PadExitInGames || !Controllers.CanPress(PadExitInputs())) Controllers.Stop();
+        // The game has the controllers to itself (and nothing of ours polls them), unless one of them can close it or
+        // take its pictures.
+        if (!PadsInGames || !Controllers.CanPress(PadGameInputs())) Controllers.Stop();
         _padExitFired = false;
         ParkCursor();
         _gameSince = DateTime.Now;
@@ -1084,7 +1087,7 @@ unsafe static partial class Program
         _hidden = false;
         _gameExitHeld.Reset();
         _input.Reset(Now);
-        Controllers.Start(_settings.PadExitInGames);
+        Controllers.Start(PadsInGames);
         TakeFocus($"return, shown in {clock.ElapsedMilliseconds} ms");
         EndTest(r);
         if (_batch != null) { BatchTableEnded(id, r, took); Refresh(); return; }
@@ -1155,6 +1158,12 @@ unsafe static partial class Program
     /// <summary>The controller buttons that close a game when held (with "Gamepad closes games" on).</summary>
     static List<string> PadExitInputs() => Input.PadExit(_settings.Pad);
 
+    /// <summary>Whether controllers are read while a game runs: to close it, or to take its pictures.</summary>
+    static bool PadsInGames => _settings.PadExitInGames || _settings.CapturePad != null;
+
+    static IEnumerable<string> PadGameInputs() =>
+        (_settings.PadExitInGames ? PadExitInputs() : new()).Concat(_settings.CapturePad is { } c ? new[] { c } : Array.Empty<string>());
+
     static string PadExitName() => PadExitInputs().FirstOrDefault() is { } first ? Controllers.Label(first) ?? Input.Pretty(first) : "Exit: none set";
 
     const double PadExitHoldSeconds = 1.5;
@@ -1199,10 +1208,11 @@ unsafe static partial class Program
             if (_batch != null) StopBatch("Exit pressed during a table");
         }
         if (!down) { _gameExitHeld.Reset(); _exitFired = false; }
-        // The capture key, held: this game's pictures, taken now (the user picks a moment with the lights on and no ball
+        // The capture key or controller button, held: this game's pictures, taken now (the user picks a moment with the lights on and no ball
         // in a strange place). It replaces the game's pictures and any capture still planned for this play. A hold, so
         // that a button the game has too can do it: a coin button's tap stays a coin.
-        bool cap = _settings.CaptureVirtualKey != 0 && _platform.IsKeyDown(_settings.CaptureVirtualKey);
+        bool cap = _settings.CapturePad is { } button ? Controllers.AnyDown(new[] { button })
+            : _settings.CaptureVirtualKey != 0 && _platform.IsKeyDown(_settings.CaptureVirtualKey);
         if (!cap || !_hidden) { _captureHeld.Reset(); _captureFired = false; }
         else if (!_captureHeld.IsRunning) _captureHeld.Restart();
         else if (!_captureFired && _captureHeld.Elapsed.TotalSeconds >= CaptureHoldSeconds && _lastGameId != null && _lib.GetGame(_lastGameId) is { } playing)

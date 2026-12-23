@@ -114,8 +114,8 @@ unsafe static class Controllers
     /// <param name="duringGames">controllers are also read while a game has the screen (a pad's Exit closes the game)</param>
     public static void Start(bool duringGames = false)
     {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, duringGames ? "1" : "0"); // also takes effect while on
         if (_on) return;
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, duringGames ? "1" : "0");
         _on = SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
         if (!_on) Multiball.Core.Log.Warn($"controllers: {SDL_GetError()}");
         // Devices already connected arrive as ADDED events.

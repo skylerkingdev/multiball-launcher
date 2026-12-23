@@ -34,7 +34,7 @@ static partial class Program
     static Menu ButtonsMenu()
     {
         var items = Enum.GetValues<Act>().Select(a => new MenuItem(Input.ActName(a), () => StartLearning(a)) { Detail = () => BindingSummary(a) }).ToList();
-        items.Add(new MenuItem("Take pictures (hold 3 seconds in a game)", StartLearningCaptureKey) { Detail = () => KeyNames.Name(_settings.CaptureVirtualKey) });
+        items.Add(new MenuItem("Take pictures (hold 3 seconds in a game)", StartLearningCaptureKey) { Detail = CaptureName });
         items.Add(new MenuItem("Back to the original controls", () => _menus.Add(Menu.Confirm(
             "Go back to the original keys and gamepad buttons? Buttons you added are forgotten.", "Yes, go back", () =>
             {
@@ -78,47 +78,54 @@ static partial class Program
         Changed("controls");
     }
 
-    // ------------------------------------------------------------------ the Take pictures key
+    // ------------------------------------------------------------------ the Take pictures button
 
-    // Read during games from Windows' own key state, so it is learned the same way: by watching for a key going down.
-    // That also catches keys the wheel never sees as key events (media keys). Esc cancels.
+    // A key is read during games from Windows' own key state, so it is learned the same way: by watching for a key going
+    // down. That also catches keys the wheel never sees as key events (media keys). Esc cancels. A controller button is
+    // learned from its event, like the other buttons.
     static bool _learningCapture;
+    static string? _capturePadPressed;
+
+    static string CaptureName() => _settings.CapturePad is { } pad ? Input.Pretty(pad) : KeyNames.Name(_settings.CaptureVirtualKey);
     static HashSet<int> _downAtLearnStart = new();
 
     static void StartLearningCaptureKey()
     {
         _learningCapture = true;
+        _capturePadPressed = null;
         _learnUntil = Now + LearnSeconds;
         _downAtLearnStart = Enumerable.Range(1, 254).Where(_platform.IsKeyDown).ToHashSet();
-        var m = new Menu("Press the Take pictures key", Array.Empty<MenuItem>());
+        var m = new Menu("Press the Take pictures button", Array.Empty<MenuItem>());
         m.LiveLines = () => new[]
         {
-            "Press the button to hold for 3 seconds during a game.",
+            "Press the key or controller button to hold for 3 seconds during a game.",
             "It replaces the one set now. The coin button works well.",
             "Not Start: holding it restarts many games. Esc cancels.",
             $"Waiting {Math.Max(0, Math.Ceiling(_learnUntil - Now)):0} s (nothing changes if you wait)",
         };
         _menus.Add(m);
-        _input.Learner = _ => { }; // the press is the key's, not a wheel button's
+        _input.Learner = LearnCapturePad; // the press is this button's, not a wheel button's
         Changed("controls");
     }
+
+    static void LearnCapturePad(string name) { if (Input.IsPadName(name)) _capturePadPressed = name; }
 
     static void TickCaptureLearning()
     {
         if (!_learningCapture) return;
         _downAtLearnStart.RemoveWhere(vk => !_platform.IsKeyDown(vk));
         int pressed = Enumerable.Range(1, 254).FirstOrDefault(vk => !_downAtLearnStart.Contains(vk) && _platform.IsKeyDown(vk) && vk is not (>= 0x01 and <= 0x07));
-        if (pressed == 0 && Now < _learnUntil)
+        if (pressed == 0 && _capturePadPressed == null && Now < _learnUntil)
         {
-            _input.Learner ??= _ => { };
+            _input.Learner ??= LearnCapturePad;
             return;
         }
         _learningCapture = false;
         _input.Learner = null;
         if (_menus.Count > 0 && _menus[^1].Items.Count == 0) _menus.RemoveAt(_menus.Count - 1);
-        if (pressed == 0 || pressed == 0x1B) Toast("Nothing changed", error: false);
-        else if (SetCaptureKey(pressed) is { } why) Toast(why, error: true);
-        else Toast($"Holding {KeyNames.Name(pressed)} for 3 s in a game now takes the table's pictures", error: false);
+        if (_capturePadPressed == null && pressed is 0 or 0x1B) Toast("Nothing changed", error: false);
+        else if ((_capturePadPressed is { } pad ? SetCapturePad(pad) : SetCaptureKey(pressed)) is { } why) Toast(why, error: true);
+        else Toast($"Holding {CaptureName()} for 3 s in a game now takes the table's pictures", error: false);
         Changed("controls");
     }
 
@@ -127,7 +134,18 @@ static partial class Program
     {
         if (!KeyNames.Usable(vk)) return $"{KeyNames.Name(vk)} can't take pictures: games use it all the time";
         _settings.CaptureVirtualKey = vk;
+        _settings.CapturePad = null;
         SaveControls($"take pictures key: {KeyNames.Name(vk)}");
+        return null;
+    }
+
+    /// <summary>Sets a controller button to take pictures, in place of the key. Null, or why not.</summary>
+    static string? SetCapturePad(string name)
+    {
+        if (!Input.CanTakePictures(_settings.Pad, name)) return $"{Input.Pretty(name)} can't take pictures: it is a flipper, magna save, Start or Exit";
+        _settings.CapturePad = name;
+        Controllers.Start(PadsInGames);
+        SaveControls($"take pictures button: {name}");
         return null;
     }
 
@@ -168,7 +186,7 @@ static partial class Program
         Enum.GetValues<Act>().Select(a => new Multiball.Web.ControlDto(a.ToString(), Input.ActName(a),
             Bindings(a).Select(n => new Multiball.Web.InputDto(n, Input.Pretty(n))).ToList())).ToList(),
         Controllers.Connected(), _learningCapture ? "Capture" : _learning?.ToString(), _settings.PadExitInGames, PadExitName(), _settings.ExitTapClosesGames,
-        KeyNames.Name(_settings.CaptureVirtualKey));
+        CaptureName());
 
     /// <summary>
     /// How Exit closes a running game: held for ExitHoldSeconds (the default: a tap is the game's own, Esc in VPX
@@ -191,8 +209,8 @@ static partial class Program
         if (_settings.PadExitInGames == on) return null;
         _settings.PadExitInGames = on;
         Controllers.Stop();
-        if (on || !_hidden) Controllers.Start(on);
-        SaveControls(on ? "gamepads can close games (read while games run)" : "gamepads are not read while games run");
+        if (PadsInGames || !_hidden) Controllers.Start(PadsInGames);
+        SaveControls(on ? "gamepads can close games (read while games run)" : "gamepads do not close games");
         return null;
     }
 
@@ -207,6 +225,7 @@ static partial class Program
                 if (Bindings(other).Count == 1 && Input.Required(other)) return $"{Input.Pretty(name)} is the only button for {Input.ActName(other)}: add another one to that first";
                 Remove(other, name);
             }
+        if (name.Equals(_settings.CapturePad, StringComparison.OrdinalIgnoreCase)) _settings.CapturePad = null; // taken from Take pictures too: back to its key
         var set = Input.IsPadName(name) ? _settings.Pad : _settings.Keys;
         (set.TryGetValue(a.ToString(), out var list) ? list : set[a.ToString()] = new()).Add(name);
         SaveControls($"{name} added to {a}");
@@ -235,6 +254,7 @@ static partial class Program
         _settings.Pad = Input.DefaultPadBindings();
         _settings.ControlsVersion = Input.ControlsVersion;
         _settings.CaptureVirtualKey = new AppSettings().CaptureVirtualKey;
+        _settings.CapturePad = null;
         SaveControls("back to the original controls");
     }
 

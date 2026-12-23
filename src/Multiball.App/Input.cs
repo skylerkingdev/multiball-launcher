@@ -180,6 +180,14 @@ sealed class Input
         return closes.Count > 0 ? closes : exit.ToList();
     }
 
+    /// <summary>
+    /// Whether a controller input can take pictures (held during a game): not one of the buttons games use all the time
+    /// or hold, nor one that closes the game.
+    /// </summary>
+    public static bool CanTakePictures(Dictionary<string, List<string>> pad, string name) =>
+        !PadExit(pad).Concat(new[] { "Left", "Right", "PrevPage", "NextPage", "Start", "Exit" }.SelectMany(a => pad.GetValueOrDefault(a) ?? new()))
+            .Contains(name, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Plain names for the buttons, for menus and the companion.</summary>
     public static string ActName(Act a) => a switch
     {

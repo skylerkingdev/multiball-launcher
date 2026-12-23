@@ -179,8 +179,9 @@ on the wheel. Turn this on per game in the companion's Games tab. Pictures are t
 
 To take them yourself, hold the **Take pictures** button for 3 seconds during a game, at a moment the table looks right.
 You hear a camera shutter when the pictures are taken, or two low tones when the screens had nothing to keep. It is the
-coin button (the 5 key) until you choose another in Controls (on the cabinet or in the companion). A short press is still
-just a coin, and a long one may add a credit. Do not pick Start: holding it restarts many games.
+coin button (the 5 key) until you choose another key or controller button in Controls (on the cabinet or in the
+companion). A short press is still just a coin, and a long one may add a credit. Do not pick Start: holding it restarts
+many games.
 
 Tables without pictures show a plain card with their name.
 
