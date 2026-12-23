@@ -150,7 +150,7 @@ sealed class Input
 
     /// <summary>
     /// Gamepads (Xbox, PlayStation, Switch, and cabinet boards that present as one), named as on a cabinet: triggers are
-    /// the flippers (as in Pinball FX), bumpers the magna saves, Start is Start and Select (Back, View) is Exit. On a
+    /// the flippers (as in Pinball FX), bumpers the magna saves, Start is Start and Back (View) is Exit. On a
     /// cabinet board a "stick" may be the nudge sensor: sticks are only used when added by hand.
     /// </summary>
     public static Dictionary<string, List<string>> DefaultPadBindings() => new()
@@ -205,7 +205,7 @@ sealed class Input
             // By position, as SDL reads them: Xbox letters, PlayStation symbols.
             "a" => "A / Cross (bottom)", "b" => "B / Circle (right)", "x" => "X / Square (left)", "y" => "Y / Triangle (top)",
             "start" => "Start/Menu",
-            "back" => "Select (Back/View)",
+            "back" => "Back/View",
             "guide" => "Home",
             "leftshoulder" => "left bumper",
             "rightshoulder" => "right bumper",

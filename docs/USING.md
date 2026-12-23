@@ -31,7 +31,7 @@ the screen follow whatever you pressed last.
 | Up / Down | Up/Down arrows | D-pad up/down | previous / next letter | move |
 | Magna saves | Left/Right Ctrl, Page Up/Down | LB / RB | previous / next letter | other game |
 | Start | Enter, 1 | A, Start | play; **hold**: options | choose |
-| Exit | Esc, Backspace | B, Select | back; **hold**: System menu | back |
+| Exit | Esc, Backspace | B, Back | back; **hold**: System menu | back |
 | Menu | | | System menu | close the menus |
 
 System → Settings → Controls adds or removes keys and buttons for each one, or puts the originals back.
@@ -41,9 +41,8 @@ more seconds to end it at once. A short tap goes to the game, since many games u
 can change this to a tap. Backspace backs out of menus but does not close games. Exit also works while a game is
 still starting, to cancel it.
 
-To close a game with a gamepad or a controller board, hold Select for 1.5 seconds (it is called Back on an Xbox 360
-controller and View on newer ones), or the button you added to Exit. B is left to the game. **Gamepad closes games** in
-Controls turns this off.
+To close a game with a gamepad or a controller board, hold Back for 1.5 seconds (newer Xbox controllers call it View), or
+the button you added to Exit. B is left to the game. **Gamepad closes games** in Controls turns this off.
 
 **Mouse (desktop mode):** click a menu row to choose it. Click the middle table to play it (hold for its options),
 or another table to move to it. Scroll to move, right-click to go back, hold right-click for the System menu.

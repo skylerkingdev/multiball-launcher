@@ -59,9 +59,9 @@ To uninstall, use **Settings → Apps** in Windows. Your tables, pictures and se
 | Flippers | Left/Right Shift | LT / RT, D-pad | previous / next table |
 | Magna saves | Left/Right Ctrl | LB / RB | previous / next letter |
 | Start | Enter, 1 | A, Start | play; **hold**: options and favorites |
-| Exit | Esc | B, Select | back; **hold**: System menu |
+| Exit | Esc | B, Back | back; **hold**: System menu |
 
-Hold Exit for a second to close a game (Select on a gamepad, a little longer). Change any button in
+Hold Exit for a second to close a game (Back on a gamepad, a little longer). Change any button in
 System → Settings → Controls, or in the companion.
 
 More: [Using Multiball Launcher](docs/USING.md).
