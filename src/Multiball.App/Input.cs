@@ -175,7 +175,8 @@ sealed class Input
         static bool Is(string n, string name) => n.Equals(name, StringComparison.OrdinalIgnoreCase);
         var exit = pad.GetValueOrDefault("Exit") ?? new();
         var closes = exit.Where(n => !Is(n, "Pad b"))
-            .Concat((pad.GetValueOrDefault("Menu") ?? new()).Where(n => Is(n, "Pad back") || Is(n, "Pad guide"))).ToList();
+            .Concat((pad.GetValueOrDefault("Menu") ?? new()).Where(n => Is(n, "Pad back") || Is(n, "Pad guide")))
+            .OrderBy(n => Is(n, "Pad back")).ToList(); // a button the user added is the one to name
         return closes.Count > 0 ? closes : exit.ToList();
     }
 
