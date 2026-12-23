@@ -122,18 +122,22 @@ static partial class Program
 
     // ---------------------------------------------------------------- drawing
 
-    /// <summary>The standings over the table's picture: what runs, how long still, the best scores and the player's own.</summary>
+    /// <summary>
+    /// The standings over the table's picture: what runs, how long still, the best scores and the player's own. For a day
+    /// after the end, the final ones.
+    /// </summary>
     static void DrawStandings(Screen s, Game? game, byte alpha = 255)
     {
         var now = DateTime.UtcNow;
-        if (game == null || _batch != null || _competitions.On(game, now) is not { } c) return;
+        if (game == null || _batch != null || (_competitions.On(game, now) ?? _competitions.EndedOn(game, now)) is not { } c) return;
+        bool over = c.EndsUtc <= now;
         float w = s.CanvasW, h = s.CanvasH;
         var rows = Competitions.Rows(c).ToList();
         float x = w * 0.08f, y = h * 0.06f, bw = w * 0.84f, pad = w * 0.035f, headH = h * 0.034f, rowH = h * 0.027f;
         s.Fill(x, y, bw, headH + Math.Max(1, rows.Count) * rowH + pad * 1.6f, 0, 0, 0, (byte)(alpha * 0.72));
         float left = x + pad, inner = bw - 2 * pad, top = y + pad * 0.6f;
-        Text(s, c.Kind, h * 0.019f, SKColors.White, left, top, inner * 0.62f, headH * 0.85f, align: 0, alpha: alpha);
-        Text(s, Competitions.TimeLeft(c.EndsUtc, now), h * 0.016f, Cards.MarkColor, left + inner * 0.62f, top, inner * 0.38f, headH * 0.85f, align: 1, alpha: alpha);
+        Text(s, over ? $"{c.Kind}: final" : c.Kind, h * 0.019f, SKColors.White, left, top, inner * 0.62f, headH * 0.85f, align: 0, alpha: alpha);
+        Text(s, over ? Competitions.Ended(c.EndsUtc, now) : Competitions.TimeLeft(c.EndsUtc, now), h * 0.016f, Cards.MarkColor, left + inner * 0.62f, top, inner * 0.38f, headH * 0.85f, align: 1, alpha: alpha);
         top += headH + pad * 0.2f;
         if (rows.Count == 0) Text(s, "No scores yet: be the first", h * 0.015f, Dim, left, top, inner, rowH * 0.9f, align: 0, alpha: alpha);
         foreach (var (rank, name, score, me) in rows)

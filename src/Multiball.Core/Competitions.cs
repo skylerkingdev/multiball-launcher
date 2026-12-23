@@ -47,6 +47,11 @@ public sealed class Competitions
     public Competition? On(Game g, DateTime now) =>
         g.File is { } file ? _all.FirstOrDefault(c => c.Running(now) && c.Tables.Contains(file, StringComparer.OrdinalIgnoreCase)) : null;
 
+    /// <summary>What ended on this game within a day, when nothing runs on it now and somebody played: for its final standings.</summary>
+    public Competition? EndedOn(Game g, DateTime now) =>
+        g.File is not { } file || On(g, now) != null ? null
+        : _all.Where(c => c.EndsUtc <= now && now < c.EndsUtc.AddDays(1) && c.Top.Count > 0 && c.Tables.Contains(file, StringComparer.OrdinalIgnoreCase)).MaxBy(c => c.EndsUtc);
+
     /// <summary>A challenge can be started on this game now.</summary>
     public bool CanStart(Game g, DateTime now) => Hours.Count > 0 && g.File is { } file && _usable.Contains(file) && On(g, now) == null;
 
@@ -60,6 +65,12 @@ public sealed class Competitions
         return left.TotalDays >= 2 ? $"{(int)left.TotalDays} days left"
             : left.TotalHours >= 2 ? $"{(int)left.TotalHours} hours left"
             : left.TotalMinutes >= 1 ? $"{(int)left.TotalMinutes} min left" : "ends in a moment";
+    }
+
+    public static string Ended(DateTime endsUtc, DateTime now)
+    {
+        var ago = now - endsUtc;
+        return ago.TotalHours >= 2 ? $"ended {(int)ago.TotalHours} hours ago" : ago.TotalMinutes >= 1 ? $"ended {(int)ago.TotalMinutes} min ago" : "just ended";
     }
 
     public static string Length(int hours) => hours % 24 != 0 ? hours == 1 ? "1 hour" : $"{hours} hours" : hours == 24 ? "1 day" : $"{hours / 24} days";

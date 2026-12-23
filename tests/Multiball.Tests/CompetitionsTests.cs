@@ -67,6 +67,31 @@ public class CompetitionsTests
         Assert.Null(c.On(games[3], Now));
     }
 
+    [Fact]
+    public void Final_standings_show_for_a_day_until_something_new_runs_on_the_table()
+    {
+        var games = Make().Data.Games;
+        var c = Competitions.Parse(File);
+        var end = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Null(c.EndedOn(games[0], end.AddSeconds(-1)));
+        Assert.Equal(52, c.EndedOn(games[0], end)!.Id);
+        Assert.Null(c.On(games[0], end));
+        Assert.True(c.CanStart(games[0], end));
+        Assert.NotNull(c.EndedOn(games[0], end.AddHours(23)));
+        Assert.Null(c.EndedOn(games[0], end.AddDays(1)));
+        Assert.Null(c.EndedOn(games[1], Now)); // nobody played
+        Assert.Null(c.EndedOn(games[3], end));
+
+        var again = Competitions.Parse(File.Replace("\"tables\": [ \"C:\\\\T\\\\TZ.vpx\" ]", "\"tables\": [ \"C:\\\\T\\\\AFM\\\\AFM.vpx\" ]")
+            .Replace("\"2026-12-23T11:59:00Z\"", "\"2026-12-26T00:00:00Z\""));
+        Assert.Equal(53, again.On(games[0], end)!.Id); // the new one's standings, not the old one's
+        Assert.Null(again.EndedOn(games[0], end));
+    }
+
+    [Theory]
+    [InlineData(0.5, "just ended"), InlineData(1, "ended 1 min ago"), InlineData(119, "ended 119 min ago"), InlineData(23 * 60, "ended 23 hours ago")]
+    public void The_time_since_the_end_is_said_in_one_unit(double minutes, string expected) => Assert.Equal(expected, Competitions.Ended(Now.AddMinutes(-minutes), Now));
+
     [Theory]
     [InlineData(72 * 60, "3 days left"), InlineData(48 * 60 - 1, "47 hours left"), InlineData(120, "2 hours left"), InlineData(119, "119 min left"),
      InlineData(1, "1 min left"), InlineData(0.5, "ends in a moment")]
