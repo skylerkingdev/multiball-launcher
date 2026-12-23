@@ -1,0 +1,74 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Multiball.Core;
+
+/// <summary>
+/// What a score competition program on this PC says is running: which tables, until when, and how it stands. Multiball
+/// only reads its file (PinBot's competitions.json, described in its docs/VPIN.md); without one nothing of this shows.
+/// </summary>
+public sealed class Competitions
+{
+    public sealed record Standing(int Rank, string Name, long Score);
+
+    /// <param name="Mine">started by the member this cabinet belongs to, so they may end it</param>
+    /// <param name="Tables">the table files here it is played on</param>
+    public sealed record Competition(long Id, string Title, bool Weekly, bool Mine, DateTime StartsUtc, DateTime EndsUtc, int Players,
+        List<Standing> Top, Standing? Me, List<string> Tables)
+    {
+        public bool Running(DateTime now) => StartsUtc <= now && now < EndsUtc;
+        public string Kind => Weekly ? "Weekly competition" : "Challenge";
+    }
+
+    sealed record Written(int Format, List<int>? Hours, List<Competition>? Competitions, Dictionary<string, string>? Tables);
+
+    public static readonly Competitions None = new();
+
+    /// <summary>The lengths a challenge can have, in hours.</summary>
+    public IReadOnlyList<int> Hours { get; private init; } = [];
+    readonly List<Competition> _all = [];
+    readonly HashSet<string> _usable = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The file's content; <see cref="None"/> for anything that is not a file this version understands.</summary>
+    public static Competitions Parse(string text)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<Written>(text, JsonSerializerOptions.Web) is not { Format: 1 } w) return None;
+            var c = new Competitions { Hours = w.Hours ?? [] };
+            c._all.AddRange((w.Competitions ?? []).Where(x => x is { Top: not null, Tables: not null, Title: not null }));
+            c._usable.UnionWith((w.Tables ?? []).Keys);
+            return c;
+        }
+        catch (JsonException) { return None; }
+    }
+
+    /// <summary>What runs on this game now; null: nothing.</summary>
+    public Competition? On(Game g, DateTime now) =>
+        g.File is { } file ? _all.FirstOrDefault(c => c.Running(now) && c.Tables.Contains(file, StringComparer.OrdinalIgnoreCase)) : null;
+
+    /// <summary>A challenge can be started on this game now.</summary>
+    public bool CanStart(Game g, DateTime now) => Hours.Count > 0 && g.File is { } file && _usable.Contains(file) && On(g, now) == null;
+
+    /// <summary>The ids of the games something runs on now.</summary>
+    public HashSet<string> Games(IEnumerable<Game> games, DateTime now) =>
+        _all.Any(c => c.Running(now)) ? games.Where(g => On(g, now) != null).Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
+
+    public static string TimeLeft(DateTime endsUtc, DateTime now)
+    {
+        var left = endsUtc - now;
+        return left.TotalDays >= 2 ? $"{(int)left.TotalDays} days left"
+            : left.TotalHours >= 2 ? $"{(int)left.TotalHours} hours left"
+            : left.TotalMinutes >= 1 ? $"{(int)left.TotalMinutes} min left" : "ends in a moment";
+    }
+
+    public static string Length(int hours) => hours % 24 != 0 ? hours == 1 ? "1 hour" : $"{hours} hours" : hours == 24 ? "1 day" : $"{hours / 24} days";
+
+    /// <summary>The rows to show: the best ones, and the player's own place when it is further down.</summary>
+    public static IEnumerable<(string Rank, string Name, string Score, bool Me)> Rows(Competition c)
+    {
+        static string Points(long score) => score.ToString("N0", CultureInfo.InvariantCulture);
+        foreach (var s in c.Top) yield return ($"{s.Rank}", s.Name, Points(s.Score), s == c.Me);
+        if (c.Me is { } me && !c.Top.Contains(me)) yield return ($"{me.Rank}", me.Name, Points(me.Score), true);
+    }
+}

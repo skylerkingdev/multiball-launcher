@@ -8,6 +8,7 @@ brings it back. With nothing pressed for longer, attract mode shows the tables o
 closes first.
 
 Hold **Start** on a table for its options: other ways to play it (if its game has any), favorite, reset its pictures.
+A table with a competition also has the challenge options below.
 Hold **Exit** for the System menu:
 
 - **Volume**
@@ -19,6 +20,20 @@ Hold **Exit** for the System menu:
   Take pictures key), and **Let phones connect** when the Windows Firewall is blocking the companion.
 - **Pair a phone or computer:** shows a code and a QR code to scan. **Open in browser** opens the companion on this PC.
 - **Power:** restart or shut down the PC, restart Multiball Launcher, or exit it.
+
+## Competitions (PinBot)
+
+[PinBot](https://github.com/skylerkingdev/PinBot) runs high-score competitions in a Discord server. When it is set up on
+the same PC, the wheel shows them. Without it, none of this appears. There is nothing to turn on.
+
+- **Competitions** is a playlist under Visual Pinball X with every table that has a competition now. It goes away when
+  none is running.
+- Those tables have PinBot's face on their wheel. Their picture shows how long is left, the best scores and your place.
+  After a game it shows your new place, a few seconds after the wheel is back.
+- Hold **Start** on a table and choose **Start a challenge** to start one, for an hour up to a week. PinBot posts it in
+  Discord, and everyone can play. **End your challenge** ends one you started.
+- If PinBot is not running when the wheel opens, it is started. So you can keep it from starting with Windows (Task
+  Manager → Startup apps) and still have your scores count.
 
 ## Controls
 

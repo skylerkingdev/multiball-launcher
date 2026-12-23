@@ -1,6 +1,6 @@
 namespace Multiball.Core;
 
-public enum CollectionKind { Favorites, Recent, MostPlayed, List, Playlist }
+public enum CollectionKind { Competitions, Favorites, Recent, MostPlayed, List, Playlist }
 
 /// <summary>Something the wheel can show: a list, a playlist, or a built-in collection.</summary>
 public sealed record Collection(string Id, string Name, CollectionKind Kind, string? ListId, Playlist? Playlist, int Depth);
@@ -10,9 +10,12 @@ public sealed partial class Library
     /// <summary>How many games the Recently played and Most played collections hold.</summary>
     public int TopCount { get; set; } = 25;
 
+    /// <summary>The games a competition runs on now (ids); not saved. They make each list's Competitions collection.</summary>
+    public HashSet<string> Competing { get; set; } = [];
+
     /// <summary>
     /// Everything the wheel can show, as two levels: each list (a kind of game: depth 0, its "All games") followed by
-    /// its own collections (depth 1: Favorites, Recently played, Most played, then its playlists), then playlists
+    /// its own collections (depth 1: Competitions, Favorites, Recently played, Most played, then its playlists), then playlists
     /// across lists (depth 0, opened directly). Empty collections and playlists turned off are left out.
     /// </summary>
     public List<Collection> Collections()
@@ -22,6 +25,7 @@ public sealed partial class Library
         {
             var w = Data.Wheel;
             all.Add(new($"list:{list.Id}", list.Name, CollectionKind.List, list.Id, null, 0));
+            all.Add(new($"builtin:competitions:{list.Id}", "Competitions", CollectionKind.Competitions, list.Id, null, 1));
             if (w.Favorites) all.Add(new($"builtin:favorites:{list.Id}", "Favorites", CollectionKind.Favorites, list.Id, null, 1));
             if (w.RecentlyPlayed) all.Add(new($"builtin:recent:{list.Id}", "Recently played", CollectionKind.Recent, list.Id, null, 1));
             if (w.MostPlayed) all.Add(new($"builtin:most:{list.Id}", "Most played", CollectionKind.MostPlayed, list.Id, null, 1));
@@ -67,6 +71,8 @@ public sealed partial class Library
     {
         switch (c.Kind)
         {
+            case CollectionKind.Competitions:
+                return Visible(c.ListId).Where(g => Competing.Contains(g.Id)).ToList();
             case CollectionKind.Favorites:
                 return Visible(c.ListId).Where(g => g.Favorite).ToList();
             case CollectionKind.Recent:

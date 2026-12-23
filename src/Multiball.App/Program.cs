@@ -223,6 +223,7 @@ unsafe static partial class Program
         Log.Info($"library: {_lib.Data.Games.Count} games in {_lib.Data.Lists.Count} lists ({scan.Added} new, {scan.Missing} missing, {scan.Moved.Count} moved)");
         SyncProfiles(ProfileUpdates.Current, toast: false); // this version's built-in profiles may be newer
         SaveLibrary();
+        ReadCompetitions();
         _collections = _lib.Collections();
         // No games yet (a first start): the wheel says how to add them from the companion.
         if (_collections.Count == 0) Log.Warn("no games yet: add them in the companion (Games → Add a game)");
@@ -290,6 +291,7 @@ unsafe static partial class Program
         _gameExitWasDown = ExitKeyDown(); // a key stuck down at start is not a press
         _input.Reset(Now);
         if (Updater.Installed) Commands.InstalledStart(_folder);
+        if (_test == null) _ = Task.Run(StartPinBot);
         // Desktop mode with no games: the companion is where they are added, so it opens in the browser, once ever.
         if (_settings.Desktop && _collections.Count == 0 && !_settings.CompanionOpened && _companion != null)
         {
@@ -312,6 +314,7 @@ unsafe static partial class Program
             TickBatch();
             RunWaitingSetups();
             TickRescan();
+            TickCompetitions();
             if (_launcher.State == LaunchState.Idle && stop.WaitOne(0))
             {
                 Log.Info("asked to stop (update or installer)");
@@ -542,13 +545,14 @@ unsafe static partial class Program
     /// <summary>After stats, favorites or hiding changed: rebuild the collections, staying on the same game if possible.</summary>
     static void Refresh()
     {
-        var colId = _collections.Count > 0 ? _collections[_col].Id : null;
+        var (colId, listId) = _collections.Count > 0 ? (_collections[_col].Id, _collections[_col].ListId) : (null, null);
         var menuId = _view is View.Collections or View.Kinds && _colSel < _collections.Count ? _collections[_colSel].Id : null;
         var gameId = Current?.Id;
         _collections = _lib.Collections();
         _problemCount = UnseenProblems();
         Changed("library", "status", "problems");
         int idx = _collections.FindIndex(c => c.Id == colId);
+        if (idx < 0) idx = _collections.FindIndex(c => c.Kind == CollectionKind.List && c.ListId == listId); // its list, all games
         if (idx < 0) idx = Math.Max(0, _collections.FindIndex(c => c.Kind == CollectionKind.List));
         float keepPos = _pos - _sel;
         OpenCollection(idx, gameId);
@@ -668,6 +672,7 @@ unsafe static partial class Program
                 items.Add(new($"Play: {o.Name}", () => { _menus.Clear(); Launch(game, o); }));
         }
         catch (Exception e) { Log.Warn($"options for {game.Name}: {e.Message}"); }
+        AddChallengeItems(game, items);
         items.Add(new(() => game.Favorite ? "Remove from Favorites" : "Add to Favorites", () =>
         {
             game.Favorite = !game.Favorite;

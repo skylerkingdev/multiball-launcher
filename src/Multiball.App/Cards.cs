@@ -57,6 +57,34 @@ static class Cards
         return bmp;
     }
 
+    public static readonly SKColor MarkColor = new(243, 178, 60);
+
+    /// <summary>PinBot's icon (src/pinbot.svg there), for a table with a competition.</summary>
+    public static SKBitmap CompetitionMark(int size)
+    {
+        var bmp = new SKBitmap(new SKImageInfo(size, size, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var c = new SKCanvas(bmp);
+        c.Clear(SKColors.Transparent);
+        c.Scale(size / 64f);
+        using var p = new SKPaint { IsAntialias = true };
+        void Circle(float x, float y, float r, SKColor color) { p.Color = color; c.DrawCircle(x, y, r, p); }
+        SKColor dark = new(18, 18, 24), orange = new(235, 110, 40);
+        p.Color = dark;
+        c.DrawRoundRect(0, 0, 64, 64, 14, 14, p);
+        p.Color = MarkColor;
+        c.DrawRect(30.5f, 13, 3, 9, p);
+        Circle(32, 12, 5, orange);
+        Circle(11.5f, 38, 4, MarkColor);
+        Circle(52.5f, 38, 4, MarkColor);
+        Circle(32, 38, 18, new(233, 233, 240));
+        p.Color = dark;
+        c.DrawRoundRect(18.5f, 32, 27, 13, 6.5f, 6.5f, p);
+        Circle(25.5f, 38.5f, 3.6f, orange);
+        Circle(38.5f, 38.5f, 3.6f, orange);
+        Circle(24, 27, 3, SKColors.White);
+        return bmp;
+    }
+
     /// <summary>A plain playfield backdrop in the kind's color: a soft glow up top fading to near black, no text.</summary>
     public static SKBitmap Backdrop(int w, int h, SKColor kind)
     {

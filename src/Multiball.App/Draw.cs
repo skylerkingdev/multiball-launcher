@@ -134,6 +134,7 @@ static partial class Program
             s.Draw(bg, 0, 0, w, h, cover: true);
             if (shown > 0) s.Fill(0, 0, w, h, 0, 0, 0, Faded(shown, 175));
         }
+        DrawStandings(s, game); // stays when the wheel fades: it belongs to the picture
         if (shown <= 0) return;
         var c = _collections[_col];
         var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
@@ -159,6 +160,7 @@ static partial class Program
             WheelTarget(s, gi, SKRect.Create(x, cy - size / 2, size, size));
             byte alpha = Faded(shown, (int)Math.Clamp(255 - 40 * Math.Abs(off), 60, 255));
             if (Badge(s, g, 512) is { } wt) s.Draw(wt, x, cy - size / 2, size, size, alpha: alpha);
+            DrawCompetitionMark(s, g, x, cy - size / 2, size, alpha);
         }
         // The badge carries the game's name, maker and year: under it, the playlist and where in it this game is.
         byte textAlpha = Faded(shown, 255);
@@ -305,7 +307,8 @@ static partial class Program
         if (_attractGame != null && MediaOrCard(s, _attractGame, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } cur)
             s.Draw(cur, 0, 0, w, h, cover: true, alpha: (byte)(255 * fade));
         s.Fill(0, 0, w, h, 0, 0, 0, Fixed.AttractDim);
-        // Nothing on top: just each game's playfield, fading from one to the next.
+        // Nothing on top but a running competition's standings: just each game's playfield, fading from one to the next.
+        DrawStandings(s, _attractGame, (byte)(255 * fade));
     }
 
     static void DrawSide(Screen s)
