@@ -121,6 +121,11 @@ static partial class Program
         return (float)Math.Clamp(1 - idle, 0, 1);
     }
 
+    /// <summary>Places on each side of the middle one.</summary>
+    const int WheelSpan = 5;
+    /// <summary>Enough games to fill every place: past the last one the first follows on. Fewer are a row with two ends.</summary>
+    static bool WheelGoesRound => _games.Count > 2 * WheelSpan;
+
     static byte Faded(float shown, int alpha) => (byte)Math.Clamp(alpha * shown, 0, 255);
 
     static void DrawWheel(Screen s)
@@ -140,17 +145,16 @@ static partial class Program
         var header = c.Depth > 0 && c.ListId != null && _lib.GetList(c.ListId) is { } parent ? $"{parent.Name}  ›  {c.Name}" : c.Name;
 
         float baseSize = w * 0.28f, cy = h * 0.70f;
-        const int span = 5;
+        const int span = WheelSpan;
         // Wheels shrink with distance from the middle; each sits half its own size plus half its neighbour's away, with
         // a gap, so none touches the next. Along(a) is the size covered from the middle out to a (in base sizes).
         const float shrink = 0.22f, smallest = 0.35f, gap = 0.10f;
         const float knee = (1 - smallest) / shrink;
         static float Along(float a) => (a <= knee ? a - shrink / 2 * a * a : knee - shrink / 2 * knee * knee + smallest * (a - knee)) + gap * a;
-        // Each game once: a wheel shorter than the 11 places shows just its games around the middle, never repeats.
-        int n = _games.Count, from = n > 2 * span ? -span : -(n - 1) / 2, to = n > 2 * span ? span : n / 2;
-        for (int k = from; k <= to; k++)
+        // Each game once: a wheel shorter than the 11 places is a row that slides, so no game jumps from side to side.
+        int from = WheelGoesRound ? (int)Math.Round(_pos) - span : 0, to = WheelGoesRound ? from + 2 * span : _games.Count - 1;
+        for (int idx = from; idx <= to; idx++)
         {
-            int idx = (int)Math.Round(_pos) + k;
             float off = idx - _pos;
             if (Math.Abs(off) > span) continue;
             int gi = ((idx % _games.Count) + _games.Count) % _games.Count;

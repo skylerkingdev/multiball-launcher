@@ -569,8 +569,11 @@ unsafe static partial class Program
         int n = _games.Count;
         if (n == 0) return;
         _sel = (_sel + d + n) % n;
-        if (_sel - _pos > n / 2f) _pos += n;
-        else if (_pos - _sel > n / 2f) _pos -= n;
+        if (WheelGoesRound) // else a row: from the last game to the first it slides back
+        {
+            if (_sel - _pos > n / 2f) _pos += n;
+            else if (_pos - _sel > n / 2f) _pos -= n;
+        }
         Remember();
     }
 
