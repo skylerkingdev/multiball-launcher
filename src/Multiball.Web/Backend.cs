@@ -205,7 +205,7 @@ public sealed record ListDto(string Id, string Name, bool Hidden, int Count, boo
 public sealed record ProfileDto(string Id, string Name, string Description, bool Found, int Tables, List<FoundField> Fields, List<string> UsedBy, string? TablesIn = null);
 
 /// <param name="Learning">the button the cabinet is waiting to learn, or null</param>
-/// <param name="PadExitInGames">gamepads are read during games, and holding View/Back closes the game</param>
+/// <param name="PadExitInGames">gamepads are read during games, and holding their Exit closes the game</param>
 /// <param name="PadExitName">that button's name on the pad used last ("View", "Share"...)</param>
 /// <param name="ExitTap">a tap of Exit closes a game (off: Exit must be held, and a tap is the game's)</param>
 /// <param name="CaptureKey">the key that takes a table's pictures during a game; Learning is "Capture" while it is learned</param>

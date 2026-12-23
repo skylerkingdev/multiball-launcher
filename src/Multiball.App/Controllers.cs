@@ -29,6 +29,7 @@ unsafe static class Controllers
         _pads.TryGetValue(_lastPad, out var handle);
         var pad = (SDL_Gamepad*)handle;
         var type = pad != null ? SDL_GetGamepadType(pad) : SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOXONE;
+        bool old = type == SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOX360; // and most cabinet boards that present as a gamepad
         bool ps = type is SDL_GamepadType.SDL_GAMEPAD_TYPE_PS3 or SDL_GamepadType.SDL_GAMEPAD_TYPE_PS4 or SDL_GamepadType.SDL_GAMEPAD_TYPE_PS5;
         bool nintendo = type.ToString().Contains("NINTENDO", StringComparison.Ordinal);
         if (p is "a" or "b" or "x" or "y")
@@ -50,8 +51,8 @@ unsafe static class Controllers
         }
         return p switch
         {
-            "start" => ps ? "Options" : nintendo ? "+" : "Menu",
-            "back" => ps ? "Share" : nintendo ? "\u2212" : "View",
+            "start" => ps ? "Options" : nintendo ? "+" : old ? "Start" : "Menu",
+            "back" => ps ? "Share" : nintendo ? "\u2212" : old ? "Back" : "View",
             "guide" => "Home",
             "leftshoulder" => ps ? "L1" : nintendo ? "L" : "LB",
             "rightshoulder" => ps ? "R1" : nintendo ? "R" : "RB",
@@ -66,7 +67,7 @@ unsafe static class Controllers
 
     /// <summary>
     /// Whether any of these inputs is down now, read from the controllers' state (used while a game runs, when the
-    /// wheel's events are not read). Gamepad buttons and other controllers' buttons only.
+    /// wheel's events are not read).
     /// </summary>
     public static bool AnyDown(IEnumerable<string> inputs)
     {
@@ -76,14 +77,30 @@ unsafe static class Controllers
             if (name.StartsWith("Pad ", StringComparison.OrdinalIgnoreCase))
             {
                 var b = SDL_GetGamepadButtonFromString(name[4..]);
-                if (b == SDL_GamepadButton.SDL_GAMEPAD_BUTTON_INVALID) continue;
-                foreach (var p in _pads.Values) if (SDL_GetGamepadButton((SDL_Gamepad*)p, b)) return true;
+                if (b != SDL_GamepadButton.SDL_GAMEPAD_BUTTON_INVALID)
+                {
+                    foreach (var p in _pads.Values) if (SDL_GetGamepadButton((SDL_Gamepad*)p, b)) return true;
+                    continue;
+                }
+                var axis = SDL_GetGamepadAxisFromString(name[4..^1]); // "lefttrigger+": an axis and its direction
+                if (axis == SDL_GamepadAxis.SDL_GAMEPAD_AXIS_INVALID) continue;
+                int sign = name[^1] == '-' ? -1 : 1;
+                foreach (var p in _pads.Values) if (sign * SDL_GetGamepadAxis((SDL_Gamepad*)p, axis) > 16000) return true;
+            }
+            else if (name.StartsWith("Joy hat ", StringComparison.OrdinalIgnoreCase))
+            {
+                uint bit = name[8..].ToLowerInvariant() switch { "up" => SDL_HAT_UP, "down" => SDL_HAT_DOWN, "left" => SDL_HAT_LEFT, "right" => SDL_HAT_RIGHT, _ => 0u };
+                foreach (var j in _sticks.Values) if ((SDL_GetJoystickHat((SDL_Joystick*)j, 0) & bit) != 0) return true;
             }
             else if (name.StartsWith("Joy button ", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[11..], out var n) && n > 0)
                 foreach (var j in _sticks.Values) if (SDL_GetJoystickButton((SDL_Joystick*)j, n - 1)) return true;
         }
         return false;
     }
+
+    /// <summary>Whether a controller that could press one of these inputs is connected.</summary>
+    public static bool CanPress(IEnumerable<string> inputs) =>
+        inputs.Any(n => n.StartsWith("Pad ", StringComparison.OrdinalIgnoreCase) ? _pads.Count > 0 : _sticks.Count > 0);
 
     /// <summary>Names of the connected controllers, for the companion.</summary>
     public static List<string> Connected()

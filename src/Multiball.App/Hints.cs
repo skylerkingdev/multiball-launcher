@@ -35,7 +35,7 @@ static partial class Program
     /// <summary>How to move along the wheel (left/right) or through a menu (up/down) with the device used last.</summary>
     static string MoveHint(bool menu) => _input.LastDevice switch
     {
-        Device.Pad => "D-pad",
+        Device.Pad when _settings.Desktop => "D-pad",
         Device.Mouse => "Scroll",
         Device.Keys when _settings.Desktop => menu ? "Arrows" : "Left/right",
         _ => "Flippers",

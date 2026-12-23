@@ -183,7 +183,7 @@ static partial class Program
     }
 
     /// <summary>
-    /// Gamepads read during games (holding View/Back closes the game) or not. Applies at once, a running game
+    /// Gamepads read during games (holding their Exit closes the game) or not. Applies at once, a running game
     /// included: on, the controllers open now; off, they are shut down if a game has the screen.
     /// </summary>
     public static string? SetPadExitInGames(bool on)

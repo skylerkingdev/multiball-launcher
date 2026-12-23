@@ -110,11 +110,11 @@ sealed class Input
 
     /// <summary>
     /// Settings from before Up, Down and Menu existed (0.9.20 and older) had the arrow keys and d-pad on the page
-    /// buttons and the gamepad's Start/Menu on Start: move them. True if anything changed.
+    /// buttons: move them. True if anything changed.
     /// </summary>
-    /// <remarks>Version 2 (0.9.22): the gamepad's bumpers moved from the flippers to the magna saves. Version 3 (0.9.63): the Take
-    /// pictures key became the coin key (see Program; nothing to do here).</remarks>
-    public const int ControlsVersion = 3;
+    /// <remarks>Version 3 (0.9.63): the Take pictures key became the coin key (see Program; nothing to do here). Version 4 (0.9.65):
+    /// the gamepad's triggers are flippers too, as in Pinball FX, and its Start button is Start (it was Menu).</remarks>
+    public const int ControlsVersion = 4;
 
     public static bool Migrate(Dictionary<string, List<string>> keys, Dictionary<string, List<string>> pad, int from)
     {
@@ -134,31 +134,50 @@ sealed class Input
         Move(keys, "NextPage", "Down", "Down", onlyNew: true);
         Move(pad, "PrevPage", "Pad dpup", "Up", onlyNew: true);
         Move(pad, "NextPage", "Pad dpdown", "Down", onlyNew: true);
-        Move(pad, "Start", "Pad start", "Menu", onlyNew: true);
         if (from < 2)
         {
             Move(pad, "Left", "Pad leftshoulder", "PrevPage", onlyNew: false);
             Move(pad, "Right", "Pad rightshoulder", "NextPage", onlyNew: false);
         }
+        Move(pad, "Menu", "Pad start", "Start", onlyNew: false);
+        foreach (var (flipper, trigger) in new[] { ("Left", "Pad lefttrigger+"), ("Right", "Pad righttrigger+") })
+        {
+            if (!pad.Values.Any(l => l.Contains(trigger, StringComparer.OrdinalIgnoreCase)))
+                (pad.TryGetValue(flipper, out var list) ? list : pad[flipper] = new()).Add(trigger);
+        }
         return true;
     }
 
     /// <summary>
-    /// Gamepads (Xbox, PlayStation, Switch, and cabinet boards that present as one). Buttons and d-pad only: on a cabinet
-    /// board a "stick" may be the nudge sensor and a "trigger" the plunger, so those are only used when added by hand.
+    /// Gamepads (Xbox, PlayStation, Switch, and cabinet boards that present as one), named as on a cabinet: triggers are
+    /// the flippers (as in Pinball FX), bumpers the magna saves, Start is Start and Select (Back, View) is Exit. On a
+    /// cabinet board a "stick" may be the nudge sensor: sticks are only used when added by hand.
     /// </summary>
     public static Dictionary<string, List<string>> DefaultPadBindings() => new()
     {
-        ["Left"] = new() { "Pad dpleft" },
-        ["Right"] = new() { "Pad dpright" },
+        ["Left"] = new() { "Pad dpleft", "Pad lefttrigger+" },
+        ["Right"] = new() { "Pad dpright", "Pad righttrigger+" },
         ["PrevPage"] = new() { "Pad leftshoulder" },
         ["NextPage"] = new() { "Pad rightshoulder" },
-        ["Start"] = new() { "Pad a" },
+        ["Start"] = new() { "Pad a", "Pad start" },
         ["Exit"] = new() { "Pad b", "Pad back" },
         ["Up"] = new() { "Pad dpup" },
         ["Down"] = new() { "Pad dpdown" },
-        ["Menu"] = new() { "Pad start" },
+        ["Menu"] = new(),
     };
+
+    /// <summary>
+    /// The controller inputs that close a game when held: those set for Exit, and View or Home when set for Menu. B, an
+    /// original Exit button, is left to the game (many use it) unless it is the only one. Never another button's.
+    /// </summary>
+    public static List<string> PadExit(Dictionary<string, List<string>> pad)
+    {
+        static bool Is(string n, string name) => n.Equals(name, StringComparison.OrdinalIgnoreCase);
+        var exit = pad.GetValueOrDefault("Exit") ?? new();
+        var closes = exit.Where(n => !Is(n, "Pad b"))
+            .Concat((pad.GetValueOrDefault("Menu") ?? new()).Where(n => Is(n, "Pad back") || Is(n, "Pad guide"))).ToList();
+        return closes.Count > 0 ? closes : exit.ToList();
+    }
 
     /// <summary>Plain names for the buttons, for menus and the companion.</summary>
     public static string ActName(Act a) => a switch
@@ -186,7 +205,7 @@ sealed class Input
             // By position, as SDL reads them: Xbox letters, PlayStation symbols.
             "a" => "A / Cross (bottom)", "b" => "B / Circle (right)", "x" => "X / Square (left)", "y" => "Y / Triangle (top)",
             "start" => "Start/Menu",
-            "back" => "Back/View",
+            "back" => "Select (Back/View)",
             "guide" => "Home",
             "leftshoulder" => "left bumper",
             "rightshoulder" => "right bumper",

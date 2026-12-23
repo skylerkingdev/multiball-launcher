@@ -48,10 +48,11 @@ sealed class AppSettings
     /// <summary>Which defaults Keys and Pad were last brought up to (Input.Migrate); 0 in settings from before 0.9.22.</summary>
     public int ControlsVersion { get; set; }
     /// <summary>
-    /// Gamepads are read while a game runs, so holding the pad's View/Back (or Guide) closes the game as holding the
-    /// Exit key does. Off by default: then nothing of ours touches the controllers during a game.
+    /// Gamepads are read while a game runs, so holding the pad's Exit closes the game as holding the Exit key does. On by
+    /// default (0.9.65): some cabinets have only a gamepad. Off, or with no such controller connected, nothing of ours
+    /// touches the controllers during a game.
     /// </summary>
-    public bool PadExitInGames { get; set; }
+    public bool PadExitInGames { get; set; } = true;
     /// <summary>A tap of Exit closes a running game. Off (the default): Exit is held to close it, and a tap is the game's.</summary>
     public bool ExitTapClosesGames { get; set; }
     /// <summary>The companion was opened in the browser at a first desktop start (done once).</summary>
@@ -240,6 +241,8 @@ unsafe static partial class Program
         {
             // Version 3 (0.9.63): the Take pictures key was the media "next track" key when a press was enough; it is held now.
             if (_settings.ControlsVersion < 3 && _settings.CaptureVirtualKey == 0xB0) _settings.CaptureVirtualKey = new AppSettings().CaptureVirtualKey;
+            // Version 4 (0.9.65): a gamepad's Exit closes games without a setting to find.
+            _settings.PadExitInGames = true;
             Log.Info($"controls: brought up to date (from version {_settings.ControlsVersion} to {Input.ControlsVersion}); take pictures key: {KeyNames.Name(_settings.CaptureVirtualKey)}");
             _settings.ControlsVersion = Input.ControlsVersion;
             AppSettingsStore.Save(_folder, _settings);
@@ -1008,8 +1011,8 @@ unsafe static partial class Program
         }
         foreach (var s in _screens) s.Black(); // curtain while the game starts
         _input.Learner = null;
-        // The game has the controllers to itself (and nothing of ours polls them), unless pads may close games.
-        if (!_settings.PadExitInGames) Controllers.Stop();
+        // The game has the controllers to itself (and nothing of ours polls them), unless one of them can close it.
+        if (!_settings.PadExitInGames || !Controllers.CanPress(PadExitInputs())) Controllers.Stop();
         _padExitFired = false;
         ParkCursor();
         _gameSince = DateTime.Now;
@@ -1149,16 +1152,10 @@ unsafe static partial class Program
         return (text, false);
     }
 
-    /// <summary>
-    /// The gamepad buttons that close a game when held (with "Gamepad closes games" on): the View/Back and Guide
-    /// buttons bound to Exit or Menu. Face buttons, bumpers and the d-pad are the game's: never these.
-    /// </summary>
-    static IEnumerable<string> PadExitInputs() =>
-        Bindings(Act.Exit).Concat(Bindings(Act.Menu))
-            .Where(n => n.Equals("Pad back", StringComparison.OrdinalIgnoreCase) || n.Equals("Pad guide", StringComparison.OrdinalIgnoreCase))
-            .DefaultIfEmpty("Pad back");
+    /// <summary>The controller buttons that close a game when held (with "Gamepad closes games" on).</summary>
+    static List<string> PadExitInputs() => Input.PadExit(_settings.Pad);
 
-    static string PadExitName() => Controllers.Label(PadExitInputs().First()) ?? "View";
+    static string PadExitName() => PadExitInputs().FirstOrDefault() is { } first ? Controllers.Label(first) ?? Input.Pretty(first) : "Exit: none set";
 
     const double PadExitHoldSeconds = 1.5;
     const double ExitHoldSeconds = 1;
@@ -1172,7 +1169,7 @@ unsafe static partial class Program
         bool active = _launcher.State != LaunchState.Idle;
         // A gamepad closes the game with a hold (a tap of View is often the game's own menu): asked to close after
         // PadExitHoldSeconds, forced as with the key after ForceCloseSeconds more.
-        if (_settings.PadExitInGames && active && _hidden)
+        if (_settings.PadExitInGames && active)
         {
             bool pad = Controllers.AnyDown(PadExitInputs());
             if (!pad) { _padExitHeld.Reset(); _padExitFired = false; }

@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.9.64</Version>
+    <Version>0.9.65</Version>
     <Product>Multiball Launcher</Product>
     <!-- Package versions are pinned in each project's packages.lock.json (committed); CI restores in locked mode. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
