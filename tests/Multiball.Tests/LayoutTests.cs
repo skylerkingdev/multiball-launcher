@@ -882,16 +882,20 @@ public class LayoutTests
     {
         using var c = new Cabinet();
         var t = c.Table("Whirlwind.vpx");
-        foreach (var name in new[] { "Whirlwind.directb2s", "Whirlwind.ini", "Whirlwind.zip", "Whirlwind.nv", "Whirlwind.fpt", "Whirlwind.pal", "Whirlwind 2.directb2s" })
+        foreach (var name in new[] { "Whirlwind.directb2s", "Whirlwind.ini", "Whirlwind.vbs", "Whirlwind 2.vbs", "Whirlwind.zip", "Whirlwind.nv", "Whirlwind.fpt", "Whirlwind.pal", "Whirlwind 2.directb2s" })
             File.WriteAllText(Path.Combine(c.Tables, name), "x");
         // a ROM, a save and colors of the same name are placed elsewhere by the game's rules, and a kind it has no rule for is not its own
         Assert.Equal(new[] { "Whirlwind.directb2s", "Whirlwind.ini" },
             Placement.RenamedWith(c.Lib, c.List, t.File!).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
 
+        // Its script is the old version's code: VPX would run it in place of the new table's own.
+        Assert.Equal("Whirlwind.vbs", Path.GetFileName(Placement.OldScript(c.Lib, c.List, t.File!)));
+
         // Another game keeps its tables in the same folder and has one of that name: whose the backglass is cannot be told.
         c.Lib.Data.Lists.Add(new GameList { Id = "fp", Recipe = "fp", Sources = { new FolderSource { Folder = c.Tables, Pattern = "*.fpt" } } });
         c.Lib.Data.Games.Add(new Game { Id = "fp:whirlwind", List = "fp", Name = "Whirlwind", File = Path.Combine(c.Tables, "Whirlwind.fpt") });
         Assert.Empty(Placement.RenamedWith(c.Lib, c.List, t.File!));
+        Assert.Null(Placement.OldScript(c.Lib, c.List, t.File!));
     }
 
     [Fact]

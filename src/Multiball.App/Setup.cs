@@ -93,6 +93,8 @@ static partial class Program
     {
         /// <summary>The old table file the new one replaces (archived), when an update comes under another file name.</summary>
         public string? OldTable { get; init; }
+        /// <summary>The script beside the table that belongs to the version being replaced (archived).</summary>
+        public string? OldScript { get; init; }
         /// <summary>The table's pictures go to the archive and are taken again (a new table file was given).</summary>
         public bool NewPictures { get; init; }
     }
@@ -213,6 +215,8 @@ static partial class Program
                     renamed.Add(Path.GetFileName(from));
             }
         }
+        // Any new version, under the old name or another: the old one's script does not stay for it.
+        var oldScript = game?.File != null && mainDest != null && !(oldTable != null && r.KeepOldTable) ? Placement.OldScript(_lib, list, game.File) : null;
         var targets = list.Placement.Select(p => p.Target).Where(t => t.Length > 0).Append("{GameFolder}").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? error = items.Any(i => i.Unknown) ? "Some files have no place yet: choose where they go."
             : items.Any(i => !i.Skip && i.Destination == null) ? (rom == null ? "The ROM name is needed for some files: type it in." : "Some files have no place.")
@@ -223,8 +227,8 @@ static partial class Program
             && MediaTypes.Screens.Any(t => _lib.FindCapture(game!, t) != null);
         bool newPictures = hasPictures && (r.NewPictures ?? true);
         var dto = new PlanDto(error, isNew, game?.Id, list.Id, name, maker, year, rom, gameFolder, parent, isNew ? parents : new(), items, targets, _launcher.State != LaunchState.Idle,
-            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed, hasPictures, newPictures, ownFolder);
-        return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null, NewPictures = newPictures };
+            oldTable == null ? null : Path.GetFileName(oldTable), oldTable != null && r.KeepOldTable, renamed, oldScript == null ? null : Path.GetFileName(oldScript), hasPictures, newPictures, ownFolder);
+        return new(dto, moves, game, list, mainDest) { OldTable = replaceTable ? oldTable : null, OldScript = oldScript, NewPictures = newPictures };
     }
 
 
@@ -319,6 +323,7 @@ static partial class Program
         {
             var replaced = moves.Select(m => m.Destination!).Where(File.Exists).ToList();
             if (plan.OldTable != null && File.Exists(plan.OldTable)) replaced.Add(plan.OldTable);
+            if (plan.OldScript != null && File.Exists(plan.OldScript) && !replaced.Contains(plan.OldScript, StringComparer.OrdinalIgnoreCase)) replaced.Add(plan.OldScript);
             // The old table's own files get the new name too (the plan listed them), before anything else moves. As
             // copies: the ones with the old name go to the archive with the old table, so Put back brings back both.
             if (plan.OldTable != null && dto.Renamed is { Count: > 0 } && plan.MainDestination != null)

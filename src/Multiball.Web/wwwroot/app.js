@@ -941,6 +941,7 @@ function planHtml(p) {
         ? 'Off: the new file becomes a table of its own, and the old one stays.'
         : `The old file goes to the archive; the table keeps its pictures, plays and playlists.${p.renamed?.length ? ` These get the new name too (the old ones go to the archive): ${p.renamed.map(esc).join(', ')}.` : ''}`}</span></span>
       <input type="checkbox" data-keepold ${p.keepOldTable ? '' : 'checked'}></label></div>` : ''}
+    ${p.oldScript ? `<p class="muted small">The old version's script, ${esc(p.oldScript)}, goes to the archive: beside the table, it would run instead of the new version's own.</p>` : ''}
     ${p.hasPictures ? `<div class="card">
       <label class="switch"><span>Take new pictures<span class="muted small" style="display:block">${p.newPictures
         ? 'The old pictures go to the archive; new ones are taken the next time the table is played.'

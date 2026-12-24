@@ -172,6 +172,8 @@ To update a table, open it and use **Add files** with the new version:
 
 - The old table file goes to the archive, and the table keeps its plays, favorites and playlists. Its backglass
   and other files with its name get the new name; the ones with the old name go to the archive too.
+- A script beside the table (`.vbs`) goes to the archive with the old version. Visual Pinball would run it instead of
+  the script inside the new one. If you changed that script yourself, make the change again in the new version.
 - **Take new pictures** (on by default) retakes its pictures the next time it is played. The old pictures go to the
   archive.
 - **Keep the old table too** adds the new version as a separate table instead.

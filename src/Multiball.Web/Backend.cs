@@ -146,6 +146,8 @@ public sealed record PlanDto(
     string? OldTable = null, bool KeepOldTable = false,
     /// <summary>The old table's own files (backglass, settings...) renamed to go with the new table file.</summary>
     List<string>? Renamed = null,
+    /// <summary>The old version's script beside the table: it goes to the archive, or it would run instead of the new version's own.</summary>
+    string? OldScript = null,
     /// <summary>A new table file for a table with pictures: whether they are taken again (asked only then).</summary>
     bool HasPictures = false, bool NewPictures = false,
     /// <summary>A new table gets a folder of its own (false: it goes next to the other tables, in GameFolder).</summary>

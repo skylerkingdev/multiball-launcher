@@ -162,11 +162,23 @@ public static class Placement
 
     /// <summary>
     /// The files that take a table's new name when its file is replaced by one named differently: those beside it,
-    /// named like it, of a kind its game's own rules put beside a table (a backglass, a script). Never a file that
+    /// named like it, of a kind its game's own rules put beside a table (a backglass, its settings). Never a file that
     /// is a table of any game, and never one its rules put elsewhere (a ROM that happens to have the table's name).
     /// None at all when a table of another game beside it has the same name: whose they are cannot be told.
+    /// Not its script either: see <see cref="OldScript"/>.
     /// </summary>
-    public static List<string> RenamedWith(Library lib, GameList list, string tableFile)
+    public static List<string> RenamedWith(Library lib, GameList list, string tableFile) =>
+        OwnBeside(lib, list, tableFile).Where(f => !IsScript(f)).ToList();
+
+    /// <summary>
+    /// The script beside a table that gets a new version. It is the old version's code, and VPX runs it in place of
+    /// the one inside a table of that name, so it leaves with the old file. Null: there is none.
+    /// </summary>
+    public static string? OldScript(Library lib, GameList list, string tableFile) => OwnBeside(lib, list, tableFile).FirstOrDefault(IsScript);
+
+    static bool IsScript(string file) => Path.GetExtension(file).Equals(".vbs", StringComparison.OrdinalIgnoreCase);
+
+    static List<string> OwnBeside(Library lib, GameList list, string tableFile)
     {
         var like = NamedLike(tableFile).Where(f => !string.Equals(f, tableFile, StringComparison.OrdinalIgnoreCase)).ToList();
         var tables = lib.Data.Games.Where(g => g.File != null).Select(g => g.File!).ToHashSet(StringComparer.OrdinalIgnoreCase);
