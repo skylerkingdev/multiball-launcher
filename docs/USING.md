@@ -93,7 +93,9 @@ changes; Problems says so.
 
 In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) and **Tables** are what you play in them.
 
-- **Tables:** search, favorite, hide, test launch.
+- **Tables:** search, favorite, hide, test launch. For a Visual Pinball table, **About this table** shows the version,
+  authors and date in the file you have, and what the Virtual Pinball Spreadsheet lists for that game when it is
+  found there. Look there before you update a table.
 - **Games:** add a game, its playlists, and **On the cabinet**: how the menus on the cabinet look (order, names,
   which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
   here** on a playlist to have its game's menu open with that playlist selected, in place of All games.

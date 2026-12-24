@@ -352,6 +352,32 @@ function helpersDialog(title, helpers, forGame, save) {
     });
 }
 
+// "About this table": what the installed file says it is, next to its game's tables on the Virtual Pinball Spreadsheet.
+function aboutTable({ installed: i, game }) {
+  const day = d => new Date(d).toLocaleDateString();
+  const table = t => `
+    <div class="card">
+      <div class="row wrap"><b class="grow">${t.version ? `Version ${esc(t.version)}` : 'No version given'}${t.installed ? ' <span class="tag ok">Installed</span>' : ''}</b>
+        ${t.url ? `<a class="btn small" href="${esc(t.url)}" target="_blank" rel="noopener">Open</a>` : ''}</div>
+      <div class="muted small">${t.updated ? `Updated ${day(t.updated)}` : ''}${t.shared && !t.installed ? `${t.updated ? ' · ' : ''}${t.shared} author${t.shared === 1 ? '' : 's'} in common with yours` : ''}</div>
+      ${t.comment ? `<div class="small">${esc(t.comment)}</div>` : ''}
+      <div class="small">${esc(t.authors.join(', '))}</div>
+      <div>${t.features.map(f => `<span class="tag">${esc(f)}</span>`).join('')}</div>
+    </div>`;
+  return `
+    <div class="card">
+      <b>Installed: ${i.version ? `version ${esc(i.version)}` : 'the file gives no version'}</b>
+      ${i.name ? `<div class="small">${esc(i.name)}</div>` : ''}
+      ${i.authors ? `<div class="small">${esc(i.authors)}</div>` : ''}
+      <div class="muted small">${i.released ? `Released ${esc(i.released)} · ` : ''}file changed ${day(i.fileChanged)}</div>
+      ${i.backglass || i.backglassAuthor ? `<div class="muted small">Backglass: ${esc(i.backglass || 'no name')}${i.backglassAuthor ? `, by ${esc(i.backglassAuthor)}` : ''}</div>` : ''}
+    </div>
+    ${game ? `<p class="small">On the <a href="${esc(game.url)}" target="_blank" rel="noopener">Virtual Pinball Spreadsheet</a>: ${esc(game.title)}.
+      ${game.tables.some(t => t.installed) ? '' : `<span class="muted">Yours is not listed for certain. ${game.tables[0].shared ? 'The closest by author come first.' : 'The newest come first.'}</span>`}</p>
+      ${game.tables.slice(0, 4).map(table).join('')}
+      ${game.tables.length > 4 ? `<details><summary class="muted small">${game.tables.length - 4} more</summary>${game.tables.slice(4).map(table).join('')}</details>` : ''}` : ''}`;
+}
+
 function openGame(g) {
   const lib = S.library;
   const playlists = lib.playlists.filter(p => !p.list || p.list === g.list);
@@ -371,6 +397,7 @@ function openGame(g) {
       <label class="field"><span>Take them this many seconds after the table has loaded (empty: ${g.listCaptureDelay}, its game's)</span><input type="number" name="captureDelay" min="1" max="120" step="1" value="${g.captureDelay ?? ''}" placeholder="${g.listCaptureDelay}"></label>
       <label class="switch"><span>In “${esc(lib.wheel.allLabel)}” (off: only in the playlists it is in)</span><input type="checkbox" name="inAll" ${g.playlistsOnly ? '' : 'checked'}></label>
     </div>
+    ${/\.vpx$/i.test(g.file ?? '') ? '<details id="about"><summary>About this table: version and authors</summary><p class="muted small">Looking it up…</p></details>' : ''}
     <h3>Pictures</h3>
     <div class="pics">${['Playfield', 'Backglass', 'ScoreDisplay'].map(t => `
       <div class="pic"><img src="/api/media/${encodeURIComponent(g.id)}/${t}?w=240&v=${Date.now()}" alt="" onerror="this.style.visibility='hidden'">
@@ -420,6 +447,15 @@ function openGame(g) {
       toast('Saved');
       return true;
     });
+  const about = $('#about');
+  about?.addEventListener('toggle', async () => { // looked up when it is opened, not for every table you edit
+    if (!about.open || about.dataset.asked) return;
+    about.dataset.asked = '1';
+    let html;
+    try { html = aboutTable(await api('GET', `/api/games/${encodeURIComponent(g.id)}/about`)); }
+    catch (e) { html = `<p class="muted small">This could not be read: ${esc(e.message)}</p>`; delete about.dataset.asked; }
+    about.querySelector('summary').nextElementSibling.outerHTML = `<div>${html}</div>`;
+  });
 }
 
 // Lists and playlists -------------------------------------------------
