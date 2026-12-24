@@ -63,6 +63,9 @@ public sealed class FieldSource
     /// With Log, for a file: the names it may have in the folder the log names.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Names { get; set; }
+    /// <summary>The file name of a program Windows remembers having started, wherever it is ("DOFLinx.exe").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Program { get; set; }
     /// <summary>A log file the game writes (one folder of the path may be "*"); the value is what follows After on a line.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Log { get; set; }
@@ -165,6 +168,12 @@ public sealed class Profile
     /// <summary>The playlists that come with the game (from the playlists folder next to profile.json); null: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ProfilePlaylist>? Playlists { get; set; }
+    /// <summary>
+    /// Programs that run with the game when they are on this PC (fields allowed): a list gets each once, when the
+    /// fields it uses have a value and the list does not run that program already. Null: none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Helper>? Helpers { get; set; }
 }
 
 /// <summary>All profiles, as published: Serial grows with every publication (yyyyMMddHHmm).</summary>
@@ -273,12 +282,13 @@ public static class ProfileSigning
 /// <param name="Found">labels of profile fields that got a value found on this PC</param>
 /// <param name="Playlists">names of the profile's playlists the list got</param>
 /// <param name="PlaylistsChanged">a playlist of the profile changed (its name or tables), or one was noted as offered</param>
+/// <param name="Helpers">names of the profile's programs the list got</param>
 /// <param name="FieldsChanged">a field changed in another way: a found value whose folder is gone was dropped, or which values were found was noted</param>
 public sealed record ProfileSyncResult(string List, List<string> Added, bool RecipeUpdated, List<string> Corrected,
-    bool PlacementUpdated = false, List<string>? Found = null, List<string>? Playlists = null, bool PlaylistsChanged = false, bool FieldsChanged = false)
+    bool PlacementUpdated = false, List<string>? Found = null, List<string>? Playlists = null, bool PlaylistsChanged = false, bool FieldsChanged = false, List<string>? Helpers = null)
 {
     public bool Any => Added.Count > 0 || RecipeUpdated || Corrected.Count > 0 || PlacementUpdated || Found is { Count: > 0 }
-        || Playlists is { Count: > 0 } || PlaylistsChanged || FieldsChanged;
+        || Playlists is { Count: > 0 } || PlaylistsChanged || FieldsChanged || Helpers is { Count: > 0 };
 }
 
 public static class ProfileSync
@@ -430,6 +440,11 @@ public static class ProfileSync
                 if (Filled(s.IfExists, out _) is { } there && There(there))
                     return (s.Text.Replace("{Path}", there).Replace("{Folder}", System.IO.Path.GetDirectoryName(there) ?? there), "Found on this PC");
             }
+            else if (!string.IsNullOrWhiteSpace(s.Program))
+            {
+                foreach (var started in StartedPrograms())
+                    if (System.IO.Path.GetFileName(started).Equals(s.Program, StringComparison.OrdinalIgnoreCase) && Here(started)) return (started, "Found on this PC, among the programs that were started on it");
+            }
             else if (!string.IsNullOrWhiteSpace(s.Log) && !string.IsNullOrEmpty(s.After))
             {
                 // What the game wrote about itself.
@@ -443,6 +458,22 @@ public static class ProfileSync
             }
         }
         return null;
+    }
+
+    /// <summary>The programs Windows remembers having started for this user (full paths, some long gone); tests replace it.</summary>
+    public static Func<IReadOnlyList<string>> StartedPrograms = ShellPrograms;
+
+    static List<string> ShellPrograms()
+    {
+        if (!OperatingSystem.IsWindows()) return new();
+        try
+        {
+            // Windows keeps the names it shows for programs here, as "C:\folder\program.exe.FriendlyAppName".
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache");
+            const string Ending = ".FriendlyAppName";
+            return (key?.GetValueNames() ?? Array.Empty<string>()).Where(n => n.EndsWith(Ending, StringComparison.OrdinalIgnoreCase)).Select(n => n[..^Ending.Length]).ToList();
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return new(); }
     }
 
     /// <summary>What follows a text in a log the game writes (the newest log that has it); tests replace it.</summary>
@@ -819,9 +850,83 @@ public static class ProfileSync
         list.ProfilePlacementHash = HashRules(list.Placement);
         NoteFound(list, p);
         lib.Lists.Add(list);
+        NoteHelperChoice(list, p, given);
+        SyncHelpers(lib, list, p);
         AddTables(lib, list, p, null);
         SyncPlaylists(lib, list, p, fresh: true);
         return list;
+    }
+
+    /// <summary>
+    /// What the owner's form said about the profile's programs: a field cleared although the program is here means it is
+    /// not wanted (one that was not found stays open, for when it is installed later); a field filled in asks for it.
+    /// </summary>
+    static void NoteHelperChoice(GameList list, Profile p, IReadOnlyDictionary<string, string>? given)
+    {
+        if (given == null || p.Helpers is not { Count: > 0 }) return;
+        var here = FieldsFor(p, null);
+        foreach (var h in p.Helpers)
+            foreach (var f in p.Fields.Where(f => h.Target.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!given.TryGetValue(f.Id, out var v)) continue;
+                if (!string.IsNullOrWhiteSpace(v)) { if (list.ProfileHelpers?.GetValueOrDefault(h.Name) == "") list.ProfileHelpers.Remove(h.Name); }
+                else if (!string.IsNullOrWhiteSpace(here[f.Id])) (list.ProfileHelpers ??= new(StringComparer.OrdinalIgnoreCase))[h.Name] = "";
+            }
+    }
+
+    /// <summary>
+    /// The profile's programs that are on this PC, in the list's programs. Each is offered once, and not added when the
+    /// list, or one of its tables, already runs that program (the owner set it up). When the program moved, an entry
+    /// added here that still has the old place follows it. Everything else about the list's programs is the owner's.
+    /// Returns the names of the programs added, and whether anything else changed.
+    /// </summary>
+    static (List<string> Added, bool Changed) SyncHelpers(LibraryData lib, GameList list, Profile p)
+    {
+        var added = new List<string>();
+        bool changed = false;
+        foreach (var theirs in p.Helpers ?? new())
+        {
+            bool Blank(string s) => p.Fields.Any(f => s.Contains($"%{f.Id}%", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(list.ProfileFields.GetValueOrDefault(f.Id)));
+            string Place(string s)
+            {
+                s = Fill(s, list.ProfileFields).Trim().Trim('"');
+                try { return System.IO.Path.IsPathRooted(s) ? System.IO.Path.GetFullPath(s) : s; }
+                catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return s; }
+            }
+            if (string.IsNullOrWhiteSpace(theirs.Name) || string.IsNullOrWhiteSpace(theirs.Target) || Blank(theirs.Target)) continue;
+            var target = Place(theirs.Target);
+            // A version of the program without its close command is closed like any other program.
+            var close = theirs.CloseTarget is { Length: > 0 } c && Place(c) is var there && File.Exists(there) ? there : null;
+            var before = list.ProfileHelpers?.GetValueOrDefault(theirs.Name);
+            if (before == "" || (before != null && SamePlace(before, target))) continue;
+            // Set up by the owner already: itself, a script of its name next to it, or named in what another program starts.
+            bool Runs(Helper h) => ProgramName(h.Target).Equals(ProgramName(target), StringComparison.OrdinalIgnoreCase)
+                || h.Arguments.Contains(System.IO.Path.GetFileName(target), StringComparison.OrdinalIgnoreCase);
+            bool owners = before == null && (list.Helpers.Any(Runs)
+                || lib.Games.Any(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase) && g.Override?.Helpers?.Any(Runs) == true));
+            (list.ProfileHelpers ??= new(StringComparer.OrdinalIgnoreCase))[theirs.Name] = owners ? "" : target;
+            changed = true;
+            if (owners) continue;
+            if (before != null)
+            {
+                foreach (var mine in list.Helpers.Where(h => SamePlace(h.Target, before)))
+                {
+                    // its close command, when it was the one next to the old place
+                    if (mine.CloseTarget is { Length: > 0 } old && SamePlace(System.IO.Path.GetDirectoryName(old), System.IO.Path.GetDirectoryName(before))) mine.CloseTarget = close;
+                    mine.Target = target;
+                }
+                continue;
+            }
+            list.Helpers.Add(new Helper
+            {
+                Name = theirs.Name, Target = target, Arguments = Fill(theirs.Arguments, list.ProfileFields), KeepRunning = theirs.KeepRunning,
+                CloseTarget = close, CloseArguments = close == null ? "" : Fill(theirs.CloseArguments, list.ProfileFields), CloseTimeout = theirs.CloseTimeout,
+            });
+            added.Add(theirs.Name);
+        }
+        return (added, changed);
+
+        static string ProgramName(string path) => System.IO.Path.GetFileNameWithoutExtension(path.Trim().Trim('"'));
     }
 
     /// <summary>
@@ -911,6 +1016,7 @@ public static class ProfileSync
         list.Profile = p.Id;
         list.ProfileFields = FieldsFor(p, given);
         NoteFound(list, p);
+        NoteHelperChoice(list, p, given);
         list.ProfileRecipeHash = Hash(RecipeFor(p, list.ProfileFields));
     }
 
@@ -933,6 +1039,7 @@ public static class ProfileSync
     public static ProfileSyncResult Sync(LibraryData lib, GameList list, Profile p, DateTime nowUtc)
     {
         var (found, fieldsChanged) = FindFields(list, p);
+        var (helpers, helpersChanged) = SyncHelpers(lib, list, p);
         bool placementUpdated = FollowPlacement(list, p);
         bool recipeUpdated = false;
         var theirs = RecipeFor(p, list.ProfileFields);
@@ -947,7 +1054,7 @@ public static class ProfileSync
         var corrected = Correct(lib, list, p); // first: a table whose code was wrong is not added a second time
         var tables = AddTables(lib, list, p, nowUtc);
         var (playlists, playlistsChanged) = SyncPlaylists(lib, list, p, fresh: false); // last: they hold the tables the list has now
-        return new ProfileSyncResult(list.Name, tables, recipeUpdated, corrected, placementUpdated, found, playlists, playlistsChanged, fieldsChanged);
+        return new ProfileSyncResult(list.Name, tables, recipeUpdated, corrected, placementUpdated, found, playlists, playlistsChanged, fieldsChanged || helpersChanged, helpers);
     }
 
     /// <summary>

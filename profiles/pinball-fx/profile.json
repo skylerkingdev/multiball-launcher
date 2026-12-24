@@ -17,8 +17,26 @@
                        "label":  "Steam games folder (steamapps\\common)",
                        "default":  "C:\\Program Files (x86)\\Steam\\steamapps\\common",
                        "kind":  "folder"
+                   },
+                   {
+                       "id":  "DofLinx",
+                       "label":  "DOFLinx program (lights and solenoids; only if you use it)",
+                       "default":  "",
+                       "kind":  "file",
+                       "find":  [
+                                    { "path":  "C:\\DOFLinx\\DOFLinx.exe" },
+                                    { "program":  "DOFLinx.exe" }
+                                ]
                    }
                ],
+    "helpers":  [
+                    {
+                        "name":  "DOFLinx",
+                        "target":  "%DofLinx%",
+                        "closeTarget":  "%DofLinx%\\..\\DOFLinxMsg.exe",
+                        "closeArguments":  "QUIT"
+                    }
+                ],
     "recipe":  {
                    "target":  "%Steam%",
                    "arguments":  "-applaunch 2328760 -Table {Table} -GameMode {Mode}",

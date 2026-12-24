@@ -154,6 +154,10 @@ in a folder, or a list you type).
   its usual settings instead.
 - **Pinball FX** versions are found in any Steam library folder. Every table is listed, including ones you do not
   own; hide those in Tables.
+- **DOFLinx** (lights and solenoids in Pinball FX) is found if you have it, and starts and closes with Pinball FX,
+  Pinball FX Classic and Pinball FX Midnight. If you already set it up there yourself, nothing changes. To stop it,
+  clear it under Games → the game → **Programs**. DOFLinx's own settings stay yours. For Pinball FX Classic it must be
+  version 9.15 or newer, with `Pinball FX Classic` on the `PROCESSES=` line of its `DOFLinx.ini`.
 - **Something else** started through a link, a shortcut or a batch file (`steam://…`, `.lnk`, `.url`, `.bat`) needs
   the name of the program it starts, in **Process to watch**. Otherwise Multiball Launcher cannot tell when the game
   ends.

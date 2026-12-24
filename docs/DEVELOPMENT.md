@@ -131,6 +131,8 @@ What a profile can say besides how to start the game:
     newest such log; one folder of the path may be `*`. For a file, `names` are the names it may have in the folder
     the log names.
 
+  - a program Windows remembers having started: `{ "program": "DOFLinx.exe" }`, in whatever folder it is.
+
   The built-in Visual Pinball profile is for VPX 10.9 or newer: it names only what that VPX itself reads. An older
   VPX still starts from a game someone sets up by hand.
 
@@ -147,6 +149,11 @@ What a profile can say besides how to start the game:
   never takes over. The default alone never moves a value, and the same place written another way (`/` for `\`,
   letter case) is the same value. An empty text field is the owner's choice; a text that was found
   (`-PrefPath` for a prefs folder next to the program) is found again when one of those values changed.
+- `"helpers"` are programs that run with the game when they are on the PC, such as DOFLinx with Pinball FX. They are
+  written like a list's own programs, with fields in them (`"target": "%DofLinx%"`). A list gets each one once, when its
+  fields have a value and the list does not already run that program. One the owner removed does not come back, and
+  one they set up themselves, for the game or for some of its tables, is left alone. When the program moves, the entry
+  added here follows it.
 - A placement rule can have `"ifExists"`: a path that must be there for the rule to count. The first rule whose
   pattern matches and whose condition holds wins. Older versions take the first rule whose pattern matches, so put
   the rules with a condition first and make sure the first one is what older versions should do. A rule into a field

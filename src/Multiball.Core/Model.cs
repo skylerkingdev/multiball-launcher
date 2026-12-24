@@ -116,6 +116,12 @@ public sealed class GameList
     /// because the list had a playlist of that name, or removed since: none of them comes a second time. Null: none yet.
     /// </summary>
     public List<string>? ProfilePlaylists { get; set; }
+    /// <summary>
+    /// The programs this list was offered by its profile: name, and the program file it had then. Each is added once:
+    /// one the owner removed does not come back, and one still at that place follows it when it moves.
+    /// "": the owner set that program up themselves, or did not want it. Null: none yet.
+    /// </summary>
+    public Dictionary<string, string>? ProfileHelpers { get; set; }
     /// <summary>Tables a profile update brings: "show" on the wheel, or "hide" until turned on.</summary>
     public string NewTables { get; set; } = "show";
 }
