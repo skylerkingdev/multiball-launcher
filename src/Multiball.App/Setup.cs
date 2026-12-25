@@ -46,7 +46,7 @@ static partial class Program
                     var tmp = dir + ".tmp";
                     if (Directory.Exists(tmp)) Multiball.Core.Folders.Delete(tmp);
                     using (var zip = ZipFile.OpenRead(data))
-                        foreach (var e in zip.Entries.Where(e => e.Name.Length > 0))
+                        foreach (var e in zip.Entries.Where(e => e.Name.Length > 0 && !Placement.IsMacExtra(e.FullName)))
                         {
                             var rel = string.Join(Path.DirectorySeparatorChar, e.FullName.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Placement.SafeName));
                             var dest = Path.GetFullPath(Path.Combine(tmp, rel));
@@ -75,7 +75,7 @@ static partial class Program
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
-            return zip.Entries.Any(e => e.Name.Length > 0 && patterns.Any(p => Placement.Matches(p, e.Name)));
+            return zip.Entries.Any(e => e.Name.Length > 0 && !Placement.IsMacExtra(e.FullName) && patterns.Any(p => Placement.Matches(p, e.Name)));
         }
         catch (InvalidDataException) { return false; }
     }
@@ -105,17 +105,17 @@ static partial class Program
         Game? game = r.GameId != null ? _lib.GetGame(r.GameId) : null;
         if (r.GameId != null && game == null) return new(Fail("No such game."), new(), null, null, null);
         var list = _lib.GetList(game?.List ?? r.List ?? "");
-        if (list == null) return new(Fail("Choose a list."), new(), null, null, null);
-        if (list.Sources.Count == 0) return new(Fail($"{list.Name} has no folder on the cabinet, so games cannot be added to it from files."), new(), null, null, null);
+        if (list == null) return new(Fail("Choose a game."), new(), null, null, null);
+        if (list.Sources.Count == 0) return new(Fail($"{list.Name} has no folder on the cabinet, so tables cannot be added to it from files."), new(), null, null, null);
         if (staged.Count == 0) return new(Fail("Add some files first."), new(), null, null, null);
 
         var source = list.Sources[0];
         var mainItem = staged.FirstOrDefault(i => Placement.Matches(source.Pattern, i.Name));
         bool isNew = game == null;
-        if (isNew && mainItem == null) return new(Fail($"No game file ({source.Pattern}) among the files."), new(), null, list, null);
+        if (isNew && mainItem == null) return new(Fail($"No table file ({source.Pattern}) among the files."), new(), null, list, null);
         var mains = staged.Where(i => Placement.Matches(source.Pattern, i.Name)).ToList();
         if (mains.Count > 1)
-            return new(Fail($"These files hold {mains.Count} games ({string.Join(", ", mains.Select(m => m.Name))}): add one game at a time."), new(), null, list, null);
+            return new(Fail($"These files hold {mains.Count} tables ({string.Join(", ", mains.Select(m => m.Name))}): add one table at a time."), new(), null, list, null);
         // A new version of an existing table under another file name: it replaces the old file (archived), unless asked
         // to keep both.
         string? oldTable = !isNew && mainItem != null && game!.File != null
@@ -180,6 +180,7 @@ static partial class Program
 
         var items = new List<PlanItem>();
         var moves = new List<(Staged, string?)>();
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? mainDest = null;
         foreach (var i in staged)
         {
@@ -197,6 +198,9 @@ static partial class Program
                 continue;
             }
             var dest = Path.Combine(dir, i.Name);
+            // A zip with the same file in two of its folders: the first is placed, the other left out. Never the table
+            // file: there is one (two are refused above).
+            if (!taken.Add(dest)) { items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, null, false, true, false, isMain)); continue; }
             if (isMain) mainDest = isNew || replaceTable ? dest : game!.File;
             items.Add(new(i.Key, i.Name, i.Size, rule.Pattern, dest, File.Exists(dest) || (isMain && replaceTable), false, false, isMain));
             moves.Add((i, dest));
@@ -399,7 +403,7 @@ static partial class Program
                 if (!Placement.IsBelowOrSame(Path.GetDirectoryName(dest!)!, folder) && !game.Files.Contains(dest!, StringComparer.OrdinalIgnoreCase))
                     game.Files.Add(dest!);
         }
-        _folder.Save(_lib);
+        SaveLibrary(); // the files are in place: a full disk is noted, and the next save tries again
         foreach (var id in r.Uploads) _uploads.Delete(id);
         Log.Info($"{(plan.Game == null ? "added" : "updated")} {dto.Name}: {moved.Placed} file(s) placed, {moved.Archived} archived");
         Refresh();
@@ -425,7 +429,13 @@ static partial class Program
         {
             Task.Run(async () =>
             {
-                var result = await CommitAsync(r);
+                CommitResult result;
+                try { result = await CommitAsync(r); }
+                catch (Exception e)
+                {
+                    Log.Error($"a setup that waited for the game failed: {e}");
+                    result = new($"Could not place the files: {e.Message}", false, null, 0, 0);
+                }
                 await _main.Run(() => AddJob(new JobDto(id, _jobs.FirstOrDefault(j => j.Id == id)?.What ?? "Place files",
                     result.Error == null ? "done" : "failed", result.Error ?? $"{result.Placed} file(s) placed", result.GameId, DateTime.Now)));
             });
@@ -437,7 +447,7 @@ static partial class Program
     static string? AddRule(string listId, PlacementRuleDto rule)
     {
         var list = _lib.GetList(listId);
-        if (list == null) return "No such list.";
+        if (list == null) return "No such game.";
         var pattern = rule.Pattern.Trim();
         if (pattern.Length == 0 || pattern.Contains('\\') || pattern.Contains('/')) return "The pattern is a file name pattern like *.zip.";
         var target = rule.Target.Trim();
@@ -517,7 +527,7 @@ static partial class Program
         }, moveError =>
         {
             if (!File.Exists(f)) g!.Files.RemoveAll(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase));
-            _folder.Save(_lib);
+            SaveLibrary();
             Refresh();
             Changed("archive");
             return moveError;
@@ -565,7 +575,7 @@ static partial class Program
             }
             _lib.Data.Games.Remove(g!);
             foreach (var p in _lib.Data.Playlists) p.Games.RemoveAll(x => x.Equals(g!.Id, StringComparison.OrdinalIgnoreCase));
-            _folder.Save(_lib);
+            SaveLibrary();
             Log.Info($"{g!.Name} removed (files archived)");
             Refresh();
             Changed("archive");
@@ -575,16 +585,19 @@ static partial class Program
 
     static async Task<string?> RestoreArchive(string id)
     {
+        var entry = await Task.Run(() => _archive.Get(id));
+        var scripts = new List<string>(); // of the versions there now: VPX would run them with the tables put back
         var busy = await _main.Run<string?>(() =>
         {
             if (_launcher.State != LaunchState.Idle) return GameRunning;
+            if (entry != null) scripts = Placement.ScriptsLeaving(_lib, entry);
             BeginFileWork();
             return null;
         });
         if (busy != null) return busy;
         return await WithFileWork<(ArchiveEntry? Entry, string? Error), string?>(() =>
         {
-            try { return (_archive.Restore(id), null); }
+            try { return (_archive.Restore(id, scripts), null); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return (null, e.Message); }
         }, done => done.Error ?? Restored(done.Entry!));
     }
@@ -601,7 +614,7 @@ static partial class Program
             _lib.Data.Games.Add(saved);
             Log.Info($"{saved.Name} is back");
         }
-        _folder.Save(_lib);
+        SaveLibrary();
         Refresh();
         return null;
     }
@@ -644,7 +657,7 @@ static partial class Program
         {
             if (_lib.Data.Playlists.FirstOrDefault(x => x.Id == id) is not { } p) return;
             p.File = path;
-            _folder.Save(_lib);
+            SaveLibrary();
             Log.Info($"companion: playlist {p.Name} saved to {path} ({file!.Games.Count} tables)");
         });
         return (null, path);

@@ -191,6 +191,22 @@ public static class Placement
     /// </summary>
     public static string? OldScript(Library lib, GameList list, string tableFile) => OwnBeside(lib, list, tableFile).FirstOrDefault(IsScript);
 
+    /// <summary>
+    /// The scripts that leave when an archive entry puts tables back: each belongs to the version that is there now
+    /// (see <see cref="OldScript"/>). Not one the entry brings back itself.
+    /// </summary>
+    public static List<string> ScriptsLeaving(Library lib, ArchiveEntry entry)
+    {
+        var back = entry.Files.Select(f => f.Original).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return lib.Data.Games.Where(g => g.File != null && back.Contains(g.File))
+            .Select(g => lib.GetList(g.List) is { } list ? OldScript(lib, list, g.File!) : null)
+            .Where(f => f != null && !back.Contains(f)).Select(f => f!).ToList();
+    }
+
+    /// <summary>What a Mac adds to the zips it makes ("__MACOSX/Table/._Table.vpx"): never a file of a table.</summary>
+    public static bool IsMacExtra(string zipPath) =>
+        zipPath.Replace('\\', '/').Split('/').Contains("__MACOSX", StringComparer.OrdinalIgnoreCase);
+
     static bool IsScript(string file) => Path.GetExtension(file).Equals(".vbs", StringComparison.OrdinalIgnoreCase);
 
     static List<string> OwnBeside(Library lib, GameList list, string tableFile)

@@ -91,9 +91,45 @@ public class SetupTests
         Assert.Equal("v1", File.ReadAllText(Path.Combine(game, "a.vpx")));
         // what was there is archived in turn, not lost
         var replaced = Assert.Single(archive.Entries());
-        Assert.Equal("v2", File.ReadAllText(archive.StoredPath(replaced.Id, replaced.Files[0].Stored)!));
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(archive.Root, replaced.Id, replaced.Files[0].Stored)));
+        // put back in turn: the reason still says it once
+        Assert.Equal("replaced when restoring removed", replaced.Reason);
+        archive.Restore(replaced.Id);
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(game, "a.vpx")));
+        replaced = Assert.Single(archive.Entries());
+        Assert.Equal("replaced when restoring removed", replaced.Reason);
         archive.Delete(replaced.Id);
         Assert.Empty(archive.Entries());
+    }
+
+    [Fact]
+    public void Putting_back_again_after_it_stopped_half_way_keeps_what_was_back_already()
+    {
+        using var t = new TempDir();
+        var a = t.File(@"Tables\a.vpx");
+        var b = t.File(@"Tables\b.ini");
+        File.WriteAllText(a, "a"); File.WriteAllText(b, "b");
+        var archive = new FileArchive(Path.Combine(t.Path, "archive"));
+        var e = archive.Stash(new[] { a, b }, "removed")!;
+        var held = Path.Combine(archive.Root, e.Id, e.Files.Single(f => f.Original == b).Stored);
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) // in use: it cannot be moved
+            Assert.ThrowsAny<IOException>(() => archive.Restore(e.Id));
+        Assert.True(File.Exists(a));
+        Assert.False(File.Exists(b));
+
+        archive.Restore(e.Id);
+        Assert.Equal("a", File.ReadAllText(a));
+        Assert.Equal("b", File.ReadAllText(b));
+        Assert.Empty(archive.Entries());
+    }
+
+    [Fact]
+    public void What_a_Mac_adds_to_a_zip_is_told_from_a_tables_files()
+    {
+        Assert.True(Placement.IsMacExtra("__MACOSX/Table/._Table.vpx"));
+        Assert.True(Placement.IsMacExtra(@"Table\__macosx\._Table.directb2s"));
+        Assert.False(Placement.IsMacExtra("Table/Table.vpx"));
+        Assert.False(Placement.IsMacExtra("My __MACOSX table.vpx"));
     }
 
     [Fact]

@@ -899,6 +899,37 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Putting_an_old_table_back_takes_the_new_versions_script_away()
+    {
+        using var c = new Cabinet();
+        var t = c.Table("Whirlwind.vpx");
+        var script = Path.Combine(c.Tables, "Whirlwind.vbs");
+        var archive = new FileArchive(Path.Combine(c.Tables, "..", "archive"));
+        File.WriteAllText(t.File!, "v1");
+        var old = archive.Stash([t.File!], "replaced by new files")!;
+        File.WriteAllText(t.File!, "v2");
+        File.WriteAllText(script, "v2's");
+
+        Assert.Equal([script], Placement.ScriptsLeaving(c.Lib, old), StringComparer.OrdinalIgnoreCase);
+        archive.Restore(old.Id, Placement.ScriptsLeaving(c.Lib, old));
+        Assert.Equal("v1", File.ReadAllText(t.File!));
+        Assert.False(File.Exists(script));
+
+        // Back to the new version: its script comes with it, so nothing leaves.
+        var newer = Assert.Single(archive.Entries());
+        Assert.Equal(2, newer.Files.Count);
+        archive.Restore(newer.Id, Placement.ScriptsLeaving(c.Lib, newer));
+        Assert.Equal("v2", File.ReadAllText(t.File!));
+        Assert.Equal("v2's", File.ReadAllText(script));
+        Assert.Empty(Placement.ScriptsLeaving(c.Lib, newer));
+
+        // An entry without a table (a backglass that was removed) leaves the script alone.
+        var glass = Path.Combine(c.Tables, "Whirlwind.directb2s");
+        File.WriteAllText(glass, "x");
+        Assert.Empty(Placement.ScriptsLeaving(c.Lib, archive.Stash([glass], "removed")!));
+    }
+
+    [Fact]
     public void A_found_value_follows_its_source_while_the_old_place_is_still_there()
     {
         using var pc = new FakePc();

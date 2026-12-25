@@ -89,17 +89,25 @@ public sealed class FileArchive
 
     public ArchiveEntry? Get(string id) => Entries().FirstOrDefault(e => e.Id == id);
 
-    /// <summary>Puts an entry's files back; whatever is at those places now is archived first. Returns the paths restored.</summary>
-    public ArchiveEntry Restore(string id)
+    const string Replaced = "replaced when restoring ";
+
+    /// <summary>
+    /// Puts an entry's files back; whatever is at those places now is archived first, and so are the files in
+    /// <paramref name="leaving"/>. Returns the entry.
+    /// </summary>
+    public ArchiveEntry Restore(string id, IEnumerable<string>? leaving = null)
     {
         var entry = Get(id) ?? throw new InvalidOperationException("No such archive entry.");
         var dir = Path.Combine(Root, entry.Id);
-        Stash(entry.Files.Select(f => f.Original), $"replaced when restoring {entry.Reason}");
+        // Only the files the entry still holds: after a restore that stopped half way, the others are back already and
+        // must not be archived as if they were the old ones.
+        var held = entry.Files.Where(f => File.Exists(Path.Combine(dir, f.Stored))).ToList();
+        Stash(held.Select(f => f.Original).Concat(leaving ?? []),
+            entry.Reason.StartsWith(Replaced, StringComparison.Ordinal) ? entry.Reason : Replaced + entry.Reason);
         var restored = new List<string>();
-        foreach (var f in entry.Files)
+        foreach (var f in held)
         {
             var src = Path.Combine(dir, f.Stored);
-            if (!File.Exists(src)) continue;
             Placement.MoveInto(src, f.Original);
             restored.Add(f.Original);
         }
@@ -114,14 +122,6 @@ public sealed class FileArchive
         if (id.Contains('/') || id.Contains('\\') || id.Contains("..")) throw new InvalidOperationException("Bad id.");
         var dir = Path.Combine(Root, id);
         if (Directory.Exists(dir)) { Multiball.Core.Folders.Delete(dir); Log.Info($"archive entry {id} deleted for good"); }
-    }
-
-    /// <summary>The stored copy of an archived file, for download.</summary>
-    public string? StoredPath(string id, string stored)
-    {
-        var e = Get(id);
-        var f = e?.Files.FirstOrDefault(x => x.Stored == stored);
-        return f == null ? null : Path.Combine(Root, id, f.Stored);
     }
 
     void SaveManifest(ArchiveEntry e) =>
