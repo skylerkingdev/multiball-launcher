@@ -61,20 +61,20 @@ static class Health
         {
             if (!lib.Data.Recipes.TryGetValue(list.Recipe, out var recipe))
             {
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: how it starts is not in the library any more ('{list.Recipe}'). Set it up again in the companion (Games > {list.Name} > How it starts); if that does not help, make a report (System > Status and upkeep > Make a report)"));
+                r.Items.Add(new("Games", HealthStatus.NeedsUser, $"{list.Name}: how it starts is not in the library any more ('{list.Recipe}'). Set it up again in the companion (Games > {list.Name} > How it starts); if that does not help, make a report (System > Status and upkeep > Make a report)"));
                 continue;
             }
             if (Path.IsPathRooted(recipe.Target) && !File.Exists(recipe.Target) && !recipe.Target.Contains('{'))
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its program {recipe.Target} is missing. Put it back, or say where it is now in the companion (Games > {list.Name} > How it starts)"));
+                r.Items.Add(new("Games", HealthStatus.NeedsUser, $"{list.Name}: its program {recipe.Target} is missing. Put it back, or say where it is now in the companion (Games > {list.Name} > How it starts)"));
             foreach (var src in list.Sources.Where(s => !Directory.Exists(s.Folder)))
-                r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its folder {src.Folder} is missing. If it is on a drive that is off, turn that on; if it moved, say where it is now in the companion (Games > {list.Name} > How it starts)"));
-            if (Placement.MissingFiles(lib, list) is { } missing) r.Items.Add(new("Lists", HealthStatus.NeedsUser, missing, list.Id));
+                r.Items.Add(new("Games", HealthStatus.NeedsUser, $"{list.Name}: its folder {src.Folder} is missing. If it is on a drive that is off, turn that on; if it moved, say where it is now in the companion (Games > {list.Name} > How it starts)"));
+            if (Placement.MissingFiles(lib, list) is { } missing) r.Items.Add(new("Games", HealthStatus.NeedsUser, missing, list.Id));
         }
-        if (!r.Items.Any(i => i.Area == "Lists"))
-            r.Items.Add(new("Lists", HealthStatus.Ok, $"{lib.Data.Lists.Count} lists, {lib.Visible().Count} games on the wheel"));
+        if (!r.Items.Any(i => i.Area == "Games"))
+            r.Items.Add(new("Games", HealthStatus.Ok, $"{lib.Visible().Count} tables in {lib.Data.Lists.Count} games"));
 
         var hidden = lib.Data.Games.Where(g => lib.Stats.Games.TryGetValue(g.Id, out var s) && s.AutoHidden).Select(g => g.Name).ToList();
-        if (hidden.Count > 0) r.Items.Add(new("Games", HealthStatus.NeedsUser, $"hidden after failing 3 times: {string.Join(", ", hidden)}. Test one from the companion (Tables) to see why, then show it again under Problems"));
+        if (hidden.Count > 0) r.Items.Add(new("Tables", HealthStatus.NeedsUser, $"hidden after failing 3 times: {string.Join(", ", hidden)}. Test one from the companion (Tables) to see why, then show it again under Problems"));
 
         var drives = lib.Data.Lists.SelectMany(l => l.Sources).Select(s => s.Folder).Append(DataFolder.DefaultRoot())
             .Select(p => Path.GetPathRoot(p)).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase);

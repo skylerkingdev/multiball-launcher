@@ -5,7 +5,7 @@ using Multiball.Core;
 namespace Multiball.App;
 
 /// <summary>
-/// The game profiles a cabinet knows: the ones built into this version (profiles\ next to the exe), or newer ones
+/// The game profiles a cabinet knows: the ones built into this version (inside the exe), or newer ones
 /// downloaded from the profiles feed (signed with the release key, kept in the data folder's profiles\). Checked with
 /// the update check (first after 2.5 minutes, then every 6 hours, or on Check now); a newer bundle is applied on the
 /// main thread: games that follow a profile get its new tables, and its launch setup while theirs is unchanged.
@@ -32,13 +32,11 @@ static class ProfileUpdates
     {
         _folder = folder;
         _settings = settings;
-        // Built in: inside the exe (a published build), or next to it (0.9.11 kept them there).
+        // Built in: inside the exe of a published build.
         try
         {
             using var res = typeof(ProfileUpdates).Assembly.GetManifestResourceStream(ProfileSigning.BundleName);
-            var builtIn = Path.Combine(AppContext.BaseDirectory, "profiles", ProfileSigning.BundleName);
             if (res != null) Current = ProfileBundle.Parse(new StreamReader(res).ReadToEnd());
-            else if (File.Exists(builtIn)) Current = ProfileBundle.Parse(File.ReadAllText(builtIn));
         }
         catch (JsonException e) { Log.Warn($"profiles: the built-in ones are unreadable: {e.Message}"); }
         // A downloaded bundle is trusted only with its signature (the data folder is not as safe as the app folder).

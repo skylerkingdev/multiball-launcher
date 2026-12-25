@@ -180,7 +180,8 @@ To update a table, open it and use **Add files** with the new version:
   the script inside the new one. If you changed that script yourself, make the change again in the new version.
 - **Take new pictures** (on by default) retakes its pictures the next time it is played. The old pictures go to the
   archive.
-- **Keep the old table too** adds the new version as a separate table instead.
+- When the new file has another name, **Replace** (on by default) can be turned off. The new version then becomes a
+  table of its own, and the old one stays.
 
 Nothing is deleted outright: replaced and removed files go to the archive (Cabinet → Archive) and can be put back.
 The archive only gets smaller when you delete from it or empty it there.
@@ -213,8 +214,8 @@ Tables without pictures show a plain card with their name.
 ## Updates
 
 Multiball Launcher checks for updates every few hours and installs them while the wheel sits idle. A new version is
-installed only after it has been out for 2 days, unless you choose **Early** in the companion (Cabinet → Updates). If a new
-version does not start properly, it goes back to the one before by itself.
+installed only after it has been out for 2 days, unless you choose **Early** in the companion (Cabinet → Starting and
+updates). If a new version does not start properly, it goes back to the one before by itself.
 
 Game profiles (new Pinball FX tables, for example) update the same way.
 

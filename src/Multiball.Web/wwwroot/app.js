@@ -1,4 +1,4 @@
-// Multiball companion: one page, four views (Games, Lists, Problems, Cabinet), live over a WebSocket.
+// Multiball companion: one page, four views (Tables, Games, Problems, Cabinet), live over a WebSocket.
 // Plain modules, no build step: the cabinet serves these files as they are.
 
 import { upload, size } from './upload.js';
@@ -253,9 +253,9 @@ const game = id => S.library.games.find(g => g.id === id);
 /** A game's launch setup: a new game set up by hand (list null), or an existing game's (s from /api/lists/{id}/setup). */
 function setupDialog(list, s) {
   const kind = s.folder ? 'folder' : list && s.entries && s.entries.includes('\n') ? 'list' : list && s.entries && s.entries.trim() !== list.name ? 'list' : 'one';
-  openDialog(`<h2>${list ? `${esc(list.name)}: setup` : 'Set up a game'}</h2>
+  openDialog(`<h2>${list ? `${esc(list.name)}: how it starts` : 'Set up a game'}</h2>
     <p class="muted small">${list
-      ? (list.profile ? 'It follows a profile: after a change here it keeps your setup, and offers the profile\u2019s again on its card.' : 'How it starts, and where its entries come from.')
+      ? (list.profile ? 'It follows a profile: after a change here it keeps your setup, and offers the profile\u2019s again on its card.' : 'Its program, and where its entries come from.')
       : 'For anything Multiball Launcher has no profile for.'} Tip: in File Explorer, Shift + right-click a program and choose Copy as path.</p>
     ${list ? '' : `<label class="field"><span>Name on the cabinet</span><input type="text" name="name" value="${esc(s.name)}" maxlength="60" required></label>`}
     <label class="field"><span>Program to start</span><input type="text" name="target" value="${esc(s.target ?? '')}" placeholder="D:\\Arcade\\Frontend.exe" required></label>
@@ -483,7 +483,7 @@ function renderLists() {
         <option value="top" ${w.startOn === 'top' ? 'selected' : ''}>The first menu</option></select></label>
       <p class="muted small" style="margin-bottom:0">A game with nothing but its own entry opens its tables directly. Order games and playlists with the arrows below.</p>
     </div>
-    <h2>Lists</h2>
+    <h2>Games</h2>
     <p class="muted small">Each game (VPX, Pinball FX…) has its own tables and its own way to start them. Hidden games stay here but leave the wheel.</p>
     ${lib.lists.map((l, i) => `
       <div class="card">
@@ -496,8 +496,8 @@ function renderLists() {
         <label class="switch"><span>In attract mode</span><input type="checkbox" data-listattract="${esc(l.id)}" ${l.inAttract ? 'checked' : ''}></label>
         <div class="row"><div class="grow muted small">Also runs: ${l.helpers.length ? l.helpers.map(h => esc(h.name)).join(', ') : 'nothing'}</div>
           <button class="btn small" data-action="listHelpers" data-id="${esc(l.id)}">Programs</button></div>
-        <div class="row"><div class="grow muted small">How it starts, and where its tables come from</div>
-          <button class="btn small" data-action="editSetup" data-id="${esc(l.id)}">Setup</button>
+        <div class="row"><div class="grow muted small">Its program, and where its tables come from</div>
+          <button class="btn small" data-action="editSetup" data-id="${esc(l.id)}">How it starts</button>
           <button class="btn small danger" data-action="removeList" data-id="${esc(l.id)}">Remove</button></div>
         <div class="row"><div class="grow muted small">${l.profile
             ? `Follows the ${esc(l.profileName ?? l.profile)} profile${l.profileName ? '' : ' (not on this cabinet)'}: new tables arrive by themselves`
@@ -881,7 +881,7 @@ function renderAdd() {
     <button class="btn small" data-action="closeAdd">‹ Tables</button>
     <h2>${g ? `Add files to ${esc(g.name)}` : 'Add a table'}</h2>
     ${a.done ? '' : `
-    ${g ? '' : `<label class="field"><span>List</span><select id="addlist">${lists.map(l => `<option value="${esc(l.id)}" ${l.id === a.list ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`}
+    ${g ? '' : `<label class="field"><span>Game</span><select id="addlist">${lists.map(l => `<option value="${esc(l.id)}" ${l.id === a.list ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`}
     <label class="drop" id="drop">
       <input type="file" id="pick" multiple hidden>
       <b>Choose files</b> or drop them here

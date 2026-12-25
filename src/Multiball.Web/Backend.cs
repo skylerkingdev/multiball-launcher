@@ -174,7 +174,7 @@ public sealed record TestDto(string GameId, string Name, string Phase, double? W
 public sealed record StatusDto(
     string Version, string Cabinet, string Address, DateTime StartedAt,
     string State, GameRef? Game, DateTime? GameSince, string? PendingAction,
-    int Games, int Lists, int Unseen, int NeedsUser, bool PowerActions, string? Toast,
+    int Games, int Lists, int Unseen, int NeedsUser, bool PowerActions,
     List<JobDto> Jobs, TestDto? Test, BatchDto? Pictures = null);
 
 /// <param name="At">1-based number of the table being worked on</param>
@@ -322,6 +322,9 @@ public sealed class MainThread
     }
 
     public Task Run(Action work) => Run(() => { work(); return true; });
+
+    /// <summary>Work is queued for the next <see cref="Pump"/>.</summary>
+    public bool HasWork => !_queue.IsEmpty;
 
     public void Pump()
     {

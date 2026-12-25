@@ -232,12 +232,7 @@ unsafe static partial class Program
                     Changed("status");
                     return null;
                 }
-                if (name == "restart-multiball")
-                {
-                    Log.Info("companion: restart Multiball");
-                    _exitCode = ExitCodes.Restart;
-                    _quit = true;
-                }
+                if (name == "restart-multiball") RestartSelf("from the companion");
                 else PowerAction(restart: name == "restart");
                 return null;
             default:
@@ -262,7 +257,7 @@ unsafe static partial class Program
             return new StatusDto(
                 typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "?", Environment.MachineName, CompanionAddress(), _startedAt,
                 state, game, game != null ? _gameSince : null, _pendingAction,
-                _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower, null,
+                _lib.Visible().Count, _lib.Data.Lists.Count, UnseenProblems(), _health.NeedsUser, !_noPower,
                 _jobs.ToList(), _trial, BatchInfo());
         });
 
@@ -368,8 +363,8 @@ unsafe static partial class Program
         public Task<string?> UpdateList(string id, ListPatch p) => _main.Run<string?>(() =>
         {
             var l = _lib.GetList(id);
-            if (l == null) return "No such list.";
-            if (p.Hidden == true && !l.Hidden && _lib.Data.Lists.Count(x => !x.Hidden) <= 1) return "The last list on the wheel cannot be hidden.";
+            if (l == null) return "No such game.";
+            if (p.Hidden == true && !l.Hidden && _lib.Data.Lists.Count(x => !x.Hidden) <= 1) return "The last game on the wheel cannot be hidden.";
             if (p.Hidden != null) l.Hidden = p.Hidden.Value;
             if (!string.IsNullOrWhiteSpace(p.Name)) l.Name = p.Name.Trim();
             if (p.Capture != null) l.Capture = p.Capture.Value;
@@ -393,7 +388,7 @@ unsafe static partial class Program
         public Task<(string? Error, string? Id)> SavePlaylist(string? id, PlaylistDto dto) => _main.Run<(string?, string?)>(() =>
         {
             if (string.IsNullOrWhiteSpace(dto.Name)) return ("The playlist needs a name.", null);
-            if (dto.List != null && _lib.GetList(dto.List) == null) return ("No such list.", null);
+            if (dto.List != null && _lib.GetList(dto.List) == null) return ("No such game.", null);
             var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var g in _lib.Data.Games) known.TryAdd(g.Id, g.Id);
             var games = dto.Games.Where(known.ContainsKey).Select(x => known[x]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
