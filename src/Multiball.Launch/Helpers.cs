@@ -18,8 +18,16 @@ public sealed class HelperRunner
 
     public HelperRunner(IPlatform platform) => _platform = platform;
 
-    public void StartAll(IEnumerable<HelperSpec> helpers)
+    /// <summary>The closing that <see cref="CloseAll"/> started last, and any still going on before it.</summary>
+    Task _closing = Task.CompletedTask;
+    const int WaitForClosingMs = 10_000;
+
+    public void StartAll(IReadOnlyCollection<HelperSpec> helpers)
     {
+        if (helpers.Count == 0) return;
+        // A game started right after another: a helper still closing from the last one would pass for one that is
+        // running already, be left as it is, and then be gone during this game.
+        if (!_closing.Wait(WaitForClosingMs)) Log.Warn("helpers of the last game are still closing; not waiting longer");
         foreach (var h in helpers)
         {
             var exe = Path.GetFileNameWithoutExtension(h.Target);
@@ -50,7 +58,7 @@ public sealed class HelperRunner
         if (_started.Count == 0) return;
         var list = _started.ToList();
         _started.Clear();
-        Task.Run(() =>
+        _closing = Task.WhenAll(_closing, Task.Run(() =>
         {
             foreach (var (h, p) in list)
             {
@@ -58,9 +66,10 @@ public sealed class HelperRunner
                 {
                     if (p.HasExited) { Log.Info($"helper {h.Name}: had already ended"); continue; }
                     var children = Descendants(p.Id, p.StartTime);
+                    Process? closer = null;
                     if (h.CloseTarget != null)
                     {
-                        using var c = Process.Start(new ProcessStartInfo(h.CloseTarget, h.CloseArguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+                        closer = Process.Start(new ProcessStartInfo(h.CloseTarget, h.CloseArguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
                         Log.Info($"helper {h.Name}: asked to close with {h.CloseTarget} {h.CloseArguments}".TrimEnd());
                     }
                     else Log.Info($"helper {h.Name}: asked to close ({_platform.RequestClose(p.Id)} windows)");
@@ -71,11 +80,13 @@ public sealed class HelperRunner
                     }
                     else Log.Info($"helper {h.Name}: closed");
                     EndLeftovers(h, children);
+                    // Often the helper's own program with a close argument: it must be gone too, or StartAll takes it for the helper.
+                    using (closer) closer?.WaitForExit(2000);
                 }
                 catch (Exception e) { Log.Warn($"helper {h.Name}: closing failed: {e.Message}"); }
                 finally { p.Dispose(); }
             }
-        });
+        }));
     }
 
     /// <summary>Ends what the helper started that is still running a moment after it closed.</summary>

@@ -166,4 +166,27 @@ public class LauncherTests
             Thread.Sleep(100);
         }
         Assert.True(gone, "the program the helper started was left running");
-    }}
+    }
+
+    [Fact]
+    public void A_helper_still_closing_from_the_last_game_is_started_again_for_the_next()
+    {
+        const string name = "mb-helper-again";
+        var cmd = Path.Combine(Path.GetTempPath(), name + ".exe");
+        File.Copy(Environment.GetEnvironmentVariable("ComSpec")!, cmd, overwrite: true);
+        // It takes its time to close after being asked: it ends by itself after about 2 seconds.
+        var spec = new HelperSpec("tool", cmd, "/c ping -n 3 127.0.0.1 >nul", "", false, cmd, "/c exit", 30);
+        var helpers = new HelperRunner(PlatformFactory.Create());
+        helpers.StartAll([spec]);
+        var first = Assert.Single(Running());
+        helpers.CloseAll();
+        helpers.StartAll([spec]); // the next game, at once
+        Assert.NotEqual(first, Assert.Single(Running()));
+        helpers.CloseAll();
+        var sw = Stopwatch.StartNew();
+        while (Running().Count > 0 && sw.Elapsed.TotalSeconds < 60) Thread.Sleep(50);
+        Assert.Empty(Running());
+
+        static List<int> Running() => Process.GetProcessesByName(name).Select(p => p.Id).ToList();
+    }
+}
