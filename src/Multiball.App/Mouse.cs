@@ -188,8 +188,12 @@ static partial class Program
         else
             _targets.Add(new(s, r, Click: () =>
             {
-                int d = ((gameIndex - _sel) % n + n) % n;
-                if (d > n / 2) d -= n;
+                int d = gameIndex - _sel;
+                if (WheelGoesRound) // the short way round; a row has only one way
+                {
+                    d = (d % n + n) % n;
+                    if (d > n / 2) d -= n;
+                }
                 for (int k = 0; k < Math.Abs(d); k++) _input.Inject(d > 0 ? Act.Right : Act.Left, Gesture.Press, Now);
             }));
     }

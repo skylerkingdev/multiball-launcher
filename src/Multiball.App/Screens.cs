@@ -239,9 +239,14 @@ unsafe sealed class ImageLoader : IDisposable
             return t;
         }
         screen.Textures[key] = null;
+        _making++;
         _requests.Add((screen, key, make));
         return null;
     }
+
+    int _making; // main thread only
+    /// <summary>Images asked for are still to come: what is on the screens is about to change.</summary>
+    public bool Busy => _making > 0;
 
     /// <summary>Drops every cached image whose key starts with prefix (e.g. a media file that was replaced).</summary>
     public void Forget(Screen screen, string prefix)
@@ -251,6 +256,7 @@ unsafe sealed class ImageLoader : IDisposable
             if (screen.Textures[key] is { } t) { SDL_DestroyTexture(t.Ptr); screen.TextureBytes -= t.Bytes; }
             screen.Textures.Remove(key);
         }
+        _failed.RemoveWhere(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)); // the new file gets its chance
     }
 
     // Upload a few finished images per frame so a burst never stalls a frame; then keep each screen in its budget.
@@ -259,6 +265,7 @@ unsafe sealed class ImageLoader : IDisposable
         Frame++;
         for (int i = 0; i < max && _done.TryDequeue(out var d); i++)
         {
+            _making--;
             if (d.bmp == null) { _failed.Add(d.key); continue; }
             if (!d.screen.Textures.ContainsKey(d.key)) { d.bmp.Dispose(); continue; } // dropped meanwhile (device reset)
             using var bmp = d.bmp;
@@ -267,6 +274,8 @@ unsafe sealed class ImageLoader : IDisposable
             SDL_SetTextureBlendMode(tex, SDL_BlendMode.SDL_BLENDMODE_BLEND);
             SDL_SetTextureScaleMode(tex, SDL_ScaleMode.SDL_SCALEMODE_LINEAR);
             var t = new Tex { Ptr = tex, W = bmp.Width, H = bmp.Height, LastUsed = Frame };
+            // Asked for twice (dropped and asked for again before the first was ready): the later one takes its place.
+            if (d.screen.Textures[d.key] is { } first) { SDL_DestroyTexture(first.Ptr); d.screen.TextureBytes -= first.Bytes; }
             d.screen.Textures[d.key] = t;
             d.screen.TextureBytes += t.Bytes;
         }

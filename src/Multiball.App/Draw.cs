@@ -92,7 +92,7 @@ static partial class Program
         }
         DrawBatch(s);
         if (_menus.Count > 0) DrawMenu(s, _menus[^1]);
-        if (_toast != null && Now - _toastAt < 6)
+        if (_toast != null && Now - _toastAt < ToastSeconds)
         {
             bool error = _toast.StartsWith('!');
             var lines = Wrapped(error ? _toast[1..] : _toast, h * 0.016f, w * 0.94f);
@@ -222,7 +222,7 @@ static partial class Program
         s.Fill(0, 0, w, h, 8, 8, 12, 255);
         bool kinds = _view == View.Kinds;
         bool single = SingleMenu;
-        var title = single ? "Lists and playlists" : kinds ? "Choose what to play" : _lib.GetList(_kindList ?? "")?.Name ?? "Playlists";
+        var title = single ? "Games and playlists" : kinds ? "Choose what to play" : _lib.GetList(_kindList ?? "")?.Name ?? "Playlists";
         Text(s, title, h * 0.026f, SKColors.White, 0, h * 0.05f, w, h * 0.045f);
         if (!kinds && !single) Text(s, "Playlists", h * 0.015f, Dim, 0, h * 0.095f, w, h * 0.025f);
         var rows = MenuEntries();
@@ -238,7 +238,7 @@ static partial class Program
             bool sub = single && c.Depth > 0;
             var name = !kinds && !single && c.Kind == CollectionKind.List ? _lib.Data.Wheel.AllLabel : sub ? "›  " + c.Name : c.Name;
             Text(s, name, h * (sub ? 0.018f : 0.021f), sel ? SKColors.White : sub ? Dim : new SKColor(225, 225, 230), w * (sub ? 0.16f : 0.09f), y + rowH * 0.12f, w * 0.62f, rowH * 0.76f, align: 0);
-            Text(s, _lib.GamesIn(c).Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
+            Text(s, c.Count.ToString(), h * 0.016f, sel ? SKColors.White : Dim, w * 0.7f, y + rowH * 0.15f, w * 0.21f, rowH * 0.7f, align: 1);
         }
         Text(s, MenuHints(top: kinds || single), h * 0.0105f,
             new SKColor(110, 110, 120), 0, h * 0.962f, w, h * 0.02f);
@@ -306,7 +306,7 @@ static partial class Program
     static void DrawAttract(Screen s)
     {
         float w = s.CanvasW, h = s.CanvasH;
-        float fade = (float)Math.Clamp((Now - _attractAt) / 1.5, 0, 1);
+        float fade = (float)Math.Clamp((Now - _attractAt) / AttractFadeSeconds, 0, 1);
         if (_attractPrev != null && fade < 1 && MediaOrCard(s, _attractPrev, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } prev)
             s.Draw(prev, 0, 0, w, h, cover: true);
         if (_attractGame != null && MediaOrCard(s, _attractGame, MediaTypes.Playfield, s.CanvasW, s.CanvasH) is { } cur)
@@ -326,9 +326,8 @@ static partial class Program
         else
         {
             var c = _collections[Math.Clamp(_colSel, 0, _collections.Count - 1)];
-            int count = _lib.GamesIn(c).Count;
             int cw = s.CanvasW, ch = s.CanvasH;
-            t = _images.Make(s, $"colcard|{type}|{c.Id}|{count}", () => Cards.Screen(cw, ch, c.Name, $"{count} games", null, type == MediaTypes.ScoreDisplay));
+            t = _images.Make(s, $"colcard|{type}|{c.Id}|{c.Count}", () => Cards.Screen(cw, ch, c.Name, c.Count == 1 ? "1 table" : $"{c.Count} tables", null, type == MediaTypes.ScoreDisplay));
         }
         if (t != null) s.Draw(t, 0, 0, s.CanvasW, s.CanvasH);
     }

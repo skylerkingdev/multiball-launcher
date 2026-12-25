@@ -301,9 +301,11 @@ unsafe static partial class Program
         }
 
         var frameClock = Stopwatch.StartNew();
+        double rested = 0;
         while (!_quit)
         {
-            float dt = (float)frameClock.Elapsed.TotalSeconds;
+            float dt = (float)(frameClock.Elapsed.TotalSeconds - rested); // a rest is no part of the frame: the first step after it is as small as any
+            rested = 0;
             frameClock.Restart();
             heartbeat.Beat();
             TestFaults();
@@ -362,9 +364,11 @@ unsafe static partial class Program
             _pos += (_sel - _pos) * Math.Min(1f, dt * 14f);
             if (Math.Abs(_sel - _pos) < 0.001f) _pos = _sel;
             if (_view is View.Collections or View.Kinds) _colPos += (SelRow() - _colPos) * Math.Min(1f, dt * 14f);
+            bool still = StandsStill(); // asked before drawing, so the frame that rests is the finished picture
             if (_launcher.State == LaunchState.Idle) Draw(); else foreach (var s in _screens) s.Black();
             _frames++;
             if (Now - _fpsAt >= 1) { _fps = _frames / (Now - _fpsAt); _frames = 0; _fpsAt = Now; }
+            if (still && !_images.Busy) rested = Rest();
         }
         SaveStats();
         SaveWheelState();
@@ -372,6 +376,31 @@ unsafe static partial class Program
         _images.Dispose();
         SDL_Quit();
         return _exitCode;
+    }
+
+    /// <summary>
+    /// Nothing on the screens moves: the wheel has faded and stands on its table, or attract mode has finished its
+    /// change to the next one. Most of a cabinet's day, so it is not drawn at the full rate then.
+    /// </summary>
+    static bool StandsStill() =>
+        _launcher.State == LaunchState.Idle && _menus.Count == 0 && _batch == null && _test == null && !_showFps && _pos == _sel
+        && (_toast == null || Now - _toastAt >= ToastSeconds)
+        && (_view == View.Attract ? Now - _attractAt >= AttractFadeSeconds : _view == View.Wheel && WheelShown() <= 0);
+
+    /// <summary>
+    /// A short wait between two frames of a still picture. Input ends it at once and is looked for at least as often
+    /// as when drawing; so does work for the main thread (the companion). Returns the seconds waited.
+    /// </summary>
+    static double Rest()
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 30 && !_main.HasWork)
+        {
+            SDL_PumpEvents();
+            if (SDL_HasEvents((uint)SDL_EventType.SDL_EVENT_FIRST, (uint)SDL_EventType.SDL_EVENT_LAST)) break;
+            SDL_Delay(4);
+        }
+        return clock.Elapsed.TotalSeconds;
     }
 
     static void PollEvents()
@@ -568,8 +597,8 @@ unsafe static partial class Program
     {
         int n = _games.Count;
         if (n == 0) return;
-        _sel = (_sel + d + n) % n;
-        if (WheelGoesRound) // else a row: from the last game to the first it slides back
+        _sel = Library.Step(_sel, d, n, WheelGoesRound);
+        if (WheelGoesRound)
         {
             if (_sel - _pos > n / 2f) _pos += n;
             else if (_pos - _sel > n / 2f) _pos -= n;
@@ -741,7 +770,7 @@ unsafe static partial class Program
             new(() => _health.NeedsUser > 0 ? $"Health check  ({_health.NeedsUser} need you)" : "Health check", () => _menus.Add(HealthMenu())),
         };
         var problems = ProblemGames();
-        if (problems.Count > 0) items.Add(new($"Games hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
+        if (problems.Count > 0) items.Add(new($"Tables hidden after failing  ({problems.Count})", () => _menus.Add(ProblemsMenu())));
         items.Add(new("Make a report", () =>
         {
             try { var zip = Report.Write(_folder); Toast($"Report saved on the desktop: {Path.GetFileName(zip)}. Attach it to an issue at {Report.SendTo}", error: false); }
@@ -808,7 +837,7 @@ unsafe static partial class Program
                 _menus.Clear();
                 Refresh();
             })))).Append(new MenuItem("Back", null)));
-        m.Lines.Add("These games failed 3 times in a row:");
+        m.Lines.Add("These tables failed 3 times in a row:");
         foreach (var g in ProblemGames().Take(6)) m.Lines.Add($"{g.Name}: {_lib.StatsFor(g.Id).LastFailure}");
         return m;
     }
@@ -930,9 +959,13 @@ unsafe static partial class Program
     static bool SaveLibrary() => SaveSafely(() => _folder.Save(_lib), "library");
     static bool SaveStats() => SaveSafely(() => _folder.SaveStats(_lib), "play counts");
 
+    const double ToastSeconds = 6;
     static void Toast(string text, bool error) { _toast = (error ? "!" : "") + text; _toastAt = Now; }
 
     // ---------------------------------------------------------------- attract mode
+
+    /// <summary>How long one table's picture takes to fade into the next.</summary>
+    const double AttractFadeSeconds = 1.5;
 
     static void UpdateAttract()
     {
@@ -1289,8 +1322,13 @@ unsafe static partial class Program
 
     static void RunHealth(IEnumerable<HealthItem>? screens = null)
     {
-        _health = Health.Run(_lib, _settings, screens ?? ScreenCheck.Check(_settings, repair: true).Items);
-        Health.Save(_folder, _health);
+        // A running game may have changed its screen on purpose: it is not put back under it, and what the last check
+        // said about the screens stands.
+        screens ??= _hidden || _launcher.State != LaunchState.Idle
+            ? _health.Items.Where(i => i.Area == "Screens").ToList()
+            : ScreenCheck.Check(_settings, repair: true).Items;
+        _health = Health.Run(_lib, _settings, screens);
+        SaveSafely(() => Health.Save(_folder, _health), "health check");
         Changed("problems", "status");
         foreach (var i in _health.Items.Where(i => i.Status != HealthStatus.Ok)) Log.Warn($"health: {i.Status} {i.Area}: {i.Message}");
         Log.Info($"health check: {_health.Items.Count(i => i.Status == HealthStatus.Ok)} ok, " +

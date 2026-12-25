@@ -200,6 +200,19 @@ public class CollectionTests
     }
 
     [Fact]
+    public void A_wheel_goes_round_and_a_row_stops_at_its_ends()
+    {
+        Assert.Equal(0, Library.Step(11, 1, 12, round: true));
+        Assert.Equal(11, Library.Step(0, -1, 12, round: true));
+        Assert.Equal(4, Library.Step(3, 1, 12, round: true));
+        Assert.Equal(4, Library.Step(4, 1, 5, round: false));
+        Assert.Equal(0, Library.Step(0, -1, 5, round: false));
+        Assert.Equal(3, Library.Step(4, -1, 5, round: false));
+        Assert.Equal(0, Library.Step(4, -4, 5, round: false)); // a letter jump back to the start
+        Assert.Equal(0, Library.Step(0, 1, 1, round: false));
+    }
+
+    [Fact]
     public void A_lists_playlists_open_on_its_start_here_playlist_or_on_all_games()
     {
         var lib = Make("One", "Two");
@@ -273,6 +286,7 @@ public class CollectionTests
         Assert.Equal(new[] { "Two" }, lib.GamesIn(cols[1]).Select(g => g.Name));
         Assert.Equal(new[] { "Three", "One" }, lib.GamesIn(cols[3]).Select(g => g.Name));
         Assert.Equal(new[] { "Other" }, lib.GamesIn(cols[5]).Select(g => g.Name));
+        Assert.All(cols, c => Assert.Equal(lib.GamesIn(c).Count, c.Count)); // the number the menus show
         Assert.Equal(new[] { 0, 1, 1, 1, 0, 1, 1, 0 }, cols.Select(c => c.Depth));
         Assert.All(cols.Where(c => c.Depth == 1), c => Assert.NotNull(c.ListId));
 

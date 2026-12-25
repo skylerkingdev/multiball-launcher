@@ -3,7 +3,8 @@ namespace Multiball.Core;
 public enum CollectionKind { Competitions, Favorites, Recent, MostPlayed, List, Playlist }
 
 /// <summary>Something the wheel can show: a list, a playlist, or a built-in collection.</summary>
-public sealed record Collection(string Id, string Name, CollectionKind Kind, string? ListId, Playlist? Playlist, int Depth);
+/// <param name="Count">how many games it held when <see cref="Library.Collections"/> made it</param>
+public sealed record Collection(string Id, string Name, CollectionKind Kind, string? ListId, Playlist? Playlist, int Depth, int Count = 0);
 
 public sealed partial class Library
 {
@@ -34,7 +35,7 @@ public sealed partial class Library
         }
         foreach (var p in Data.Playlists.Where(p => !p.Off && p.List == null))
             all.Add(new($"playlist:{p.Id}", p.Name, CollectionKind.Playlist, null, p, 0));
-        return all.Where(c => GamesIn(c).Count > 0).ToList();
+        return all.Select(c => c with { Count = GamesIn(c).Count }).Where(c => c.Count > 0).ToList();
     }
 
     /// <summary>
@@ -98,6 +99,13 @@ public sealed partial class Library
         c = char.ToUpperInvariant(c);
         return c is >= 'A' and <= 'Z' ? c : '#';
     }
+
+    /// <summary>
+    /// The place <paramref name="d"/> games on from <paramref name="index"/>: a wheel that goes round carries on past
+    /// its end, a row stops there.
+    /// </summary>
+    public static int Step(int index, int d, int count, bool round) =>
+        round ? (index + d + count) % count : Math.Clamp(index + d, 0, count - 1);
 
     /// <summary>Index of the first game of the next (dir 1) or previous (dir -1) letter group, wrapping around.</summary>
     public static int JumpLetter(IReadOnlyList<Game> games, int index, int dir)
