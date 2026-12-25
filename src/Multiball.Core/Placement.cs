@@ -127,6 +127,21 @@ public static class Placement
     }
 
     /// <summary>
+    /// What the health check says when a list's table files are missing: which tables (the first three by name, then
+    /// how many more) and what to do. Null when none is missing.
+    /// </summary>
+    public static string? MissingFiles(Library lib, GameList list)
+    {
+        var names = lib.Data.Games.Where(g => g.Missing && g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase))
+            .Select(g => g.Year is { } y ? $"{g.Name} ({y})" : g.Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (names.Count == 0) return null;
+        var which = string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" and {names.Count - 3} more" : "");
+        return names.Count == 1
+            ? $"{list.Name}: the table file of {which} is missing. Put it back, or remove the table from the library in the companion (Problems)"
+            : $"{list.Name}: {names.Count} table files are missing: {which}. Put them back, or remove the tables from the library in the companion (Problems)";
+    }
+
+    /// <summary>
     /// Taking a table whose file is missing out of the library: only its pictures go (to the archive). Files it had
     /// elsewhere (a ROM, its saves) stay: the same table under a new name may be using them. Null: the table's file
     /// is there (again), so nothing is to be removed this way.

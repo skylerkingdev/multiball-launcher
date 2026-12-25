@@ -68,8 +68,7 @@ static class Health
                 r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its program {recipe.Target} is missing. Put it back, or say where it is now in the companion (Games > {list.Name} > How it starts)"));
             foreach (var src in list.Sources.Where(s => !Directory.Exists(s.Folder)))
                 r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: its folder {src.Folder} is missing. If it is on a drive that is off, turn that on; if it moved, say where it is now in the companion (Games > {list.Name} > How it starts)"));
-            int missing = lib.Data.Games.Count(g => g.List == list.Id && g.Missing);
-            if (missing > 0) r.Items.Add(new("Lists", HealthStatus.NeedsUser, $"{list.Name}: {missing} table file(s) are missing. Put them back, or remove the tables from the library in the companion (Problems)", list.Id));
+            if (Placement.MissingFiles(lib, list) is { } missing) r.Items.Add(new("Lists", HealthStatus.NeedsUser, missing, list.Id));
         }
         if (!r.Items.Any(i => i.Area == "Lists"))
             r.Items.Add(new("Lists", HealthStatus.Ok, $"{lib.Data.Lists.Count} lists, {lib.Visible().Count} games on the wheel"));

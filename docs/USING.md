@@ -101,8 +101,8 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
   here** on a playlist to have its game's menu open with that playlist selected, in place of All games.
   Turn **On the cabinet** off to keep a playlist without showing it on the cabinet.
 - **Problems:** the health check and anything that needs a look. Each problem says what to do next. When table files
-  are missing (you took them out of the tables folder), you can look at those tables or remove them from the library
-  from there.
+  are missing (you took them out of the tables folder), it names the tables, and you can look at them or remove them
+  from the library from there. A table you only move or rename is followed, with its plays, playlists and pictures.
 - **Cabinet:** what is running, pictures, controls, starting with Windows, updates, paired devices, the archive.
 
 ## Sharing playlists

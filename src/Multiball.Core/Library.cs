@@ -107,7 +107,7 @@ public sealed partial class Library
                     string[] found, dirs, lists;
                     try { found = Directory.GetFiles(dir, src.Pattern); lists = Directory.GetFiles(dir, "*" + PlaylistTransfer.FileSuffix); dirs = Directory.GetDirectories(dir); }
                     catch (Exception e) when (e is UnauthorizedAccessException or IOException) { listing.Unreachable.Add(dir); continue; }
-                    foreach (var f in found) files.Add(new ScannedFile(f, nowUtc is { } now && Settling(f, now)));
+                    foreach (var f in found) files.Add(new ScannedFile(f, nowUtc is { } now && Settling(f, now), StampOf(f)));
                     foreach (var f in lists)
                         if (!playlists.Any(p => p.Path.Equals(f, StringComparison.OrdinalIgnoreCase))) playlists.Add(ReadPlaylist(f, nowUtc));
                     foreach (var d in dirs)
@@ -131,6 +131,12 @@ public sealed partial class Library
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new ScannedPlaylist(file, false, null); }
     }
 
+    static string? StampOf(string file)
+    {
+        try { var i = new FileInfo(file); return i.Length > 0 ? $"{i.Length}:{i.LastWriteTimeUtc.Ticks}" : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     static bool Settling(string file, DateTime nowUtc)
     {
         try { return (nowUtc - File.GetLastWriteTimeUtc(file)).Duration() < SettleTime; }
@@ -140,7 +146,9 @@ public sealed partial class Library
     /// <summary>
     /// Brings the library in line with a listing made by <see cref="Enumerate"/>. New files become games, games whose
     /// file is gone are marked Missing, files that came back are un-marked, and a game whose file went away in this
-    /// scan follows a file that is new in this scan when exactly one pairing fits (<see cref="PairMoves"/>).
+    /// scan follows a file that is new in this scan when exactly one pairing fits (<see cref="PairMoves"/>). A new file
+    /// with the size and time of a lost one is that file, moved or renamed: its game follows it wherever it went, also
+    /// when it went missing in an earlier scan (<see cref="SameFiles"/>).
     /// A list whose folders changed since the listing was made is left alone. A game under a folder that could not be
     /// reached keeps its state. A new file that is still settling is left for the next scan, and so is marking the
     /// list's games Missing, as that file may be where one of them went.
@@ -148,6 +156,7 @@ public sealed partial class Library
     public ScanChanges Apply(ScanListing listing)
     {
         int added = 0, missing = 0, returned = 0;
+        bool stamped = false;
         var moved = new List<(string From, string To)>();
         _mediaCache.Clear();
         var byId = new Dictionary<string, Game>(StringComparer.OrdinalIgnoreCase);
@@ -158,10 +167,12 @@ public sealed partial class Library
             if (list == null || !SameSources(list.Sources, scanned.Source.Sources)) continue;
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var fresh = new List<string>();
+            var stamps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             bool settling = false;
             foreach (var file in scanned.Files)
             {
                 if (!found.Add(file.Path)) continue;
+                if (!file.Settling && file.Stamp != null) stamps[file.Path] = file.Stamp;
                 if (byId.TryGetValue($"{list.Id}:{file.Path}", out var game))
                 {
                     if (game.Missing && !file.Settling) { game.Missing = false; returned++; }
@@ -169,9 +180,12 @@ public sealed partial class Library
                 else if (file.Settling) settling = true;
                 else fresh.Add(file.Path);
             }
-            var gone = settling ? new List<Game>() : Data.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)
-                && g.File != null && !g.Missing && !found.Contains(g.File) && !listing.Unreachable.Any(u => Under(g.File, u))).ToList();
-            foreach (var (game, file) in PairMoves(gone, fresh))
+            var lost = Data.Games.Where(g => g.List.Equals(list.Id, StringComparison.OrdinalIgnoreCase)
+                && g.File != null && !found.Contains(g.File) && !listing.Unreachable.Any(u => Under(g.File, u))).ToList();
+            var gone = settling ? new List<Game>() : lost.Where(g => !g.Missing).ToList();
+            foreach (var (game, file) in SameFiles(lost, fresh, stamps)) Follow(game, file);
+            foreach (var (game, file) in PairMoves(gone, fresh)) Follow(game, file);
+            void Follow(Game game, string file)
             {
                 var from = game.Id;
                 byId.Remove(from);
@@ -191,8 +205,21 @@ public sealed partial class Library
                 added++;
             }
             foreach (var g in gone) { g.Missing = true; missing++; }
+            foreach (var (file, stamp) in stamps)
+                if (byId.TryGetValue($"{list.Id}:{file}", out var game) && game.Stamp != stamp) { game.Stamp = stamp; stamped = true; }
         }
-        return new ScanChanges(added, missing, returned, moved, ApplyPlaylistFiles(listing));
+        return new ScanChanges(added, missing, returned, moved, ApplyPlaylistFiles(listing)) { Stamped = stamped };
+    }
+
+    /// <summary>
+    /// Lost games whose very file turned up elsewhere: the same size and time, and no other lost or new file has them.
+    /// </summary>
+    static List<(Game Game, string File)> SameFiles(List<Game> lost, List<string> fresh, Dictionary<string, string> stamps)
+    {
+        var lostByStamp = lost.Where(g => g.Stamp != null).ToLookup(g => g.Stamp!);
+        return fresh.Where(stamps.ContainsKey).GroupBy(f => stamps[f])
+            .Where(f => f.Count() == 1 && lostByStamp[f.Key].Count() == 1)
+            .Select(f => (lostByStamp[f.Key].First(), f.First())).ToList();
     }
 
     /// <summary>
@@ -422,8 +449,8 @@ public sealed partial class Library
 /// <summary>A list's folders as they were when a scan started.</summary>
 public sealed record ScanSource(string ListId, List<FolderSource> Sources);
 
-/// <summary>A file a scan found. Settling: changed moments ago, so it may still be being copied.</summary>
-public sealed record ScannedFile(string Path, bool Settling);
+/// <summary>A file a scan found. Settling: changed moments ago, so it may still be being copied. Stamp: its size and time.</summary>
+public sealed record ScannedFile(string Path, bool Settling, string? Stamp = null);
 
 /// <summary>A playlist file a scan found in a list's folder. Content: null when it is settling, unreadable or not a playlist file.</summary>
 public sealed record ScannedPlaylist(string Path, bool Settling, PlaylistFile? Content);
@@ -445,6 +472,8 @@ public sealed class ScanListing
 /// and how many playlists from files in the tables folders arrived, changed or went.</summary>
 public sealed record ScanChanges(int Added, int Missing, int Returned, IReadOnlyList<(string From, string To)> Moved, int Playlists = 0)
 {
+    /// <summary>A file's remembered size and time changed: to be saved, but nothing on the wheel is different.</summary>
+    public bool Stamped { get; init; }
     public bool Any => Added > 0 || Missing > 0 || Returned > 0 || Moved.Count > 0 || Playlists > 0;
 }
 

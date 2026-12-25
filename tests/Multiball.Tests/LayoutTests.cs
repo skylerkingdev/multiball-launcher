@@ -1002,6 +1002,27 @@ public class LayoutTests
     }
 
     [Fact]
+    public void The_health_check_names_the_tables_whose_files_are_missing()
+    {
+        using var c = new Cabinet();
+        var list = c.Lib.Data.Lists.Single(l => l.Id == c.Table("Whirlwind (Williams 1990).vpx").List);
+        Assert.Null(Placement.MissingFiles(c.Lib, list));
+
+        void Gone(string file, string name, int? year)
+        {
+            var g = c.Table(file, onDisk: false);
+            (g.Name, g.Year, g.Missing) = (name, year, true);
+        }
+        Gone("a.vpx", "Taxi", 1988);
+        Assert.Contains("the table file of Taxi (1988) is missing", Placement.MissingFiles(c.Lib, list));
+        Gone("b.vpx", "Avengers LE", 2020);
+        Assert.Contains("2 table files are missing: Avengers LE (2020), Taxi (1988). Put", Placement.MissingFiles(c.Lib, list));
+        Gone("c.vpx", "Meteor", null);
+        Gone("d.vpx", "Xenon", 1980);
+        Assert.Contains("4 table files are missing: Avengers LE (2020), Meteor, Taxi (1988) and 1 more. Put", Placement.MissingFiles(c.Lib, list));
+    }
+
+    [Fact]
     public void A_program_is_found_from_what_the_game_wrote_in_its_own_log()
     {
         using var t = new TempDir();

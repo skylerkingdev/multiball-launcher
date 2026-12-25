@@ -168,6 +168,8 @@ public sealed class Game
     public RecipeOverride? Override { get; set; }
     /// <summary>Set when a folder source no longer finds the file; kept so stats and edits survive a moved file.</summary>
     public bool Missing { get; set; }
+    /// <summary>The file's size and time as the last scan saw them: a moved or renamed file is recognized by them.</summary>
+    public string? Stamp { get; set; }
     /// <summary>Never capture stills for this game.</summary>
     public bool NoCapture { get; set; }
     /// <summary>Seconds after the table has loaded before its pictures are taken; null: the list's CaptureDelay.</summary>

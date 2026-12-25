@@ -327,6 +327,82 @@ public class RescanTests
         Assert.Equal(2, lib.Data.Games.Count);
     }
 
+    /// <summary>A table file with something in it, last changed on a day of its own.</summary>
+    static string Table(TempDir t, string path, string content, int daysAgo)
+    {
+        var file = t.File(path);
+        File.WriteAllText(file, content);
+        File.SetLastWriteTimeUtc(file, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(-daysAgo));
+        return file;
+    }
+
+    static string MoveTo(TempDir t, string from, string path)
+    {
+        var to = Path.Combine(t.Path, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Move(from, to);
+        return to;
+    }
+
+    [Fact]
+    public void A_table_whose_folder_and_file_name_both_change_is_followed()
+    {
+        using var t = new TempDir();
+        var turtles = Table(t, @"Turtles 2.93 VPMU\Turtles 2.93 VPMU.vpx", "turtles", 1);
+        var avengers = Table(t, @"Avengers_LE_Plus\Avengers_LE_Plus.vpx", "avengers", 2);
+        var lib = Make(t.Path);
+        lib.Scan();
+        var games = new[] { turtles, avengers }.Select(f => lib.Data.Games.Single(g => g.File == f)).ToList();
+        foreach (var g in games) Play(lib, g);
+
+        turtles = MoveTo(t, turtles, @"_Spike 2\Teenage Mutant Ninja Turtles Pro (Stern 2020)\TMNT.vpx");
+        avengers = MoveTo(t, avengers, @"_Spike 2\Avengers Infinity Quest LE (Stern 2020)\AIQ.vpx");
+        var changes = Rescan(lib);
+
+        Assert.Equal((0, 0, 2), (changes.Added, changes.Missing, changes.Moved.Count));
+        AssertKept(lib, games[0], turtles);
+        AssertKept(lib, games[1], avengers);
+    }
+
+    [Fact]
+    public void A_missing_table_is_followed_when_its_very_file_turns_up_later()
+    {
+        using var t = new TempDir();
+        using var away = new TempDir();
+        var file = Table(t, @"A\Table.vpx", "table", 1);
+        var lib = Make(t.Path);
+        Assert.True(Rescan(lib).Stamped);
+        Assert.False(Rescan(lib).Stamped); // nothing changed: nothing to save
+        var game = lib.Data.Games.Single();
+        Play(lib, game);
+        var outside = MoveTo(away, file, "Table.vpx");
+        Rescan(lib);
+        Assert.True(game.Missing);
+
+        var back = MoveTo(t, outside, @"B\Renamed.vpx");
+        Assert.Equal((0, 0, 1), (Rescan(lib) is var c ? c.Added : 0, c.Missing, c.Moved.Count));
+        AssertKept(lib, game, back);
+    }
+
+    [Fact]
+    public void Two_copies_of_a_lost_file_or_another_file_are_not_guessed()
+    {
+        using var t = new TempDir();
+        var file = Table(t, @"A\Table.vpx", "table", 1);
+        var lib = Make(t.Path);
+        lib.Scan();
+        var game = lib.Data.Games.Single();
+        File.Delete(file);
+        Table(t, @"B\One.vpx", "table", 1);
+        Table(t, @"C\Two.vpx", "table", 1);
+        Table(t, @"D\Other day.vpx", "table", 5);
+        Table(t, @"E\Other size.vpx", "a table", 1);
+        var changes = Rescan(lib);
+
+        Assert.Equal((4, 1, 0), (changes.Added, changes.Missing, changes.Moved.Count));
+        Assert.Equal((file, true), (game.File, game.Missing));
+    }
+
     [Fact]
     public void A_whole_tables_folder_moved_keeps_every_table()
     {
