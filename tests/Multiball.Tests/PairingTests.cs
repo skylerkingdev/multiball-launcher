@@ -26,6 +26,22 @@ public class PairingTests : IDisposable
     }
 
     [Fact]
+    public void ADiskThatCannotBeWrittenKeepsNoPairedDeviceOut()
+    {
+        var p = New();
+        var token = p.Pair(p.NewCode(), "Phone", null)!.Value.Token;
+        Directory.CreateDirectory(Store + ".tmp"); // where a save writes first: every save fails now
+        _now += TimeSpan.FromDays(1); // a day to count and a new "last seen"
+        p = New();
+        Assert.NotNull(p.Check(token, "192.168.1.5"));
+        Assert.Single(p.Devices());
+        Directory.Delete(Store + ".tmp");
+        _now += TimeSpan.FromMinutes(6);
+        Assert.NotNull(p.Check(token, "192.168.1.5")); // saved with the next use
+        Assert.Equal("192.168.1.5", Assert.Single(New().Devices()).LastAddress);
+    }
+
+    [Fact]
     public void CodeExpires()
     {
         var p = New();

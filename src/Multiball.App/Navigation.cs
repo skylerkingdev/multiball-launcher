@@ -168,7 +168,7 @@ static partial class Program
             var c = _collections.Count > 0 ? _collections[_col].Id : null;
             AtomicFile.WriteAllText(WheelStatePath, JsonSerializer.Serialize(new WheelState(c, Current?.Id), Json.Options));
         }
-        catch (IOException e) { Log.Warn($"could not save the wheel position: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"could not save the wheel position: {e.Message}"); }
     }
 
     /// <summary>The wheel to open at start: the one last used if it still exists, else the first kind's games.</summary>

@@ -68,7 +68,17 @@ public sealed class Pairing
         _store = new JsonStore<DevicesData>(path, 1);
         _data = _store.Load();
         _now = now ?? (() => DateTime.UtcNow);
-        lock (_gate) if (CountDay() | PruneUnused()) _store.Save(_data);
+        lock (_gate) if (CountDay() | PruneUnused()) SaveUpkeep();
+    }
+
+    /// <summary>
+    /// Saves what is only kept up to date (days, when a device was last seen). A full or locked disk must not keep the
+    /// companion from starting or a paired device out: a later save writes it too.
+    /// </summary>
+    void SaveUpkeep()
+    {
+        try { _store.Save(_data); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"paired devices could not be saved: {e.Message}"); }
     }
 
     /// <summary>Counts today if it is a new day, and starts the count of devices from before days were counted. True: something to save.</summary>
@@ -210,7 +220,7 @@ public sealed class Pairing
                 d.LastAddress = address;
                 save = true;
             }
-            if (save) _store.Save(_data);
+            if (save) SaveUpkeep();
             return lapsed ? null : d;
         }
     }
@@ -219,7 +229,7 @@ public sealed class Pairing
     {
         lock (_gate)
         {
-            if (CountDay() | PruneUnused()) _store.Save(_data);
+            if (CountDay() | PruneUnused()) SaveUpkeep();
             return _data.Devices.Select(d => d).ToList();
         }
     }
