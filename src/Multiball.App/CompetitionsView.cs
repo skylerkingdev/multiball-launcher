@@ -122,32 +122,45 @@ static partial class Program
 
     // ---------------------------------------------------------------- drawing
 
+    const int StandingsRows = 10; // more scroll
+    static (string Game, long Competition)? _standingsOf;
+    static double _standingsAt;
+    static bool _standingsMove; // a scrolling list is no still picture
+
     /// <summary>
-    /// The standings over the table's picture: what runs, how long still, the best scores and the player's own. For a day
-    /// after the end, the final ones.
+    /// The standings over the table's picture: what runs, how long still, and everyone's best score, with this cabinet's
+    /// own marked. A long list scrolls slowly by itself. For a day after the end, the final ones.
     /// </summary>
     static void DrawStandings(Screen s, Game? game, byte alpha = 255)
     {
+        _standingsMove = false;
         var now = DateTime.UtcNow;
-        if (game == null || _batch != null || (_competitions.On(game, now) ?? _competitions.EndedOn(game, now)) is not { } c) return;
+        if (game == null || _batch != null || (_competitions.On(game, now) ?? _competitions.EndedOn(game, now)) is not { } c) { _standingsOf = null; return; }
+        if (_standingsOf != (game.Id, c.Id)) (_standingsOf, _standingsAt) = ((game.Id, c.Id), Now); // another table: from the top
         bool over = c.EndsUtc <= now;
         float w = s.CanvasW, h = s.CanvasH;
         var rows = Competitions.Rows(c).ToList();
         float x = w * 0.08f, y = h * 0.06f, bw = w * 0.84f, pad = w * 0.035f, headH = h * 0.034f, rowH = h * 0.027f;
-        s.Fill(x, y, bw, headH + Math.Max(1, rows.Count) * rowH + pad * 1.6f, 0, 0, 0, (byte)(alpha * 0.72));
+        s.Fill(x, y, bw, headH + Math.Clamp(rows.Count, 1, StandingsRows) * rowH + pad * 1.6f, 0, 0, 0, (byte)(alpha * 0.72));
         float left = x + pad, inner = bw - 2 * pad, top = y + pad * 0.6f;
         Text(s, over ? $"{c.Kind}: final" : c.Kind, h * 0.019f, SKColors.White, left, top, inner * 0.62f, headH * 0.85f, align: 0, alpha: alpha);
         Text(s, over ? Competitions.Ended(c.EndsUtc, now) : Competitions.TimeLeft(c.EndsUtc, now), h * 0.016f, Cards.MarkColor, left + inner * 0.62f, top, inner * 0.38f, headH * 0.85f, align: 1, alpha: alpha);
         top += headH + pad * 0.2f;
         if (rows.Count == 0) Text(s, "No scores yet: be the first", h * 0.015f, Dim, left, top, inner, rowH * 0.9f, align: 0, alpha: alpha);
-        foreach (var (rank, name, score, me) in rows)
+        _standingsMove = rows.Count > StandingsRows;
+        float moved = Competitions.Scrolled(Now - _standingsAt, rows.Count, StandingsRows);
+        if (_standingsMove) s.Clip(x, top, bw, StandingsRows * rowH);
+        top -= moved * rowH;
+        for (int i = 0; i < rows.Count; i++, top += rowH)
         {
-            var color = me ? Cards.MarkColor : new SKColor(225, 225, 230);
+            if (i <= moved - 1 || i >= moved + StandingsRows) continue; // out of the window
+            var (rank, name, score, mine) = rows[i];
+            var color = mine ? Cards.MarkColor : new SKColor(225, 225, 230);
             Text(s, rank, h * 0.016f, color, left, top, inner * 0.09f, rowH * 0.9f, align: 0, alpha: alpha);
             Text(s, name, h * 0.016f, color, left + inner * 0.1f, top, inner * 0.46f, rowH * 0.9f, align: 0, alpha: alpha);
             Text(s, score, h * 0.016f, color, left + inner * 0.58f, top, inner * 0.42f, rowH * 0.9f, align: 1, alpha: alpha);
-            top += rowH;
         }
+        if (_standingsMove) s.Unclip();
     }
 
     /// <summary>The mark on a wheel whose table has a competition: PinBot's face, at the badge's top right.</summary>

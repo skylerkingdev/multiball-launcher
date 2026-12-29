@@ -68,6 +68,18 @@ public class CompetitionsTests
     }
 
     [Fact]
+    public void Every_line_of_the_cabinets_member_is_marked()
+    {
+        var on = Competitions.Parse(File.Replace("\"score\": 900 }", "\"score\": 900, \"mine\": true }")).On(Make().Data.Games[0], Now)!;
+        Assert.Equal([false, true, true], Competitions.Rows(on).Select(r => r.Mine));
+    }
+
+    [Theory]
+    [InlineData(100, 10, 0), InlineData(3, 14, 0), InlineData(4, 14, 0), InlineData(6, 14, 1), InlineData(12, 14, 4), InlineData(15.9, 14, 4), InlineData(16.5, 14, 2), InlineData(17, 14, 0), InlineData(23, 14, 1)]
+    public void A_long_list_scrolls_down_waits_and_returns(double seconds, int rows, float moved) =>
+        Assert.Equal(moved, Competitions.Scrolled(seconds, rows, 10), 0.001f);
+
+    [Fact]
     public void Final_standings_show_for_a_day_until_something_new_runs_on_the_table()
     {
         var games = Make().Data.Games;

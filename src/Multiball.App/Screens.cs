@@ -103,6 +103,14 @@ unsafe sealed class Screen
         SDL_RenderFillRect(Renderer, &rect);
     }
 
+    /// <summary>Until <see cref="Unclip"/>, only this part of the canvas is drawn on.</summary>
+    public void Clip(float x, float y, float w, float h)
+    {
+        var rect = new SDL_Rect { x = (int)x, y = (int)y, w = (int)w, h = (int)h };
+        SDL_SetRenderClipRect(Renderer, &rect);
+    }
+    public void Unclip() => SDL_SetRenderClipRect(Renderer, null);
+
     // Draws a texture fitted (contain) or filling (cover) the rect.
     public void Draw(Tex t, float x, float y, float w, float h, bool cover = false, byte alpha = 255)
     {

@@ -383,7 +383,7 @@ unsafe static partial class Program
     /// change to the next one. Most of a cabinet's day, so it is not drawn at the full rate then.
     /// </summary>
     static bool StandsStill() =>
-        _launcher.State == LaunchState.Idle && _menus.Count == 0 && _batch == null && _test == null && !_showFps && _pos == _sel
+        _launcher.State == LaunchState.Idle && _menus.Count == 0 && _batch == null && _test == null && !_showFps && !_standingsMove && _pos == _sel
         && (_toast == null || Now - _toastAt >= ToastSeconds)
         && (_view == View.Attract ? Now - _attractAt >= AttractFadeSeconds : _view == View.Wheel && WheelShown() <= 0);
 

@@ -9,7 +9,8 @@ namespace Multiball.Core;
 /// </summary>
 public sealed class Competitions
 {
-    public sealed record Standing(int Rank, string Name, long Score);
+    /// <param name="Mine">a line of the member this cabinet belongs to: one for each of their initials</param>
+    public sealed record Standing(int Rank, string Name, long Score, bool Mine = false);
 
     /// <param name="Mine">started by the member this cabinet belongs to, so they may end it</param>
     /// <param name="Tables">the table files here it is played on</param>
@@ -75,11 +76,27 @@ public sealed class Competitions
 
     public static string Length(int hours) => hours % 24 != 0 ? hours == 1 ? "1 hour" : $"{hours} hours" : hours == 24 ? "1 day" : $"{hours / 24} days";
 
-    /// <summary>The rows to show: the best ones, and the player's own place when it is further down.</summary>
-    public static IEnumerable<(string Rank, string Name, string Score, bool Me)> Rows(Competition c)
+    /// <summary>The rows to show: everyone in the file, and the player's own place when an older PinBot sent only the best.</summary>
+    public static IEnumerable<(string Rank, string Name, string Score, bool Mine)> Rows(Competition c)
     {
         static string Points(long score) => score.ToString("N0", CultureInfo.InvariantCulture);
-        foreach (var s in c.Top) yield return ($"{s.Rank}", s.Name, Points(s.Score), s == c.Me);
+        foreach (var s in c.Top) yield return ($"{s.Rank}", s.Name, Points(s.Score), s.Mine || s == c.Me);
         if (c.Me is { } me && !c.Top.Contains(me)) yield return ($"{me.Rank}", me.Name, Points(me.Score), true);
+    }
+
+    /// <summary>
+    /// How many rows a list longer than its window has moved up, this long after it appeared: it waits at the top, goes
+    /// slowly down to the last row, waits there, and returns to the top. A list that fits stays where it is.
+    /// </summary>
+    public static float Scrolled(double seconds, int rows, int window)
+    {
+        const double wait = 4, perRow = 2, back = 1;
+        if (rows <= window) return 0;
+        double far = rows - window, down = far * perRow, t = Math.Max(0, seconds) % (wait + down + wait + back);
+        if (t < wait) return 0;
+        if (t < wait + down) return (float)((t - wait) / perRow);
+        if (t < wait + down + wait) return (float)far;
+        double left = 1 - (t - wait - down - wait) / back;
+        return (float)(far * left * left * (3 - 2 * left));
     }
 }
