@@ -96,7 +96,10 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 
 - **Tables:** search, favorite, hide, test launch. For a Visual Pinball table, **About this table** shows the version,
   authors and date in the file you have, and what the Virtual Pinball Spreadsheet lists for that game when it is
-  found there. Look there before you update a table.
+  found there. Look there before you update a table. When a higher version than yours is listed, the
+  table is marked **maybe newer**, and a filter above the tables shows only those. Authors do not always change the number in the file, so you may
+  have it already: open the table and press **I have this one**, and it stays away until another version is listed.
+  Nothing is downloaded or changed for you.
 - **Games:** add a game, its playlists, and **On the cabinet**: how the menus on the cabinet look (order, names,
   which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
   here** on a playlist to have its game's menu open with that playlist selected, in place of All games.

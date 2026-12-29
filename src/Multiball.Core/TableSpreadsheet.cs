@@ -13,7 +13,11 @@ public sealed record SheetTable(string? Version, List<string> Authors, List<stri
 
 /// <param name="Url">its page on the spreadsheet</param>
 /// <param name="Tables">its VPX tables, those with the most authors in common first, then the newest</param>
-public sealed record SheetGame(string Title, string Url, List<SheetTable> Tables);
+/// <param name="Newer">what may be a newer version of the installed table; null: none, or it cannot be told</param>
+public sealed record SheetGame(string Title, string Url, List<SheetTable> Tables, SheetUpdate? Newer = null);
+
+/// <param name="Yours">the installed version it was compared with</param>
+public sealed record SheetUpdate(string Version, string Yours, DateTime? Updated, string? Url);
 
 /// <summary>
 /// Finds an installed table on the Virtual Pinball Spreadsheet (vpsdb.json, a list of games with their files). For
@@ -26,9 +30,9 @@ public static class TableSpreadsheet
     const string Site = "https://virtualpinballspreadsheet.github.io/tables?game=";
 
     /// <summary>The installed table's game; null when none fits, or several do. Throws <see cref="JsonException"/> when this is not the database.</summary>
-    public static SheetGame? Find(Stream database, string name, string? manufacturer, int? year, TableInfo installed)
+    /// <param name="file">the table file's name: some authors give the version only there</param>
+    public static SheetGame? Find(JsonDocument doc, string name, string? manufacturer, int? year, TableInfo installed, string? file = null)
     {
-        using var doc = JsonDocument.Parse(database);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("not a list of games");
         var names = new[] { name, installed.Name }.OfType<string>().Select(Core).Where(n => n.Length > 0).Distinct().ToList();
         var authors = Names(installed.Authors);
@@ -52,12 +56,58 @@ public static class TableSpreadsheet
         var best = found.OrderByDescending(f => f.Score).Take(2).ToList();
         if (best.Count == 0 || best.Count == 2 && best[0].Score == best[1].Score) return null;
         var (_, game, list) = best[0];
-        var sameVersion = list.Where(t => SameVersion(t.Version, installed.Version)).OrderByDescending(t => t.Shared).ToList();
+        var inName = VersionIn(Path.GetFileNameWithoutExtension(file));
+        var sameVersion = list.Where(t => SameVersion(t.Version, installed.Version) || SameVersion(t.Version, inName)).OrderByDescending(t => t.Shared).ToList();
         if (sameVersion.Count > 0 && sameVersion[0].Shared > 0 && (sameVersion.Count == 1 || sameVersion[0].Shared > sameVersion[1].Shared))
             list[list.IndexOf(sameVersion[0])] = sameVersion[0] with { Installed = true };
         var by = string.Join(' ', new[] { Text(game, "manufacturer"), Year(game)?.ToString() }.OfType<string>());
         return new(by.Length > 0 ? $"{Text(game, "name")} ({by})" : Text(game, "name")!, Site + Uri.EscapeDataString(Text(game, "id")!),
-            list.OrderByDescending(t => t.Installed).ThenByDescending(t => t.Shared).ThenByDescending(t => t.Updated).ToList());
+            list.OrderByDescending(t => t.Installed).ThenByDescending(t => t.Shared).ThenByDescending(t => t.Updated).ToList(),
+            Newer(list, authors, [VersionIn(installed.Version), inName]));
+    }
+
+    /// <summary>
+    /// The highest version in the installed table's own line: the entries led by the same author, who is one of the
+    /// installed table's. Others' mods of it have their own numbers and never count. Only plain version numbers are compared.
+    /// </summary>
+    static SheetUpdate? Newer(List<SheetTable> tables, List<string> authors, string?[] installed)
+    {
+        var yours = installed.Where(v => Number(v) != null).OrderByDescending(Number, ByVersion).FirstOrDefault();
+        if (yours == null) return null;
+        int Lead(SheetTable t) => t.Authors.Count == 0 ? -1 : authors.FindIndex(a => SameAuthor(a, Norm(t.Authors[0])));
+        var line = tables.Find(t => t.Installed)
+            ?? tables.Where(t => Lead(t) >= 0 && Number(t.Version) != null).OrderByDescending(t => t.Shared).ThenBy(Lead).FirstOrDefault();
+        int lead = line == null ? -1 : Lead(line);
+        if (lead < 0) return null;
+        var top = tables.Where(t => Lead(t) == lead && Number(t.Version) != null).OrderByDescending(t => Number(t.Version), ByVersion).FirstOrDefault();
+        return top != null && ByVersion.Compare(Number(top.Version), Number(yours)) > 0 ? new(top.Version!, yours, top.Updated, top.Url) : null;
+    }
+
+    /// <summary>"v1.2.3e" → 1, 2, 3 and "e"; null for anything that is not just a version.</summary>
+    static (int[] Parts, string Letter)? Number(string? v)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(v?.Trim() ?? "", @"^[vV]*\s*(\d{1,6}(?:\.\d{1,6})*)([a-zA-Z]?)$");
+        return m.Success ? (m.Groups[1].Value.Split('.').Select(int.Parse).ToArray(), m.Groups[2].Value.ToLowerInvariant()) : null;
+    }
+
+    /// <summary>A letter counts only between two versions that have one: "1.0f" is not newer than "1.0".</summary>
+    static readonly Comparer<(int[] Parts, string Letter)?> ByVersion = Comparer<(int[] Parts, string Letter)?>.Create((x, y) =>
+    {
+        var (a, b) = (x!.Value, y!.Value);
+        for (int i = 0; i < Math.Max(a.Parts.Length, b.Parts.Length); i++)
+        {
+            int c = (i < a.Parts.Length ? a.Parts[i] : 0).CompareTo(i < b.Parts.Length ? b.Parts[i] : 0);
+            if (c != 0) return c;
+        }
+        return a.Letter.Length > 0 && b.Letter.Length > 0 ? string.CompareOrdinal(a.Letter, b.Letter) : 0;
+    });
+
+    /// <summary>A version as it stands, or the one inside a longer text ("VPW Mod v1.1", "TOTAN4k 1.5"); null when there is none.</summary>
+    static string? VersionIn(string? text)
+    {
+        if (text == null || Number(text) != null) return text?.Trim().TrimStart('v', 'V').Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(text, @"\([^)]*\)", " "), @"(?<![\d.])\d{1,6}(?:\.\d{1,6})+[a-zA-Z]?\b");
+        return m.Success ? m.Value : null;
     }
 
     static List<SheetTable> Tables(JsonElement game, List<string> installedAuthors)

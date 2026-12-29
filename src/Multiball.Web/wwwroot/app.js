@@ -16,7 +16,7 @@ const S = {
   tab: /^#pair=/.test(location.hash) ? 'games' : location.hash.slice(1) || 'games',
   me: null, status: null, library: null, problems: null, devices: null,
   list: localStorage.getItem('mb.list') || '', search: '', filter: 'all', openPlaylist: null,
-  add: null, files: null, archive: null,
+  add: null, files: null, archive: null, newer: new Map(), newerAsked: null,
   // The cabinet's QR code links here with the pairing code: pair at once, then drop it from the address.
   pairCode: location.hash.match(/^#pair=(\d{6})$/)?.[1] ?? null,
 };
@@ -81,7 +81,7 @@ function connect() {
   socket.onmessage = async ev => {
     const msg = JSON.parse(ev.data);
     if (!msg.changed) return;
-    if (msg.changed.includes('library')) S.pictures = S.found = null; // worked out again when shown
+    if (msg.changed.includes('library')) S.pictures = S.found = S.newerAsked = null; // worked out again when shown
     const wanted = msg.changed.filter(k => k in loaders && (k !== 'devices' || S.devices) && (k !== 'archive' || S.archive) && (k !== 'update' || S.update) && (k !== 'controls' || S.controls) && (k !== 'screens' || S.screens));
     try { await load(...wanted); } catch { return; }
     if (S.tab === 'games' && (S.add || S.files)) {
@@ -173,17 +173,21 @@ function renderGames() {
   if (S.files) return renderFiles();
   if (!lib.games.length) return renderNoTables();
   if (S.list && !lib.lists.some(l => l.id === S.list)) S.list = '';
+  if (!S.newerAsked) loadNewer();
+  const newer = S.newer;
+  if (S.filter === 'newer' && !newer.size) S.filter = 'all';
   const q = S.search.trim().toLowerCase();
   const games = lib.games.filter(g =>
     (!S.list || g.list === S.list) &&
-    (S.filter === 'all' ? !g.missing : S.filter === 'fav' ? g.favorite : S.filter === 'hidden' ? (g.hidden || g.autoHidden) : g.missing) &&
+    (S.filter === 'all' ? !g.missing : S.filter === 'fav' ? g.favorite : S.filter === 'hidden' ? (g.hidden || g.autoHidden) : S.filter === 'newer' ? newer.has(g.id) : g.missing) &&
     (!q || g.name.toLowerCase().includes(q) || (g.manufacturer || '').toLowerCase().includes(q) || String(g.year || '').includes(q)));
   const chip = (id, name, n) => `<button class="chip ${S.list === id ? 'active' : ''}" data-list="${esc(id)}">${esc(name)}<b>${n}</b></button>`;
   const fchip = (id, name) => `<button class="chip ${S.filter === id ? 'active' : ''}" data-filter="${id}">${name}</button>`;
   main.innerHTML = `
     <div class="chips">${chip('', 'All games', lib.games.filter(g => !g.missing).length)}${lib.lists.map(l => chip(l.id, l.name, l.count)).join('')}</div>
     <div class="toolbar"><input type="search" id="search" placeholder="Search tables" value="${esc(S.search)}">${lib.lists.some(l => l.canAdd) ? '<button class="btn primary" data-action="addGame">Add a table</button>' : ''}</div>
-    <div class="chips">${fchip('all', 'All')}${fchip('fav', 'Favorites')}${fchip('hidden', 'Hidden')}${lib.games.some(g => g.missing) ? fchip('missing', 'Missing files') : ''}</div>
+    <div class="chips">${fchip('all', 'All')}${fchip('fav', 'Favorites')}${fchip('hidden', 'Hidden')}${lib.games.some(g => g.missing) ? fchip('missing', 'Missing files') : ''}${newer.size ? fchip('newer', `Maybe newer<b>${newer.size}</b>`) : ''}</div>
+    ${S.filter === 'newer' ? '<p class="muted small">The Virtual Pinball Spreadsheet lists a higher version than the file gives. Authors do not always change the number in the file, so you may have it already: open a table and say so.</p>' : ''}
     <p class="muted small">${games.length} table${games.length === 1 ? '' : 's'}</p>
     <ul class="games">${games.map(g => `
       <li class="game ${g.hidden || g.autoHidden || g.missing ? 'dim' : ''}" data-game="${esc(g.id)}">
@@ -191,13 +195,23 @@ function renderGames() {
         <div class="grow">
           <div class="name">${esc(g.name)}</div>
           <div class="sub">${[g.manufacturer, g.year, S.list ? null : listName(g.list), g.plays ? `${g.plays} play${g.plays === 1 ? '' : 's'}` : null].filter(Boolean).map(esc).join(' · ')}</div>
-          <div>${g.new ? '<span class="tag ok">new</span>' : ''}${g.autoHidden ? '<span class="tag bad">hidden after failing</span>' : ''}${g.hidden ? '<span class="tag">hidden</span>' : ''}${g.missing ? '<span class="tag warn">file missing</span>' : ''}</div>
+          <div>${g.new ? '<span class="tag ok">new</span>' : ''}${g.autoHidden ? '<span class="tag bad">hidden after failing</span>' : ''}${g.hidden ? '<span class="tag">hidden</span>' : ''}${g.missing ? '<span class="tag warn">file missing</span>' : ''}${newer.has(g.id) ? `<span class="tag warn">maybe newer: ${esc(newer.get(g.id).version)}</span>` : ''}</div>
         </div>
         <button class="icon-btn ${g.favorite ? 'on' : ''}" data-fav="${esc(g.id)}" title="Favorite" aria-label="Favorite">${icons.star}</button>
         <button class="icon-btn" data-hide="${esc(g.id)}" title="${g.hidden ? 'Show on the wheel' : 'Hide from the wheel'}" aria-label="Hide">${g.hidden ? icons.eyeOff : icons.eye}</button>
       </li>`).join('')}</ul>`;
   const search = $('#search');
   search.oninput = () => { S.search = search.value; const pos = search.selectionStart; renderGames(); const s = $('#search'); s.focus(); s.setSelectionRange(pos, pos); };
+}
+
+/** Which tables may have a newer version: asked for once the tables are on the page, as it can take a moment. */
+async function loadNewer() {
+  const mine = S.newerAsked = {};
+  const list = await api('GET', '/api/newer').catch(() => []);
+  if (S.newerAsked !== mine) return; // the library changed meanwhile: asked again
+  const before = JSON.stringify([...S.newer.values()]);
+  S.newer = new Map(list.map(n => [n.id, n]));
+  if (JSON.stringify(list) !== before && S.tab === 'games' && !S.add && !S.files && !dialogOpen()) renderGames();
 }
 
 // A library without tables (a new cabinet): instead of an empty list, the games found on this PC and the way to add them.
@@ -353,7 +367,7 @@ function helpersDialog(title, helpers, forGame, save) {
 }
 
 // "About this table": what the installed file says it is, next to its game's tables on the Virtual Pinball Spreadsheet.
-function aboutTable({ installed: i, game }) {
+function aboutTable({ installed: i, game, have }) {
   const day = d => new Date(d).toLocaleDateString();
   const table = t => `
     <div class="card">
@@ -364,7 +378,15 @@ function aboutTable({ installed: i, game }) {
       <div class="small">${esc(t.authors.join(', '))}</div>
       <div>${t.features.map(f => `<span class="tag">${esc(f)}</span>`).join('')}</div>
     </div>`;
+  const n = game?.newer;
   return `
+    ${!n ? '' : have ? `<p class="muted small">Version ${esc(n.version)} is listed, and you said you have it. <button class="btn small" type="button" data-have="">Not after all</button></p>` : `
+    <div class="card">
+      <b>Maybe newer: version ${esc(n.version)}</b>
+      <div class="small">Yours says ${esc(n.yours)}.${n.updated && new Date(n.updated) < new Date(i.fileChanged) ? ' Your file is newer than this entry, so you may have it already.' : ''}</div>
+      <div class="row wrap">${n.url ? `<a class="btn small" href="${esc(n.url)}" target="_blank" rel="noopener">Open its page</a>` : ''}
+        <button class="btn small" type="button" data-have="${esc(n.version)}">I have this one</button></div>
+    </div>`}
     <div class="card">
       <b>Installed: ${i.version ? `version ${esc(i.version)}` : 'the file gives no version'}</b>
       ${i.name ? `<div class="small">${esc(i.name)}</div>` : ''}
@@ -448,14 +470,27 @@ function openGame(g) {
       return true;
     });
   const about = $('#about');
-  about?.addEventListener('toggle', async () => { // looked up when it is opened, not for every table you edit
-    if (!about.open || about.dataset.asked) return;
-    about.dataset.asked = '1';
+  const look = async () => {
     let html;
     try { html = aboutTable(await api('GET', `/api/games/${encodeURIComponent(g.id)}/about`)); }
     catch (e) { html = `<p class="muted small">This could not be read: ${esc(e.message)}</p>`; delete about.dataset.asked; }
     about.querySelector('summary').nextElementSibling.outerHTML = `<div>${html}</div>`;
+  };
+  about?.addEventListener('toggle', () => { // looked up when it is opened, not for every table you edit
+    if (!about.open || about.dataset.asked) return;
+    about.dataset.asked = '1';
+    look();
   });
+  about?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-have]');
+    if (!b) return;
+    b.disabled = true;
+    if (await attempt(() => api('PUT', `/api/games/${encodeURIComponent(g.id)}/have`, { version: b.dataset.have || null }))) {
+      loadNewer();
+      await look();
+    } else b.disabled = false;
+  });
+  if (S.filter === 'newer' && about) about.open = true;
 }
 
 // Lists and playlists -------------------------------------------------

@@ -545,6 +545,8 @@ unsafe static partial class Program
         public Task<string?> DeleteRule(string listId, int index) => _main.Run(() => Program.DeleteRule(listId, index));
         public Task<GameFilesDto?> GameFiles(string gameId) => _main.Run(() => Program.GameFiles(gameId));
         public Task<TableAboutDto?> TableAbout(string gameId) => App.TableAbout.Get(_folder.Root, _main.Run(() => _lib.GetGame(gameId)));
+        public Task<List<NewerDto>> NewerTables() => App.TableAbout.Newer(_folder.Root, _main.Run(() => _lib.Data.Games.Where(g => !g.Missing).ToList()));
+        public Task<string?> HaveVersion(string gameId, string? version) => App.TableAbout.Have(_folder.Root, gameId, version);
         public Task<string?> GameFilePath(string gameId, string path) => _main.Run(() => OwnedPath(gameId, path));
         public Task<string?> RemoveGameFile(string gameId, string path) => Program.RemoveGameFile(gameId, path);
         public Task<string?> RemoveGame(string gameId, bool missing = false) => Program.RemoveGame(gameId, missing);

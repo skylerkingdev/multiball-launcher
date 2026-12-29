@@ -50,6 +50,10 @@ public interface ICompanionBackend
     Task<GameFilesDto?> GameFiles(string gameId);
     /// <summary>What a Visual Pinball table is, and its game on the Virtual Pinball Spreadsheet; null for other games.</summary>
     Task<TableAboutDto?> TableAbout(string gameId);
+    /// <summary>The Visual Pinball tables the spreadsheet may list a newer version of, without those the user has already.</summary>
+    Task<List<NewerDto>> NewerTables();
+    /// <summary>The user has this listed version already (null: not after all): it is not shown as newer again.</summary>
+    Task<string?> HaveVersion(string gameId, string? version);
     /// <summary>The full path of a file the game owns (for download), or null.</summary>
     Task<string?> GameFilePath(string gameId, string path);
     Task<string?> RemoveGameFile(string gameId, string path);
@@ -163,7 +167,12 @@ public sealed record GameFileDto(string Path, string Name, long Size, DateTime M
 public sealed record GameFilesDto(string GameId, string Name, string? Folder, bool OwnFolder, List<GameFileDto> Files);
 
 /// <param name="Game">null: not found on the spreadsheet, or it could not be reached</param>
-public sealed record TableAboutDto(TableInfo Installed, SheetGame? Game);
+/// <param name="Have">the user said that they have the version that may be newer</param>
+public sealed record TableAboutDto(TableInfo Installed, SheetGame? Game, bool Have = false);
+
+public sealed record NewerDto(string Id, string Version, string Yours);
+
+public sealed record HaveDto(string? Version);
 
 public sealed record ArchiveEntryDto(string Id, DateTime At, string Reason, long Size, List<string> Files);
 

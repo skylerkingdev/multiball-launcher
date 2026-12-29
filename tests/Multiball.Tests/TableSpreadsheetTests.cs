@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Multiball.Core;
 using Multiball.Platform;
 
@@ -19,8 +20,47 @@ public class TableSpreadsheetTests
           {"id":"m2","name":"Twin","manufacturer":"Bally","year":1980,"tableFiles":[{"id":"t8","version":"1"}]} ]
         """;
 
-    static SheetGame? Find(string name, string? maker, int? year, string? version = null, string? authors = null, string? own = null) =>
-        TableSpreadsheet.Find(new MemoryStream(Encoding.UTF8.GetBytes(Sheet)), name, maker, year, new(own, version, authors, null, default, null, null));
+    static SheetGame? Find(string name, string? maker, int? year, string? version = null, string? authors = null, string? own = null, string? file = null)
+    {
+        using var sheet = JsonDocument.Parse(Sheet);
+        return TableSpreadsheet.Find(sheet, name, maker, year, new(own, version, authors, null, default, null, null), file);
+    }
+
+    // One game with the original line (Ann), somebody's mods of it, and a line of the second author's own.
+    static SheetUpdate? Newer(string? version, string? authors, string? file = null)
+    {
+        static string T(string v, params string[] by) => $$"""{"tableFormat":"VPX","version":"{{v}}","authors":["{{string.Join("\",\"", by)}}"],"urls":[{"url":"https://example.org/{{v}}"}]}""";
+        using var sheet = JsonDocument.Parse($$"""
+            [{"id":"g","name":"Genie Lamp","manufacturer":"Acme","year":1996,"tableFiles":[
+              {{T("1.3", "Ann Other", "Bob Writer")}}, {{T("1.5", "Ann Other", "Bob Writer", "Cid")}}, {{T("1.10-2.6", "Ann Other")}},
+              {{T("3.0", "Modder", "Ann Other", "Bob Writer")}}, {{T("1.2.3f", "Bob Writer")}}]}]
+            """);
+        return TableSpreadsheet.Find(sheet, "Genie Lamp", "Acme", 1996, new(null, version, authors, null, default, null, null), file)!.Newer;
+    }
+
+    [Theory]
+    [InlineData("1.0", "Ann Other, Bob Writer", null, "1.5")] // not the mod's 3.0, nor what is no plain version
+    [InlineData("1.3", "Ann Other", null, "1.5")]
+    [InlineData("VPW Mod v1.4", "Ann Other", null, "1.5")]
+    [InlineData("1.0", "Ann Other", @"C:\T\Genie4k 1.3.vpx", "1.5")]
+    [InlineData("1.0", "Ann Other", @"C:\T\Genie4k 1.5.vpx", null)] // the author gave the version only in the file's name
+    [InlineData("1.5.0", "Ann Other", null, null)]
+    [InlineData("2", "Ann Other", null, null)]
+    [InlineData("1.2.3e", "Bob Writer", null, "1.2.3f")]
+    [InlineData("1.2.3", "Bob Writer", null, null)] // the letter alone tells nothing
+    [InlineData("1.0", "Somebody Else", null, null)]
+    [InlineData("1.0", null, null, null)]
+    [InlineData(null, "Ann Other", null, null)]
+    [InlineData("final", "Ann Other", @"C:\T\Genie (Acme 1996).vpx", null)]
+    public void A_higher_version_by_the_same_first_author_may_be_newer(string? version, string? authors, string? file, string? newer) =>
+        Assert.Equal(newer, Newer(version, authors, file)?.Version);
+
+    [Fact]
+    public void What_may_be_newer_says_what_it_was_compared_with()
+    {
+        var n = Newer("v1.0", "Ann Other", @"C:\T\Genie4k 1.3.vpx")!;
+        Assert.Equal(("1.3", "https://example.org/1.5"), (n.Yours, n.Url)); // the higher of the two
+    }
 
     [Fact]
     public void An_updated_table_finds_its_game_and_the_closest_entry_first()
