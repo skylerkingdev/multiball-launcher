@@ -52,6 +52,8 @@ public interface ICompanionBackend
     Task<TableAboutDto?> TableAbout(string gameId);
     /// <summary>The Visual Pinball tables the spreadsheet may list a newer version of, without those the user has already.</summary>
     Task<List<NewerDto>> NewerTables();
+    /// <summary>The score competitions PinBot says are running, when it is on this PC.</summary>
+    Task<CompetitionsDto> Competitions();
     /// <summary>The user has this listed version already (null: not after all): it is not shown as newer again.</summary>
     Task<string?> HaveVersion(string gameId, string? version);
     /// <summary>The full path of a file the game owns (for download), or null.</summary>
@@ -173,6 +175,15 @@ public sealed record TableAboutDto(TableInfo Installed, SheetGame? Game, bool Ha
 public sealed record NewerDto(string Id, string Version, string Yours);
 
 public sealed record HaveDto(string? Version);
+
+/// <param name="PinBot">PinBot is on this PC; without it the page has no tab for it</param>
+public sealed record CompetitionsDto(bool PinBot, List<CompetitionDto> Items);
+
+/// <param name="When">how long is left, or how long ago it ended</param>
+/// <param name="Games">the tables here it is played on</param>
+public sealed record CompetitionDto(long Id, string Kind, string Title, bool Over, string When, int Players, List<GameRef> Games, List<StandingDto> Rows);
+
+public sealed record StandingDto(string Rank, string Name, string Score, bool Mine);
 
 public sealed record ArchiveEntryDto(string Id, DateTime At, string Reason, long Size, List<string> Files);
 

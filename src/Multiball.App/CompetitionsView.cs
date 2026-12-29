@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Multiball.Core;
 using Multiball.Launch;
+using Multiball.Web;
 using SkiaSharp;
 
 namespace Multiball.App;
@@ -37,6 +38,21 @@ static partial class Program
         if (now.SetEquals(_lib.Competing)) return false;
         _lib.Competing = now;
         return true;
+    }
+
+    /// <summary>For the companion: read again each time, since the wheel does not look while a game runs.</summary>
+    static CompetitionsDto CompetitionsHere()
+    {
+        var file = Path.Combine(PinBotFolder, "competitions.json");
+        if (!File.Exists(file)) return new(false, []);
+        var all = _competitions;
+        try { all = Competitions.Parse(File.ReadAllText(file)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // being replaced this instant: what was read last
+        var now = DateTime.UtcNow;
+        return new(true, [.. all.Shown(now).Select(c => new CompetitionDto(c.Id, c.Kind, c.Title, !c.Running(now),
+            c.Running(now) ? Competitions.TimeLeft(c.EndsUtc, now) : Competitions.Ended(c.EndsUtc, now), c.Players,
+            [.. _lib.Data.Games.Where(g => g.File is { } f && c.Tables.Contains(f, StringComparer.OrdinalIgnoreCase)).Select(g => new GameRef(g.Id, g.Name))],
+            [.. Competitions.Rows(c).Select(r => new StandingDto(r.Rank, r.Name, r.Score, r.Mine))]))]);
     }
 
     /// <summary>Every frame of the wheel: looks every two seconds, so a score just played shows once PinBot has its new place.</summary>

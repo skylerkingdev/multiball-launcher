@@ -334,6 +334,7 @@ public sealed class CompanionServer : IAsyncDisposable
         app.MapGet("/api/games/{id}/files", async (string id) => await _backend.GameFiles(id) is { } f ? Results.Json(f) : Results.NotFound());
         app.MapGet("/api/games/{id}/about", async (string id) => await _backend.TableAbout(id) is { } a ? Results.Json(a) : Results.NotFound());
         app.MapGet("/api/newer", async () => Results.Json(await _backend.NewerTables()));
+        app.MapGet("/api/competitions", async () => Results.Json(await _backend.Competitions()));
         app.MapPut("/api/games/{id}/have", async (string id, HaveDto h) => Done(await _backend.HaveVersion(id, h.Version)));
         app.MapGet("/api/games/{id}/download", async (string id, string path) =>
             await _backend.GameFilePath(id, path) is { } p && File.Exists(p)

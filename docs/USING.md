@@ -32,6 +32,7 @@ the same PC, the wheel shows them. Without it, none of this appears. There is no
   highlighted, and a long list scrolls by itself. After a game it shows your new place, a few seconds after the wheel
   is back.
 - When a competition is over, the picture shows its final standings for a day.
+- The companion has a **PinBot** page with the same standings, to look at from your phone.
 - Tables you can start a challenge on say **Competition eligible** under their wheel. Hold **Start** on one and choose
   **Start a challenge**, for an hour up to a week. PinBot posts it in
   Discord, and everyone can play. **End your challenge** ends one you started.
@@ -100,10 +101,12 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
   table is marked **maybe newer**, and a filter above the tables shows only those. Authors do not always change the number in the file, so you may
   have it already: open the table and press **I have this one**, and it stays away until another version is listed.
   Nothing is downloaded or changed for you.
-- **Games:** add a game, its playlists, and **On the cabinet**: how the menus on the cabinet look (order, names,
-  which playlists show). A playlist can be exported to a file and imported on another cabinet. Turn on **Start
-  here** on a playlist to have its game's menu open with that playlist selected, in place of All games.
-  Turn **On the cabinet** off to keep a playlist without showing it on the cabinet.
+- **Playlists:** make playlists, change them and put them in order. A playlist can be exported to a file and imported on
+  another cabinet. Turn on **Start here** on a playlist to have its game's menu open with that playlist selected, in
+  place of All games. Turn **On the cabinet** off to keep a playlist without showing it on the cabinet.
+- **Games:** add a game, how each game starts, and **On the cabinet**: how the menus on the cabinet look.
+- **PinBot:** the competitions that run now, how long is left and the standings. It is only there when PinBot is on the
+  same PC.
 - **Problems:** the health check and anything that needs a look. Each problem says what to do next. When table files
   are missing (you took them out of the tables folder), it names the tables, and you can look at them or remove them
   from the library from there. A table you only move or rename is followed, with its plays, playlists and pictures.
@@ -114,7 +117,7 @@ In the companion, **Games** are the programs (Visual Pinball X, Pinball FX…) a
 A playlist can live as a file in a game's tables folder. Every cabinet that has that folder (a shared drive, or a
 copy of it) then shows the playlist, with the tables it has.
 
-- **Save to the tables folder** (Games → a playlist) writes the playlist's file there. After changing the playlist,
+- **Save to the tables folder** (Playlists → a playlist) writes the playlist's file there. After changing the playlist,
   save it again to update the file.
 - A playlist file found in a tables folder shows as a playlist of that game the next time a game ends, or within two
   minutes while the wheel is showing and not in use. Tables the cabinet does not have are left out. When the file changes,

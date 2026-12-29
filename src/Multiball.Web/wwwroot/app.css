@@ -42,7 +42,7 @@ nav#tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: f
 nav#tabs button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   background: none; border: 0; color: var(--muted); font-size: 12px; }
 nav#tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-nav#tabs button.active { color: var(--accent); }
+nav#tabs button.active { color: var(--text); font-weight: 600; }
 #badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 @media (min-width: 900px) {
@@ -147,3 +147,9 @@ details summary { cursor: pointer; padding: 6px 0; }
 .pic { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 0.8rem; color: var(--muted, #999); }
 .pic img { width: 100%; aspect-ratio: 1; object-fit: contain; background: rgba(255,255,255,0.05); border-radius: 8px; }
 .small.warn { color: var(--warn); }
+
+.standings { width: 100%; border-collapse: collapse; margin: 10px 0; font-variant-numeric: tabular-nums; }
+.standings td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); }
+.standings td:first-child { width: 2em; color: var(--muted); }
+.standings td:last-child { text-align: right; padding-right: 0; }
+.standings tr.mine td { color: var(--warn); font-weight: 600; }

@@ -53,6 +53,11 @@ public sealed class Competitions
         g.File is not { } file || On(g, now) != null ? null
         : _all.Where(c => c.EndsUtc <= now && now < c.EndsUtc.AddDays(1) && c.Top.Count > 0 && c.Tables.Contains(file, StringComparer.OrdinalIgnoreCase)).MaxBy(c => c.EndsUtc);
 
+    /// <summary>All there is to show: what runs now, the first to end first, then what ended within a day with scores, the newest first.</summary>
+    public List<Competition> Shown(DateTime now) =>
+        [.. _all.Where(c => c.Running(now)).OrderBy(c => c.EndsUtc),
+         .. _all.Where(c => c.EndsUtc <= now && now < c.EndsUtc.AddDays(1) && c.Top.Count > 0).OrderByDescending(c => c.EndsUtc)];
+
     /// <summary>A challenge can be started on this game now.</summary>
     public bool CanStart(Game g, DateTime now) => Hours.Count > 0 && g.File is { } file && _usable.Contains(file) && On(g, now) == null;
 

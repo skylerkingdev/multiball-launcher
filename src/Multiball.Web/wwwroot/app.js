@@ -1,4 +1,4 @@
-// Multiball companion: one page, four views (Tables, Games, Problems, Cabinet), live over a WebSocket.
+// Multiball companion: one page, its views (Tables, Playlists, Games, Problems, Cabinet, and PinBot where it is installed), live over a WebSocket.
 // Plain modules, no build step: the cabinet serves these files as they are.
 
 import { upload, size } from './upload.js';
@@ -58,6 +58,7 @@ const loaders = {
   pictures: async () => (S.pictures = await api('GET', '/api/pictures')),
   controls: async () => (S.controls = await api('GET', '/api/controls')),
   screens: async () => (S.screens = await api('GET', '/api/screens')),
+  competitions: async () => (S.competitions = await api('GET', '/api/competitions')),
 };
 
 async function load(...what) {
@@ -99,8 +100,8 @@ function connect() {
     retry = Math.min(retry * 2, 5000);
   };
 }
-const viewNeeds = { games: ['library'], lists: ['library'], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update', 'controls', 'screens'] };
-async function refreshAll() { await attempt(() => load('status', 'library', 'problems')); render(); }
+const viewNeeds = { games: ['library'], playlists: ['library'], lists: ['library'], pinbot: [], problems: ['problems'], cabinet: ['status', 'devices', 'archive', 'update', 'controls', 'screens'] };
+async function refreshAll() { await attempt(() => load('status', 'library', 'problems', 'competitions')); render(); }
 const dialogOpen = () => $('#dialog').open;
 
 // ---------------------------------------------------------------- pairing
@@ -143,8 +144,10 @@ function renderPair(code = '') {
 function render() {
   if (!S.me?.paired) return renderPair();
   $('#tabs').hidden = false;
+  $('#tabs [data-tab=pinbot]').hidden = !S.competitions?.pinBot;
+  if (S.tab === 'pinbot' && S.competitions && !S.competitions.pinBot) S.tab = 'games';
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('active', b.dataset.tab === S.tab);
-  ({ games: renderGames, lists: renderLists, problems: renderProblems, cabinet: renderCabinet })[S.tab]();
+  ({ games: renderGames, playlists: renderPlaylists, lists: renderLists, pinbot: renderPinBot, problems: renderProblems, cabinet: renderCabinet })[S.tab]();
 }
 
 function updateBadge() {
@@ -493,13 +496,11 @@ function openGame(g) {
   if (S.filter === 'newer' && about) about.open = true;
 }
 
-// Lists and playlists -------------------------------------------------
+// Lists (the games) ----------------------------------------------------
 
 function renderLists() {
   const lib = S.library;
   if (!lib) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
-  const open = S.openPlaylist && lib.playlists.find(p => p.id === S.openPlaylist);
-  if (open) return renderPlaylist(open);
   const w = lib.wheel;
   const shown = lib.lists.filter(l => !l.hidden);
   main.innerHTML = `
@@ -516,7 +517,7 @@ function renderLists() {
       <label class="field"><span>After a restart, start on</span><select name="startOn">
         <option value="last" ${w.startOn === 'last' ? 'selected' : ''}>The wheel used last</option>
         <option value="top" ${w.startOn === 'top' ? 'selected' : ''}>The first menu</option></select></label>
-      <p class="muted small" style="margin-bottom:0">A game with nothing but its own entry opens its tables directly. Order games and playlists with the arrows below.</p>
+      <p class="muted small" style="margin-bottom:0">A game with nothing but its own entry opens its tables directly. Order games with the arrows below, and playlists on the Playlists page.</p>
     </div>
     <h2>Games</h2>
     <p class="muted small">Each game (VPX, Pinball FX…) has its own tables and its own way to start them. Hidden games stay here but leave the wheel.</p>
@@ -548,22 +549,7 @@ function renderLists() {
             <button class="icon-btn" data-action="deleteRule" data-list="${esc(l.id)}" data-i="${i}" aria-label="Remove rule">×</button></div>`).join('')}
           <button class="btn small" data-action="addRule" data-list="${esc(l.id)}">Add a rule</button></details>` : ''}
       </div>`).join('')}
-    <button class="btn" data-action="addFromProfile">Add a game</button>
-    <h2>Playlists</h2>
-    ${lib.playlists.length ? '' : '<p class="muted">No playlists yet.</p>'}
-    ${[...lib.lists.map(l => l.id), null].map(listId => {
-      const group = lib.playlists.filter(p => (p.list || null) === listId);
-      if (!group.length) return '';
-      return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
-      <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
-        <div class="grow"><div class="title">${esc(p.name)}</div>
-        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}${p.source === 'profile' ? ' · Comes with the game' : p.readOnly ? ' · From the tables folder' : ''}</div></div>
-        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
-        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
-      </div>`).join('');
-    }).join('')}
-    <div class="row wrap"><button class="btn primary" data-action="newPlaylist">New playlist</button>
-      <button class="btn" data-action="importPlaylist">Import a playlist</button></div>`;
+    <button class="btn" data-action="addFromProfile">Add a game</button>`;
   for (const box of main.querySelectorAll('[data-listhide]'))
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listhide)}`, { hidden: !box.checked })).then(ok => ok || renderLists());
   const wc = $('#wheelcard');
@@ -582,10 +568,35 @@ function renderLists() {
     box.onchange = () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(box.dataset.listcapture)}`, { capture: box.checked }));
 }
 
+// Playlists -------------------------------------------------------------
+
+function renderPlaylists() {
+  const lib = S.library;
+  if (!lib) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
+  const open = S.openPlaylist && lib.playlists.find(p => p.id === S.openPlaylist);
+  if (open) return renderPlaylist(open);
+  main.innerHTML = `
+    <h2>Playlists</h2>
+    ${lib.playlists.length ? '' : '<p class="muted">No playlists yet.</p>'}
+    ${[...lib.lists.map(l => l.id), null].map(listId => {
+      const group = lib.playlists.filter(p => (p.list || null) === listId);
+      if (!group.length) return '';
+      return `<h3>${listId ? esc(listName(listId)) : 'Across games'}</h3>` + group.map((p, i) => `
+      <div class="card row" data-action="openPlaylist" data-id="${esc(p.id)}" style="cursor:pointer">
+        <div class="grow"><div class="title">${esc(p.name)}</div>
+        <div class="muted small">${p.color ? `<span class="swatch" style="background:${esc(p.color)}"></span>` : ''}${p.games.length} tables${p.startHere ? ' · Starts here' : ''}${p.off ? ' · Off' : ''}${p.source === 'profile' ? ' · Comes with the game' : p.readOnly ? ' · From the tables folder' : ''}</div></div>
+        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+        <button class="icon-btn" data-action="movePlaylist" data-id="${esc(p.id)}" data-dir="1" ${i === group.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+      </div>`).join('');
+    }).join('')}
+    <div class="row wrap"><button class="btn primary" data-action="newPlaylist">New playlist</button>
+      <button class="btn" data-action="importPlaylist">Import a playlist</button></div>`;
+}
+
 function renderPlaylist(p) {
   const games = p.games.map(game).filter(Boolean);
   main.innerHTML = `
-    <button class="btn small" data-action="closePlaylist">‹ Games</button>
+    <button class="btn small" data-action="closePlaylist">‹ Playlists</button>
     <h2>${esc(p.name)}</h2>
     ${p.source === 'profile'
       ? `<p class="muted small">${esc(listName(p.list))} · ${games.length} tables. This playlist comes with the game. Its name and tables are kept up to date with the game's table list, so they cannot be changed here; it holds the tables this cabinet has. Settings says how it shows on this cabinet. To change its tables, make a copy. If you delete it, it does not come back.</p>
@@ -646,13 +657,13 @@ const actions = {
       <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
       () => attempt(() => api('PATCH', `/api/lists/${encodeURIComponent(l.id)}`, { name: $('#dialog-body').name.value }), 'Renamed'));
   },
-  openPlaylist: t => { S.openPlaylist = t.dataset.id; renderLists(); },
-  closePlaylist: () => { S.openPlaylist = null; renderLists(); },
+  openPlaylist: t => { S.openPlaylist = t.dataset.id; renderPlaylists(); },
+  closePlaylist: () => { S.openPlaylist = null; renderPlaylists(); },
   newPlaylist: () => openDialog(playlistForm(null), async () => {
     const f = $('#dialog-body');
     let id;
     const ok = await attempt(async () => { id = (await api('POST', '/api/playlists', { name: f.name.value, list: f.list.value || null, color: f.colored.checked ? f.color.value : null, inAttract: f.attract.checked ? true : null, startHere: f.startHere.checked, off: !f.shown.checked, games: [] })).id; }, 'Playlist made');
-    if (ok) { S.openPlaylist = id; await load('library'); renderLists(); }
+    if (ok) { S.openPlaylist = id; await load('library'); renderPlaylists(); }
     return ok;
   }),
   renamePlaylist: () => {
@@ -677,7 +688,7 @@ const actions = {
     if (!await attempt(async () => { r = await api('POST', `/api/playlists/${encodeURIComponent(p.id)}/copy`); }, 'Copied: this one is yours to change')) return;
     await load('library');
     S.openPlaylist = r.id;
-    renderLists();
+    renderPlaylists();
   },
   // A playlist as a file for another cabinet: its tables by name, maker, year and file name, matched there on import.
   exportPlaylist: () => {
@@ -707,7 +718,7 @@ const actions = {
       if (!await attempt(async () => { r = await api('POST', '/api/playlists/import', file); })) return;
       await load('library');
       S.openPlaylist = r.id;
-      renderLists();
+      renderPlaylists();
       const total = r.matched + r.missing.length;
       if (!r.missing.length) { toast(`Imported ${r.name}: all ${total} tables`); return; }
       openDialog(`<h2>Imported ${esc(r.name)}</h2>
@@ -1347,6 +1358,33 @@ function renderProblems() {
   }
 }
 
+// PinBot ----------------------------------------------------------------
+
+/** What PinBot says is running, as the wheel shows it. The tab is there only while PinBot is on the cabinet's PC. */
+function renderPinBot() {
+  const c = S.competitions;
+  if (!c) { main.innerHTML = '<p class="muted center">Loading…</p>'; return; }
+  const card = x => `
+    <div class="card">
+      <div class="row"><div class="grow"><div class="title">${esc(x.games[0]?.name ?? x.title)}</div>
+        <div class="muted small">${esc(x.kind)} · ${x.players} player${x.players === 1 ? '' : 's'}</div></div>
+        <span class="tag${x.over ? '' : ' ok'}">${esc(x.when)}</span></div>
+      ${x.rows.length ? `<table class="standings">${x.rows.map(r => `<tr${r.mine ? ' class="mine"' : ''}><td>${esc(r.rank)}</td><td>${esc(r.name)}</td><td>${esc(r.score)}</td></tr>`).join('')}</table>`
+        : '<p class="muted small">No scores yet: be the first.</p>'}
+      ${x.games.length ? x.games.map(g => `<button class="btn small" data-game="${esc(g.id)}">Open ${x.games.length > 1 ? esc(g.name) : 'the table'}</button>`).join(' ')
+        : '<p class="muted small" style="margin-bottom:0">This table is not on this cabinet.</p>'}
+    </div>`;
+  const now = c.items.filter(x => !x.over), over = c.items.filter(x => x.over);
+  main.innerHTML = `
+    <h2>Competitions</h2>
+    ${now.length ? now.map(card).join('') : '<p class="muted">Nothing is running now.</p>'}
+    ${over.length ? `<h2>Just ended</h2>${over.map(card).join('')}` : ''}
+    <p class="muted small">Your own lines are marked. To start or end a challenge, hold Start on the table on the cabinet.</p>`;
+}
+
+const loadCompetitions = () => load('competitions').then(() => { if (S.tab === 'pinbot' && !dialogOpen()) render(); }).catch(() => {});
+setInterval(() => { if (S.tab === 'pinbot' && S.me?.paired && !document.hidden) loadCompetitions(); }, 20000);
+
 // Cabinet ---------------------------------------------------------------
 
 function renderCabinet() {
@@ -1410,11 +1448,12 @@ document.querySelector('#tabs').addEventListener('click', e => {
   if (!b) return;
   S.tab = b.dataset.tab;
   history.replaceState(null, '', '#' + S.tab);
-  if (S.tab !== 'lists') S.openPlaylist = null;
+  if (S.tab !== 'playlists') S.openPlaylist = null;
   render();
+  if (S.tab === 'pinbot') loadCompetitions();
   window.scrollTo(0, 0);
 });
-window.addEventListener('hashchange', () => { S.tab = location.hash.slice(1) || 'games'; render(); });
+window.addEventListener('hashchange', () => { S.tab = viewNeeds[location.hash.slice(1)] ? location.hash.slice(1) : 'games'; render(); });
 if (!viewNeeds[S.tab]) S.tab = 'games';
 
 async function start() {

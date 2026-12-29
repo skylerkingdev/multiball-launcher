@@ -53,6 +53,17 @@ public class CompetitionsTests
     }
 
     [Fact]
+    public void Everything_shown_is_what_runs_then_what_just_ended_with_scores()
+    {
+        var c = Competitions.Parse(File);
+        Assert.Equal([52L], c.Shown(Now).Select(x => x.Id)); // the ended challenge nobody played is left out
+        Assert.Equal([53L, 52L], c.Shown(Now.AddMinutes(-2)).Select(x => x.Id)); // both run: the first to end first
+        Assert.Equal([52L], c.Shown(Now.AddDays(2.5)).Select(x => x.Id)); // over since half a day
+        Assert.Empty(c.Shown(Now.AddDays(4)));
+        Assert.Empty(Competitions.None.Shown(Now));
+    }
+
+    [Fact]
     public void Standings_show_the_best_and_the_players_own_place()
     {
         var games = Make().Data.Games;
