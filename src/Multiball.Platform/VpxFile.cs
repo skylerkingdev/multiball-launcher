@@ -40,6 +40,37 @@ public static class VpxFile
         return new(name, version, authors, released, File.GetLastWriteTimeUtc(path), backglass, by);
     }
 
+    /// <summary>The table's script, with whatever else is in the same part of the file; empty when it cannot be read.</summary>
+    public static string Script(string path)
+    {
+        IStorage? file = null, game = null;
+        IStream? data = null;
+        var read = Marshal.AllocHGlobal(4);
+        try
+        {
+            if (StgOpenStorage(path, 0, ReadDenyWrite, 0, 0, out file) != 0 || file!.OpenStorage("GameStg", 0, ReadExclusive, 0, 0, out game) != 0
+                || game!.OpenStream("GameData", 0, ReadExclusive, 0, out data) != 0) return "";
+            var text = new StringBuilder();
+            var buf = new byte[1 << 20];
+            for (int n = 1; n > 0 && text.Length < 16 << 20;)
+            {
+                Marshal.WriteInt32(read, 0);
+                data!.Read(buf, buf.Length, read);
+                n = Marshal.ReadInt32(read);
+                text.Append(Encoding.Latin1.GetString(buf, 0, n));
+            }
+            return text.ToString();
+        }
+        catch (COMException) { return ""; }
+        finally
+        {
+            Marshal.FreeHGlobal(read);
+            if (data != null) Marshal.FinalReleaseComObject(data);
+            if (game != null) Marshal.FinalReleaseComObject(game);
+            if (file != null) Marshal.FinalReleaseComObject(file);
+        }
+    }
+
     static string? Field(IStorage info, string name)
     {
         if (info.OpenStream(name, 0, ReadExclusive, 0, out var stream) != 0) return null;

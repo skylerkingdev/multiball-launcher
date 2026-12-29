@@ -55,6 +55,20 @@ public class TableSpreadsheetTests
     public void A_higher_version_by_the_same_first_author_may_be_newer(string? version, string? authors, string? file, string? newer) =>
         Assert.Equal(newer, Newer(version, authors, file)?.Version);
 
+    [Theory]
+    [InlineData("'v1.4 - Ann - new flippers", "1.4", true)]
+    [InlineData("  ' 1.4 Release", "1.4", true)]
+    [InlineData("' Version 1.4: lights", "v1.4", true)]
+    [InlineData("'*** V1.4", "1.4", true)]
+    [InlineData("'1.4.1 fixes", "1.4", false)]
+    [InlineData("'1.4b fixes", "1.4", false)]
+    [InlineData("' 1.4 = louder", "1.4", false)]
+    [InlineData("Volume = 1.4", "1.4", false)]
+    [InlineData("' needs core.vbs 1.4", "1.4", false)]
+    [InlineData("", "1.4", false)]
+    public void A_version_in_the_scripts_change_notes_is_installed(string line, string version, bool noted) =>
+        Assert.Equal(noted, TableSpreadsheet.InNotes($"Option Explicit\r\n{line}\r\nDim x", version));
+
     [Fact]
     public void What_may_be_newer_says_what_it_was_compared_with()
     {

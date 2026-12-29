@@ -30,7 +30,7 @@ static class TableAbout
             return await Task.Run(() =>
             {
                 using var sheet = Open(copy);
-                var found = TableSpreadsheet.Find(sheet, g.Name, g.Manufacturer, g.Year, installed, path);
+                var found = Find(sheet, g, path, installed);
                 return new TableAboutDto(installed, found, found?.Newer is { } n && ReadHave(root).GetValueOrDefault(g.Id) == n.Version);
             });
         }
@@ -68,7 +68,7 @@ static class TableAbout
                         if (!File.Exists(path)) continue;
                         var date = File.GetLastWriteTimeUtc(path);
                         if (!Known.TryGetValue(path, out var k) || k.File != date || k.Sheet != sheetDate)
-                            Known[path] = k = (date, sheetDate, TableSpreadsheet.Find(sheet ??= Open(copy), g.Name, g.Manufacturer, g.Year, VpxFile.Read(path), path)?.Newer);
+                            Known[path] = k = (date, sheetDate, Find(sheet ??= Open(copy), g, path, VpxFile.Read(path))?.Newer);
                         if (k.Newer is { } n && have.GetValueOrDefault(g.Id) != n.Version) list.Add(new(g.Id, n.Version, n.Yours));
                     }
                     return list;
@@ -82,6 +82,12 @@ static class TableAbout
             return [];
         }
         finally { One.Release(); }
+    }
+
+    static SheetGame? Find(JsonDocument sheet, Game g, string path, TableInfo installed)
+    {
+        var found = TableSpreadsheet.Find(sheet, g.Name, g.Manufacturer, g.Year, installed, path);
+        return found?.Newer is { } n && TableSpreadsheet.InNotes(VpxFile.Script(path), n.Version) ? found with { Newer = null } : found;
     }
 
     /// <summary>Remembers that the user has this version of the table (null: forgets it).</summary>

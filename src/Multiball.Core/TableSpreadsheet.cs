@@ -83,6 +83,13 @@ public static class TableSpreadsheet
         return top != null && ByVersion.Compare(Number(top.Version), Number(yours)) > 0 ? new(top.Version!, yours, top.Updated, top.Url) : null;
     }
 
+    /// <summary>
+    /// Whether a table's script tells of this version in its change notes ("' v1.2 - Ann - new flippers"). Many authors write
+    /// them and leave the version field as it was. "' 1.5 = louder" is about a setting, and does not count.
+    /// </summary>
+    public static bool InNotes(string script, string version) => System.Text.RegularExpressions.Regex.IsMatch(script,
+        @"(?mi)^[ \t]*'['\s*\-]*(?:(?:version|ver|release|rev)\.?\s*:?\s*)?v?\.?\s*" + System.Text.RegularExpressions.Regex.Escape(version.Trim().TrimStart('v', 'V')) + @"(?![\w.]*\w)(?!\s*=)");
+
     /// <summary>"v1.2.3e" → 1, 2, 3 and "e"; null for anything that is not just a version.</summary>
     static (int[] Parts, string Letter)? Number(string? v)
     {
